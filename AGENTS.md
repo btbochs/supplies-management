@@ -145,7 +145,7 @@ tests/
 ## 10. 常用命令
 
 ```bash
-docker compose up -d db              # 启动 PostgreSQL
+docker compose up -d db              # 启动 PostgreSQL（开发期使用已有的 PostgreSQL 18 容器时不需要）
 uv sync                              # 安装依赖
 uv run python manage.py migrate      # 应用迁移
 uv run python manage.py runserver    # 本地开发
