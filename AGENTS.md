@@ -17,7 +17,7 @@
 |---|---|
 | 语言 | Python 3.12 及以上，用 `uv` 管理依赖和虚拟环境 |
 | Web 框架 | Django 当前 LTS 版本，使用 Django 后台（admin）维护基础数据 |
-| 数据库 | PostgreSQL，驱动用 psycopg 3；金额、数量一律用 `NUMERIC` |
+| 数据库 | PostgreSQL 18，驱动用 psycopg 3；金额、数量一律用 `NUMERIC`。由项目根目录 `docker-compose.yml` 的 `db` 服务运行，**不使用本机或其他项目已有的数据库实例** |
 | 前端 | Django 模板 + HTMX；Excel 式录入表格用 Tabulator（MIT 协议，免构建，静态文件引入）。**不引入 React/Vue 等需要构建链的前端框架** |
 | Excel | openpyxl（读写 .xlsx，导出时直接填充 `docs/templates/` 里的原表样） |
 | 修改历史 | django-simple-history |
@@ -145,7 +145,7 @@ tests/
 ## 10. 常用命令
 
 ```bash
-docker compose up -d db              # 启动 PostgreSQL（开发期使用已有的 PostgreSQL 18 容器时不需要）
+docker compose up -d db              # 启动本项目的 PostgreSQL
 uv sync                              # 安装依赖
 uv run python manage.py migrate      # 应用迁移
 uv run python manage.py runserver    # 本地开发
