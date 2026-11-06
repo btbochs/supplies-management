@@ -1,0 +1,13 @@
+{% extends "core/base.html" %}
+
+{% block title %}权限不足{% endblock %}
+
+{% block content %}
+<h1>权限不足</h1>
+
+<div class="error-list">
+    <p>您没有权限访问此页面。需要 <strong>{{ required_role }}</strong> 角色。</p>
+</div>
+
+<a href="{% url 'admin:index' %}" class="btn btn-secondary">返回首页</a>
+{% endblock %}

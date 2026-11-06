@@ -1,0 +1,29 @@
+{% extends "core/base.html" %}
+
+{% block title %}导入结果{% endblock %}
+
+{% block content %}
+<h1>导入结果</h1>
+
+{% if error %}
+<div class="error-list">
+    <p><strong>导入失败：</strong>{{ error }}</p>
+</div>
+<a href="{% url 'material_import_upload' %}" class="btn btn-secondary">重新上传</a>
+{% elif success %}
+<div class="summary">
+    <h2>导入成功！</h2>
+    {% for sheet_name, counts in stats.items %}
+    <div class="sheet-section">
+        <h3>{{ sheet_name }}</h3>
+        <span class="summary-item status-new">新增: {{ counts.new }}</span>
+        <span class="summary-item status-existing">已存在: {{ counts.existing }}</span>
+        <span class="summary-item status-supplement">补充: {{ counts.supplement }}</span>
+        <span class="summary-item status-diff">有差异: {{ counts.diff }}</span>
+    </div>
+    {% endfor %}
+</div>
+<a href="{% url 'admin:core_materialmaster_changelist' %}" class="btn btn-success">查看物资列表</a>
+<a href="{% url 'material_import_upload' %}" class="btn btn-secondary">继续导入</a>
+{% endif %}
+{% endblock %}

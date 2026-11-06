@@ -1,0 +1,36 @@
+{% extends "core/base.html" %}
+
+{% block title %}导入物资编码{% endblock %}
+
+{% block content %}
+<h1>导入物资编码</h1>
+
+<p>请上传 Excel 文件（.xlsx 格式），系统将自动校验数据并显示预览。</p>
+
+<form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    
+    {% if form.errors %}
+    <div class="error-list">
+        <ul>
+        {% for field, errors in form.errors.items %}
+            {% for error in errors %}
+            <li>{{ error }}</li>
+            {% endfor %}
+        {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+    
+    <div class="form-group">
+        <label for="{{ form.file.id_for_label }}">{{ form.file.label }}</label>
+        {{ form.file }}
+        {% if form.file.help_text %}
+        <div class="help-text">{{ form.file.help_text }}</div>
+        {% endif %}
+    </div>
+    
+    <button type="submit" class="btn">上传并校验</button>
+    <a href="{% url 'admin:core_materialmaster_changelist' %}" class="btn btn-secondary">返回物资列表</a>
+</form>
+{% endblock %}
