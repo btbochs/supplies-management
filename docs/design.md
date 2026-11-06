@@ -101,7 +101,7 @@
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | id | PK | |
-| standard_family_code | varchar | 标准族编号，如 GB/T 8163（不含年份） |
+| standard_family_code | varchar | 标准族编号：标准号去掉年份和"/T"，如 GB/T 8163-2018 的族编号为 GB 8163；GB 1499.2-2024 与 GB/T 1499.2-2018 的族编号同为 GB 1499.2（前缀由推荐性变为强制性，不影响版本归并） |
 | standard_no | varchar | 完整标准号，如 GB/T 8163-2018 |
 | standard_name | varchar | |
 | publish_date / implement_date | date | |
@@ -114,13 +114,13 @@
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | id | PK | |
-| material_code | varchar,唯一 | |
+| material_code | varchar,唯一 | 系统编码，格式为 M + 6 位顺序号（如 M000123），由数据库序列生成。编码里不含分类、标准号、年份等会变化的信息；编码一经生成不回收，不再使用的物资改为"停用"，不物理删除 |
 | name | varchar | 名称 |
 | spec_model | varchar | 型号规格 |
 | material_texture | varchar | 材质 |
 | standard_reference_id | FK→standard_reference | |
 | category_id | FK→dict_category | |
-| lineage_group_id | uuid/varchar，可空 | 见上 |
+| lineage_group_id | uuid | 见上。由四要素规范化后经 `uuid5` 确定性生成（同样的四要素永远得到同一个 id），任一要素修改时自动重算，另提供管理命令全量重建 |
 | base_unit | varchar | 采购/预算计量单位 |
 | site_unit | varchar，可空 | 现场习惯单位 |
 | has_theoretical_weight | bool | |
