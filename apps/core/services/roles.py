@@ -1,0 +1,79 @@
+"""T1: 用户组与权限管理（共享逻辑）。
+
+权限定义的唯一来源。数据迁移和管理命令都调用本模块的函数。
+"""
+
+from __future__ import annotations
+
+from django.apps import apps
+from django.contrib.auth.models import Group, Permission
+from django.contrib.contenttypes.models import ContentType
+
+PLANNER = "计划员"
+INFO_ADMIN = "信息管理员"
+KEEPER = "仓库管理员"
+
+ROLE_NAMES = [PLANNER, INFO_ADMIN, KEEPER]
+
+BASIC_MODEL_NAMES = [
+    "Project",
+    "Team",
+    "DictWarehouse",
+    "DictCategory",
+    "StandardReference",
+    "Supplier",
+    "DrawingInfo",
+    "DictPressurePipeGrade",
+]
+
+MATERIAL_MODEL_NAMES = [
+    "MaterialMaster",
+    "MaterialAlias",
+    "MaterialUnitConversion",
+]
+
+
+def _get_models(model_names: list[str]) -> list:
+    return [apps.get_model("core", name) for name in model_names]
+
+
+def _get_perms(models: list, actions: list[str]) -> list[Permission]:
+    perms = []
+    for model in models:
+        ct = ContentType.objects.get_for_model(model)
+        for action in actions:
+            codename = f"{action}_{model._meta.model_name}"
+            perm = Permission.objects.get(content_type=ct, codename=codename)
+            perms.append(perm)
+    return perms
+
+
+def ensure_roles() -> None:
+    """
+    创建三个用户组（计划员、信息管理员、仓库管理员）并分配权限。
+    幂等：可重复执行，已存在的组会被更新权限。
+    """
+    basic_models = _get_models(BASIC_MODEL_NAMES)
+    material_models = _get_models(MATERIAL_MODEL_NAMES)
+
+    basic_add_change_view = _get_perms(basic_models, ["add", "change", "view"])
+    material_add_change_view = _get_perms(material_models, ["add", "change", "view"])
+    basic_view_only = _get_perms(basic_models, ["view"])
+    material_view_only = _get_perms(material_models, ["view"])
+
+    planner, _ = Group.objects.get_or_create(name=PLANNER)
+    planner.permissions.set(basic_add_change_view + material_add_change_view)
+
+    info_admin, _ = Group.objects.get_or_create(name=INFO_ADMIN)
+    info_admin.permissions.set(basic_add_change_view + material_view_only)
+
+    keeper, _ = Group.objects.get_or_create(name=KEEPER)
+    keeper.permissions.set(basic_view_only + material_view_only)
+
+
+def ensure_roles_if_missing() -> None:
+    """如果任意一个用户组不存在，则创建全部。否则不做任何操作。"""
+    for name in ROLE_NAMES:
+        if not Group.objects.filter(name=name).exists():
+            ensure_roles()
+            return
