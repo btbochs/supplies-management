@@ -192,7 +192,7 @@
             <select name="team_id" class="form-control" required>
                 <option value="">请选择</option>
                 {% for t in teams %}
-                <option value="{{ t.pk }}" {% if not is_new and plan.team_id == t.pk %}selected{% endif %}>{{ t.team_name }}</option>
+                <option value="{{ t.pk }}" {% if post_data.team_id == t.pk|stringformat:"s" %}selected{% elif not is_new and plan.team_id == t.pk %}selected{% endif %}>{{ t.team_name }}</option>
                 {% endfor %}
             </select>
         </div>
@@ -201,7 +201,7 @@
             <select name="drawing_id" class="form-control" required>
                 <option value="">请选择</option>
                 {% for d in drawings %}
-                <option value="{{ d.pk }}" {% if not is_new and plan.drawing_id == d.pk %}selected{% endif %}>{{ d.drawing_no }} ({{ d.purpose }})</option>
+                <option value="{{ d.pk }}" {% if post_data.drawing_id == d.pk|stringformat:"s" %}selected{% elif not is_new and plan.drawing_id == d.pk %}selected{% endif %}>{{ d.drawing_no }} ({{ d.purpose }})</option>
                 {% endfor %}
             </select>
         </div>
@@ -210,7 +210,7 @@
         <div class="form-group">
             <label>申报人 <span style="color: var(--color-danger);">*</span></label>
             <input type="text" name="submitted_by" class="form-control" placeholder="班组人员姓名" required
-                   value="{% if not is_new %}{{ plan.submitted_by }}{% endif %}">
+                   value="{% if post_data.submitted_by %}{{ post_data.submitted_by }}{% elif not is_new %}{{ plan.submitted_by }}{% endif %}">
         </div>
         <div class="form-group">
             <label>录入人</label>
@@ -235,7 +235,7 @@
         <div class="form-group">
             <label>集团系统需求编号</label>
             <input type="text" name="group_system_demand_no" class="form-control"
-                   value="{% if not is_new %}{{ plan.group_system_demand_no }}{% endif %}">
+                   value="{% if post_data.group_system_demand_no %}{{ post_data.group_system_demand_no }}{% elif not is_new %}{{ plan.group_system_demand_no }}{% endif %}">
         </div>
         <div class="form-group">
             <label>重报原计划</label>
@@ -247,7 +247,7 @@
         </div>
         <div class="form-group" style="grid-column: span 2;">
             <label>备注</label>
-            <textarea name="remark" class="form-control" rows="2">{% if not is_new %}{{ plan.remark }}{% endif %}</textarea>
+            <textarea name="remark" class="form-control" rows="2">{% if post_data.remark %}{{ post_data.remark }}{% elif not is_new %}{{ plan.remark }}{% endif %}</textarea>
         </div>
     </div>
 
@@ -360,4 +360,19 @@
 
 {% block extra_js %}
 <script src="{% static 'planning/js/demand_plan.js' %}"></script>
+<script>
+// 错误提示10秒后淡出
+(function() {
+    var errorBox = document.querySelector('.error-summary');
+    if (errorBox) {
+        setTimeout(function() {
+            errorBox.style.transition = 'opacity 1s';
+            errorBox.style.opacity = '0';
+            setTimeout(function() {
+                errorBox.style.display = 'none';
+            }, 1000);
+        }, 10000);
+    }
+})();
+</script>
 {% endblock %}
