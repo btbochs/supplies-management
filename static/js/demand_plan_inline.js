@@ -3,7 +3,7 @@
 (function() {
     'use strict';
 
-    // 等待DOM加载完成
+    // 等待 DOM 加载完成
     document.addEventListener('DOMContentLoaded', function() {
         initInlineInteractions();
     });
@@ -15,7 +15,7 @@
         // 1. 删除确认对话框
         setupDeleteConfirmation(inlineGroup);
 
-        // 2. 压力管道对话框
+        // 2. 压力管道对话框（带等级选择和自动填充）
         setupPressurePipeDialog(inlineGroup);
 
         // 3. 插入行功能
@@ -23,17 +23,24 @@
 
         // 4. 行排序功能
         setupRowReordering(inlineGroup);
+
+        // 5. 为现有行初始化按钮
+        initializeExistingRows(inlineGroup);
     }
 
     /**
      * 1. 删除确认对话框
      */
     function setupDeleteConfirmation(inlineGroup) {
-        inlineGroup.addEventListener('change', function(e) {
-            if (e.target.matches('input[type="checkbox"].inline-deletelink, input[name$="-DELETE"]')) {
-                if (e.target.checked) {
-                    if (!confirm('确定要删除这一行吗？此操作在保存后不可撤销。')) {
-                        e.target.checked = false;
+        inlineGroup.addEventListener('click', function(e) {
+            if (e.target.matches('.delete-row-btn')) {
+                e.preventDefault();
+                if (confirm('确定要删除这一行吗？此操作在保存后不可撤销。')) {
+                    const row = e.target.closest('tr');
+                    const deleteCheckbox = row.querySelector('input[name$="-DELETE"]');
+                    if (deleteCheckbox) {
+                        deleteCheckbox.checked = true;
+                        row.style.opacity = '0.5';
                     }
                 }
             }
@@ -41,10 +48,9 @@
     }
 
     /**
-     * 2. 压力管道对话框
+     * 2. 压力管道对话框（带等级选择和自动填充）
      */
     function setupPressurePipeDialog(inlineGroup) {
-        // 监听压力管道单选框变化
         inlineGroup.addEventListener('change', function(e) {
             if (e.target.matches('input[type="radio"][name$="-is_pressure_pipe"]')) {
                 const row = e.target.closest('tr');
@@ -61,9 +67,9 @@
 
     function showPressurePipeDialog(row) {
         // 获取当前行的字段
-        const gradeSelect = row.querySelector('select[name$="-pressure_pipe_grade"]');
         const docsTextarea = row.querySelector('textarea[name$="-required_documents_note"]');
         const brandTextarea = row.querySelector('textarea[name$="-brand_or_special_requirement"]');
+        const gradeSelect = row.querySelector('select[name$="-pressure_pipe_grade"]');
 
         // 创建对话框
         const dialog = document.createElement('div');
@@ -74,19 +80,21 @@
                 <div class="form-row">
                     <label>压力管道等级：</label>
                     <div class="field-wrapper">
-                        ${gradeSelect ? gradeSelect.outerHTML : '<em>无等级选项</em>'}
+                        <select class="grade-select">
+                            <option value="">请选择等级</option>
+                        </select>
                     </div>
                 </div>
                 <div class="form-row">
                     <label>所需资料说明：</label>
                     <div class="field-wrapper">
-                        ${docsTextarea ? docsTextarea.outerHTML : '<textarea rows="3" placeholder="请输入所需资料说明"></textarea>'}
+                        <textarea class="docs-textarea" rows="3" placeholder="选择等级后将自动填充"></textarea>
                     </div>
                 </div>
                 <div class="form-row">
                     <label>品牌或特殊要求：</label>
                     <div class="field-wrapper">
-                        ${brandTextarea ? brandTextarea.outerHTML : '<textarea rows="3" placeholder="请输入品牌或特殊要求"></textarea>'}
+                        <textarea class="brand-textarea" rows="3" placeholder="请输入品牌或特殊要求"></textarea>
                     </div>
                 </div>
                 <div class="button-row">
@@ -97,6 +105,50 @@
         `;
 
         document.body.appendChild(dialog);
+
+        const gradeSelectElem = dialog.querySelector('.grade-select');
+        const docsTextareaElem = dialog.querySelector('.docs-textarea');
+        const brandTextareaElem = dialog.querySelector('.brand-textarea');
+
+        // 填充现有值
+        if (docsTextarea) {
+            docsTextareaElem.value = docsTextarea.value;
+        }
+        if (brandTextarea) {
+            brandTextareaElem.value = brandTextarea.value;
+        }
+        if (gradeSelect) {
+            gradeSelectElem.value = gradeSelect.value;
+        }
+
+        // 从 API 获取压力管道等级
+        fetch('/admin/planning/demandplan/api/pressure-pipe-grades/')
+            .then(response => response.json())
+            .then(grades => {
+                grades.forEach(grade => {
+                    const option = document.createElement('option');
+                    option.value = grade.id;
+                    option.textContent = grade.grade_name;
+                    option.dataset.docs = grade.default_required_documents || '';
+                    gradeSelectElem.appendChild(option);
+                });
+
+                // 设置当前值
+                if (gradeSelect) {
+                    gradeSelectElem.value = gradeSelect.value;
+                }
+            })
+            .catch(error => {
+                console.error('获取压力管道等级失败:', error);
+            });
+
+        // 等级选择变化时自动填充所需资料
+        gradeSelectElem.addEventListener('change', function() {
+            const selectedOption = this.options[this.selectedIndex];
+            if (selectedOption && selectedOption.dataset.docs) {
+                docsTextareaElem.value = selectedOption.dataset.docs;
+            }
+        });
 
         // 绑定事件
         const cancelBtn = dialog.querySelector('.cancel-btn');
@@ -113,18 +165,14 @@
 
         confirmBtn.addEventListener('click', function() {
             // 同步对话框中的值回原表单
-            const dialogGrade = dialog.querySelector('select');
-            const dialogDocs = dialog.querySelector('textarea[name$="-required_documents_note"]');
-            const dialogBrand = dialog.querySelector('textarea[name$="-brand_or_special_requirement"]');
-
-            if (dialogGrade && gradeSelect) {
-                gradeSelect.value = dialogGrade.value;
+            if (gradeSelect) {
+                gradeSelect.value = gradeSelectElem.value;
             }
-            if (dialogDocs && docsTextarea) {
-                docsTextarea.value = dialogDocs.value;
+            if (docsTextarea) {
+                docsTextarea.value = docsTextareaElem.value;
             }
-            if (dialogBrand && brandTextarea) {
-                brandTextarea.value = dialogBrand.value;
+            if (brandTextarea) {
+                brandTextarea.value = brandTextareaElem.value;
             }
 
             dialog.remove();
@@ -145,44 +193,18 @@
         const tbody = inlineGroup.querySelector('tbody');
         if (!tbody) return;
 
-        // 为每一行添加插入按钮
-        const rows = tbody.querySelectorAll('tr.has_original, tr.dynamic-form');
-        rows.forEach(function(row) {
-            addInsertButton(row, inlineGroup);
-        });
-
-        // 监听新行添加（Django inline的"添加另一个"按钮）
+        // 监听新行添加（Django inline 的"添加另一个"按钮）
         const addAnotherBtn = inlineGroup.querySelector('.add-row a, a.add-row');
         if (addAnotherBtn) {
             addAnotherBtn.addEventListener('click', function() {
                 setTimeout(function() {
                     const rows = tbody.querySelectorAll('tr.dynamic-form');
                     const lastRow = rows[rows.length - 1];
-                    if (lastRow && !lastRow.querySelector('.insert-btn')) {
-                        addInsertButton(lastRow, inlineGroup);
+                    if (lastRow) {
+                        initializeRowButtons(lastRow, inlineGroup);
                     }
                 }, 100);
             });
-        }
-    }
-
-    function addInsertButton(row, inlineGroup) {
-        if (row.querySelector('.insert-btn')) return;
-
-        const insertBtn = document.createElement('button');
-        insertBtn.type = 'button';
-        insertBtn.className = 'button insert-btn';
-        insertBtn.textContent = '↑插入';
-        insertBtn.style.marginRight = '5px';
-
-        insertBtn.addEventListener('click', function() {
-            insertNewRow(row, inlineGroup);
-        });
-
-        // 在操作列添加按钮
-        const actionCell = row.querySelector('td.field-edit_link, td:last-child');
-        if (actionCell) {
-            actionCell.insertBefore(insertBtn, actionCell.firstChild);
         }
     }
 
@@ -195,8 +217,9 @@
         const newRow = emptyRow.cloneNode(true);
         newRow.classList.remove('empty-form');
         newRow.classList.add('dynamic-form');
+        newRow.style.display = '';
 
-        // 更新formset编号
+        // 更新 formset 编号
         const totalFormsInput = inlineGroup.querySelector('input[name$="-TOTAL_FORMS"]');
         const totalForms = parseInt(totalFormsInput.value, 10);
 
@@ -209,66 +232,29 @@
         // 更新总数
         totalFormsInput.value = totalForms + 1;
 
-        // 为新行添加插入按钮
-        addInsertButton(newRow, inlineGroup);
-
-        // 为新行添加排序按钮
-        addReorderButtons(newRow, inlineGroup);
+        // 为新行初始化按钮
+        initializeRowButtons(newRow, inlineGroup);
     }
 
     /**
      * 4. 行排序功能
      */
     function setupRowReordering(inlineGroup) {
+        // 监听新行添加
         const tbody = inlineGroup.querySelector('tbody');
         if (!tbody) return;
 
-        const rows = tbody.querySelectorAll('tr.has_original, tr.dynamic-form');
-        rows.forEach(function(row) {
-            addReorderButtons(row, inlineGroup);
-        });
-
-        // 监听新行添加
         const addAnotherBtn = inlineGroup.querySelector('.add-row a, a.add-row');
         if (addAnotherBtn) {
             addAnotherBtn.addEventListener('click', function() {
                 setTimeout(function() {
                     const rows = tbody.querySelectorAll('tr.dynamic-form');
                     const lastRow = rows[rows.length - 1];
-                    if (lastRow && !lastRow.querySelector('.move-up-btn')) {
-                        addReorderButtons(lastRow, inlineGroup);
+                    if (lastRow) {
+                        initializeRowButtons(lastRow, inlineGroup);
                     }
                 }, 100);
             });
-        }
-    }
-
-    function addReorderButtons(row, inlineGroup) {
-        if (row.querySelector('.move-up-btn')) return;
-
-        const moveUpBtn = document.createElement('button');
-        moveUpBtn.type = 'button';
-        moveUpBtn.className = 'button move-up-btn';
-        moveUpBtn.textContent = '↑上移';
-        moveUpBtn.style.marginRight = '3px';
-
-        const moveDownBtn = document.createElement('button');
-        moveDownBtn.type = 'button';
-        moveDownBtn.className = 'button move-down-btn';
-        moveDownBtn.textContent = '↓下移';
-
-        moveUpBtn.addEventListener('click', function() {
-            moveRowUp(row, inlineGroup);
-        });
-
-        moveDownBtn.addEventListener('click', function() {
-            moveRowDown(row, inlineGroup);
-        });
-
-        const actionCell = row.querySelector('td.field-edit_link, td:last-child');
-        if (actionCell) {
-            actionCell.appendChild(moveUpBtn);
-            actionCell.appendChild(moveDownBtn);
         }
     }
 
@@ -277,8 +263,6 @@
         const prevRow = row.previousElementSibling;
 
         if (prevRow && prevRow.tagName === 'TR' && !prevRow.classList.contains('empty-form')) {
-            // 交换POSITION值
-            swapPosition(row, prevRow);
             tbody.insertBefore(row, prevRow);
         }
     }
@@ -288,21 +272,115 @@
         const nextRow = row.nextElementSibling;
 
         if (nextRow && nextRow.tagName === 'TR' && !nextRow.classList.contains('empty-form')) {
-            // 交换POSITION值
-            swapPosition(row, nextRow);
             tbody.insertBefore(nextRow, row);
         }
     }
 
-    function swapPosition(row1, row2) {
-        const pos1Input = row1.querySelector('input[name$="-POSITION"], input[name$="-ORDER"]');
-        const pos2Input = row2.querySelector('input[name$="-POSITION"], input[name$="-ORDER"]');
+    /**
+     * 5. 初始化现有行的按钮
+     */
+    function initializeExistingRows(inlineGroup) {
+        const tbody = inlineGroup.querySelector('tbody');
+        if (!tbody) return;
 
-        if (pos1Input && pos2Input) {
-            const temp = pos1Input.value;
-            pos1Input.value = pos2Input.value;
-            pos2Input.value = temp;
+        const rows = tbody.querySelectorAll('tr.has_original, tr.dynamic-form');
+        rows.forEach(function(row) {
+            initializeRowButtons(row, inlineGroup);
+        });
+    }
+
+    /**
+     * 为单行初始化所有按钮
+     */
+    function initializeRowButtons(row, inlineGroup) {
+        // 获取操作列和删除列
+        const cells = row.querySelectorAll('td');
+        if (cells.length < 10) return;
+
+        const actionCell = cells[8]; // 操作列（第 9 列，索引 8）
+        const deleteCell = cells[9]; // 删除列（第 10 列，索引 9）
+
+        // 清空现有内容
+        actionCell.innerHTML = '';
+        deleteCell.innerHTML = '';
+
+        // 创建操作按钮容器
+        const actionContainer = document.createElement('div');
+        actionContainer.className = 'action-buttons-container';
+        actionContainer.style.display = 'flex';
+        actionContainer.style.flexDirection = 'column';
+        actionContainer.style.gap = '3px';
+
+        // 编辑按钮（仅对已保存的行显示）
+        if (row.classList.contains('has_original')) {
+            const editBtn = document.createElement('a');
+            editBtn.href = '#';
+            editBtn.className = 'button edit-row-btn';
+            editBtn.textContent = '编辑';
+            editBtn.style.padding = '2px 8px';
+            editBtn.style.fontSize = '11px';
+
+            // 从 edit_link 获取 URL
+            const editLink = row.querySelector('.field-edit_link a');
+            if (editLink) {
+                editBtn.href = editLink.href;
+                editBtn.target = '_blank';
+            }
+            actionContainer.appendChild(editBtn);
         }
+
+        // 插入按钮
+        const insertBtn = document.createElement('button');
+        insertBtn.type = 'button';
+        insertBtn.className = 'button insert-btn';
+        insertBtn.textContent = '插入';
+        insertBtn.style.padding = '2px 8px';
+        insertBtn.style.fontSize = '11px';
+        insertBtn.style.background = '#28a745';
+
+        insertBtn.addEventListener('click', function() {
+            insertNewRow(row, inlineGroup);
+        });
+        actionContainer.appendChild(insertBtn);
+
+        // 上移按钮
+        const moveUpBtn = document.createElement('button');
+        moveUpBtn.type = 'button';
+        moveUpBtn.className = 'button move-up-btn';
+        moveUpBtn.textContent = '上移';
+        moveUpBtn.style.padding = '2px 8px';
+        moveUpBtn.style.fontSize = '11px';
+
+        moveUpBtn.addEventListener('click', function() {
+            moveRowUp(row, inlineGroup);
+        });
+        actionContainer.appendChild(moveUpBtn);
+
+        // 下移按钮
+        const moveDownBtn = document.createElement('button');
+        moveDownBtn.type = 'button';
+        moveDownBtn.className = 'button move-down-btn';
+        moveDownBtn.textContent = '下移';
+        moveDownBtn.style.padding = '2px 8px';
+        moveDownBtn.style.fontSize = '11px';
+
+        moveDownBtn.addEventListener('click', function() {
+            moveRowDown(row, inlineGroup);
+        });
+        actionContainer.appendChild(moveDownBtn);
+
+        actionCell.appendChild(actionContainer);
+
+        // 删除按钮
+        const deleteBtn = document.createElement('button');
+        deleteBtn.type = 'button';
+        deleteBtn.className = 'button delete-row-btn';
+        deleteBtn.textContent = '删除';
+        deleteBtn.style.padding = '2px 8px';
+        deleteBtn.style.fontSize = '11px';
+        deleteBtn.style.background = '#dc3545';
+
+        deleteCell.appendChild(deleteBtn);
     }
 
 })();

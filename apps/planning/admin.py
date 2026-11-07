@@ -400,6 +400,11 @@ class DemandPlanAdmin(admin.ModelAdmin):
                 self.admin_site.admin_view(self.item_edit_view),
                 name="planning_demandplanitem_change",
             ),
+            path(
+                "api/pressure-pipe-grades/",
+                self.admin_site.admin_view(self.pressure_pipe_grades_api),
+                name="planning_pressure_pipe_grades_api",
+            ),
         ]
         return custom_urls + urls
 
@@ -549,6 +554,15 @@ class DemandPlanAdmin(admin.ModelAdmin):
                 "has_view_permission": True,
             },
         )
+
+    def pressure_pipe_grades_api(self, request):
+        """API endpoint to fetch pressure pipe grades"""
+        from django.http import JsonResponse
+
+        from apps.core.models import DictPressurePipeGrade
+
+        grades = DictPressurePipeGrade.objects.all().values("id", "grade_name", "default_required_documents")
+        return JsonResponse(list(grades), safe=False)
 
     def _not_found(self, request):
         self.message_user(request, "需求计划不存在", level="error")

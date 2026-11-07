@@ -85,22 +85,31 @@
 
 /* ========== 图标横向排列 ========== */
 .inline-group .related-widget-wrapper {
-    display: flex;
-    flex-direction: row;
+    display: flex !important;
+    flex-direction: row !important;
     align-items: center;
     gap: 5px;
+    flex-wrap: nowrap;
 }
 
 .inline-group .related-widget-wrapper select,
 .inline-group .related-widget-wrapper input {
     flex: 1;
+    min-width: 0;
 }
 
 .inline-group .related-widget-wrapper-links {
-    display: flex;
-    flex-direction: row;
+    display: flex !important;
+    flex-direction: row !important;
     gap: 3px;
     margin-top: 0;
+    margin-left: 0;
+    flex-shrink: 0;
+}
+
+.inline-group .related-widget-wrapper-links a {
+    display: inline-block;
+    margin: 0 2px;
 }
 
 /* 日期选择器图标横向 */
@@ -221,29 +230,66 @@
 }
 
 /* ========== 插入和排序按钮 ========== */
-.inline-group .insert-btn,
-.inline-group .move-up-btn,
-.inline-group .move-down-btn {
+.inline-group .action-buttons-container {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.inline-group .action-buttons-container .button {
     padding: 2px 8px;
     font-size: 11px;
-    margin: 2px;
-    background: #79aec8;
+    margin: 0;
     color: white;
     border: none;
     border-radius: 3px;
     cursor: pointer;
+    text-align: center;
+    text-decoration: none;
+    display: inline-block;
+    width: 100%;
+    box-sizing: border-box;
 }
 
-.inline-group .insert-btn:hover,
-.inline-group .move-up-btn:hover,
-.inline-group .move-down-btn:hover {
+.inline-group .action-buttons-container .edit-row-btn {
+    background: #79aec8;
+}
+
+.inline-group .action-buttons-container .edit-row-btn:hover {
     background: #609ab6;
 }
 
-.inline-group .insert-btn {
+.inline-group .action-buttons-container .insert-btn {
     background: #28a745;
 }
 
-.inline-group .insert-btn:hover {
+.inline-group .action-buttons-container .insert-btn:hover {
     background: #218838;
+}
+
+.inline-group .action-buttons-container .move-up-btn,
+.inline-group .action-buttons-container .move-down-btn {
+    background: #79aec8;
+}
+
+.inline-group .action-buttons-container .move-up-btn:hover,
+.inline-group .action-buttons-container .move-down-btn:hover {
+    background: #609ab6;
+}
+
+.inline-group .delete-row-btn {
+    padding: 2px 8px;
+    font-size: 11px;
+    margin: 0;
+    background: #dc3545;
+    color: white;
+    border: none;
+    border-radius: 3px;
+    cursor: pointer;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.inline-group .delete-row-btn:hover {
+    background: #c82333;
 }
