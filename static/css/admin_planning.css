@@ -1,0 +1,69 @@
+/* T3a: 需求计划管理页面样式优化 */
+
+/* 防止 inline 表格溢出屏幕 */
+.inline-group {
+    overflow-x: auto;
+    max-width: 100%;
+}
+
+/* 表头紧凑处理，防止变形 */
+.inline-group table thead th {
+    white-space: nowrap;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 6px;
+    max-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* 单元格紧凑 */
+.inline-group table tbody td {
+    padding: 2px 4px;
+    font-size: 12px;
+    vertical-align: middle;
+}
+
+/* 输入框缩小 */
+.inline-group table tbody td input[type="text"],
+.inline-group table tbody td input[type="number"],
+.inline-group table tbody td input[type="date"],
+.inline-group table tbody td select,
+.inline-group table tbody td textarea {
+    max-width: 100px;
+    font-size: 12px;
+    padding: 2px 4px;
+}
+
+/* 文本域特殊处理 */
+.inline-group table tbody td textarea {
+    max-width: 150px;
+    height: 40px;
+    resize: vertical;
+}
+
+/* 删除行复选框列缩窄 */
+.inline-group table tbody td.delete {
+    width: 30px;
+    text-align: center;
+}
+
+/* 隐藏不必要的列头文字 */
+.inline-group table thead th.original {
+    display: none;
+}
+
+/* 状态标签颜色 */
+.field-status .readonly {
+    font-weight: 600;
+}
+
+/* 操作按钮区域 */
+.object-tools {
+    margin-bottom: 10px;
+}
+
+.object-tools li {
+    display: inline-block;
+    margin-right: 8px;
+}

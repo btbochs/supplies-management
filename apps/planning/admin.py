@@ -147,12 +147,15 @@ class DemandPlanAdmin(admin.ModelAdmin):
     inlines = [DemandPlanItemInline]
     change_form_template = "admin/planning/demandplan/change_form.html"
 
+    class Media:
+        css = {"all": ("css/admin_planning.css",)}
+
     actions = ["action_submit"]
 
     @admin.action(description="提交选中的草稿")
     def action_submit(self, request, queryset):
         if not _user_can_operate(request.user):
-            self.message_user(request, "权限不足", level="error")
+            self.message_user(request, "权限不足：只有计划员和信息管理员可以提交需求计划", level="error")
             return
         success_count = 0
         error_count = 0
@@ -164,7 +167,9 @@ class DemandPlanAdmin(admin.ModelAdmin):
                 error_count += 1
                 self.message_user(request, f"{plan.plan_no}: {e}", level="error")
         if success_count:
-            self.message_user(request, f"成功提交 {success_count} 份需求计划")
+            self.message_user(request, f"成功提交 {success_count} 份需求计划，状态已更新为'已提交'")
+        elif not error_count:
+            self.message_user(request, "未选中任何草稿，或选中的计划不是草稿状态", level="warning")
 
     def get_queryset(self, request):
         qs = super().get_queryset(request)
