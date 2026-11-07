@@ -1,0 +1,21 @@
+{% extends "core/base.html" %}
+
+{% block title %}选择当前项目{% endblock %}
+
+{% block content %}
+<h2>选择当前项目</h2>
+<p>请选择您要操作的项目：</p>
+<ul>
+  {% for project in projects %}
+  <li>
+    <form method="post" action="{% url 'project_select' %}">
+      {% csrf_token %}
+      <input type="hidden" name="project_id" value="{{ project.pk }}" />
+      <button type="submit">{{ project.project_code }} - {{ project.project_name }}</button>
+    </form>
+  </li>
+  {% empty %}
+  <li>没有进行中的项目。</li>
+  {% endfor %}
+</ul>
+{% endblock %}

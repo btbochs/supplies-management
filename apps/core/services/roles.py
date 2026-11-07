@@ -1,4 +1,4 @@
-"""T1: 用户组与权限管理（共享逻辑）。
+"""T3a: 用户组与权限管理（共享逻辑）。
 
 权限定义的唯一来源。数据迁移和管理命令都调用本模块的函数。
 """
@@ -32,9 +32,15 @@ MATERIAL_MODEL_NAMES = [
     "MaterialUnitConversion",
 ]
 
+PLANNING_MODEL_NAMES = [
+    "DemandPlan",
+    "DemandPlanItem",
+    "DemandPlanCancellation",
+]
 
-def _get_models(model_names: list[str]) -> list:
-    return [apps.get_model("core", name) for name in model_names]
+
+def _get_models(model_names: list[str], app_label: str = "core") -> list:
+    return [apps.get_model(app_label, name) for name in model_names]
 
 
 def _get_perms(models: list, actions: list[str]) -> list[Permission]:
@@ -55,20 +61,23 @@ def ensure_roles() -> None:
     """
     basic_models = _get_models(BASIC_MODEL_NAMES)
     material_models = _get_models(MATERIAL_MODEL_NAMES)
+    planning_models = _get_models(PLANNING_MODEL_NAMES, "planning")
 
     basic_add_change_view = _get_perms(basic_models, ["add", "change", "view"])
     material_add_change_view = _get_perms(material_models, ["add", "change", "view"])
     basic_view_only = _get_perms(basic_models, ["view"])
     material_view_only = _get_perms(material_models, ["view"])
+    planning_add_change_view_delete = _get_perms(planning_models, ["add", "change", "view", "delete"])
+    planning_view_only = _get_perms(planning_models, ["view"])
 
     planner, _ = Group.objects.get_or_create(name=PLANNER)
-    planner.permissions.set(basic_add_change_view + material_add_change_view)
+    planner.permissions.set(basic_add_change_view + material_add_change_view + planning_add_change_view_delete)
 
     info_admin, _ = Group.objects.get_or_create(name=INFO_ADMIN)
-    info_admin.permissions.set(basic_add_change_view + material_view_only)
+    info_admin.permissions.set(basic_add_change_view + material_view_only + planning_add_change_view_delete)
 
     keeper, _ = Group.objects.get_or_create(name=KEEPER)
-    keeper.permissions.set(basic_view_only + material_view_only)
+    keeper.permissions.set(basic_view_only + material_view_only + planning_view_only)
 
 
 def ensure_roles_if_missing() -> None:

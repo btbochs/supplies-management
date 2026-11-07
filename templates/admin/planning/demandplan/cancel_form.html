@@ -1,0 +1,16 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block content %}
+<h2>{{ title }}</h2>
+<p>计划编号：{{ plan.plan_no }}，状态：{{ plan.get_status_display }}</p>
+<form method="post">
+  {% csrf_token %}
+  <table>
+    {{ form.as_table }}
+  </table>
+  <p><strong>注意：</strong>作废操作不可撤销。</p>
+  <input type="submit" value="确认作废" class="default" />
+  <a href="{% url 'admin:planning_demandplan_change' plan.pk %}">取消</a>
+</form>
+{% endblock %}
