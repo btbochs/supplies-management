@@ -295,14 +295,6 @@
     background: #609ab6;
 }
 
-.inline-group .action-buttons-container .insert-btn {
-    background: #28a745;
-}
-
-.inline-group .action-buttons-container .insert-btn:hover {
-    background: #218838;
-}
-
 .inline-group .action-buttons-container .move-up-btn,
 .inline-group .action-buttons-container .move-down-btn {
     background: #79aec8;
@@ -311,41 +303,4 @@
 .inline-group .action-buttons-container .move-up-btn:hover,
 .inline-group .action-buttons-container .move-down-btn:hover {
     background: #609ab6;
-}
-
-.inline-group .delete-row-btn {
-    padding: 2px 8px;
-    font-size: 11px;
-    margin: 0;
-    background: #dc3545;
-    color: white;
-    border: none;
-    border-radius: 3px;
-    cursor: pointer;
-    width: 100%;
-    box-sizing: border-box;
-}
-
-.inline-group .delete-row-btn:hover {
-    background: #c82333;
-}
-
-/* 已删除行样式 */
-.inline-group tr.row-deleted {
-    opacity: 0.3;
-    background: #f8d7da !important;
-    text-decoration: line-through;
-}
-
-.inline-group tr.row-deleted td {
-    pointer-events: none;
-}
-
-.inline-group tr.row-deleted .delete-row-btn {
-    background: #6c757d;
-    pointer-events: auto;
-}
-
-.inline-group tr.row-deleted .delete-row-btn::after {
-    content: " (撤销)";
 }
