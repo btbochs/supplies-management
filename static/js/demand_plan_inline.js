@@ -26,6 +26,12 @@
 
         // 5. 为现有行初始化按钮
         initializeExistingRows(inlineGroup);
+
+        // 6. 初始化现有行的压力管道等级摘要
+        initExistingPressureGradeSummaries(inlineGroup);
+
+        // 7. 修复日期快捷按钮布局（将"今天"和日历图标移到输入框右侧）
+        fixDateShortcuts(inlineGroup);
     }
 
     /**
@@ -35,12 +41,27 @@
         inlineGroup.addEventListener('click', function(e) {
             if (e.target.matches('.delete-row-btn')) {
                 e.preventDefault();
-                if (confirm('确定要删除这一行吗？此操作在保存后不可撤销。')) {
-                    const row = e.target.closest('tr');
+                e.stopPropagation();
+                const row = e.target.closest('tr');
+                if (!row) return;
+
+                const isDeleted = row.classList.contains('row-deleted');
+
+                if (isDeleted) {
+                    // 撤销删除
                     const deleteCheckbox = row.querySelector('input[name$="-DELETE"]');
                     if (deleteCheckbox) {
-                        deleteCheckbox.checked = true;
-                        row.style.opacity = '0.5';
+                        deleteCheckbox.checked = false;
+                    }
+                    row.classList.remove('row-deleted');
+                } else {
+                    // 确认删除
+                    if (confirm('确定要删除这一行吗？')) {
+                        const deleteCheckbox = row.querySelector('input[name$="-DELETE"]');
+                        if (deleteCheckbox) {
+                            deleteCheckbox.checked = true;
+                        }
+                        row.classList.add('row-deleted');
                     }
                 }
             }
@@ -59,6 +80,19 @@
                 const isYes = e.target.checked && e.target.value === 'True';
 
                 if (isYes) {
+                    showPressurePipeDialog(row);
+                } else {
+                    // 选"否"时隐藏等级摘要
+                    hideGradeSummary(row);
+                }
+            }
+        });
+
+        // 点击等级摘要文本时重新打开对话框
+        inlineGroup.addEventListener('click', function(e) {
+            if (e.target.matches('.pressure-grade-summary')) {
+                const row = e.target.closest('tr');
+                if (row) {
                     showPressurePipeDialog(row);
                 }
             }
@@ -155,24 +189,35 @@
         const confirmBtn = dialog.querySelector('.confirm-btn');
 
         cancelBtn.addEventListener('click', function() {
-            // 取消选择"是"
-            const noRadio = row.querySelector('input[type="radio"][name$="-is_pressure_pipe"][value="False"]');
-            if (noRadio) {
-                noRadio.checked = true;
+            // 如果之前没有选过等级，取消选择"是"
+            const hasGrade = gradeSelect && gradeSelect.value;
+            if (!hasGrade) {
+                const noRadio = row.querySelector('input[type="radio"][name$="-is_pressure_pipe"][value="False"]');
+                if (noRadio) {
+                    noRadio.checked = true;
+                }
             }
             dialog.remove();
         });
 
         confirmBtn.addEventListener('click', function() {
             // 同步对话框中的值回原表单
+            let gradeName = '';
             if (gradeSelect) {
                 gradeSelect.value = gradeSelectElem.value;
+                const selectedOption = gradeSelectElem.options[gradeSelectElem.selectedIndex];
+                gradeName = selectedOption ? selectedOption.textContent : '';
             }
             if (docsTextarea) {
                 docsTextarea.value = docsTextareaElem.value;
             }
             if (brandTextarea) {
                 brandTextarea.value = brandTextareaElem.value;
+            }
+
+            // 显示等级摘要
+            if (gradeName && gradeName !== '请选择等级') {
+                showGradeSummary(row, gradeName);
             }
 
             dialog.remove();
@@ -186,24 +231,95 @@
         });
     }
 
+    function showGradeSummary(row, gradeName) {
+        let summary = row.querySelector('.pressure-grade-summary');
+        if (!summary) {
+            summary = document.createElement('span');
+            summary.className = 'pressure-grade-summary';
+            summary.title = '点击编辑压力管道详细信息';
+            // 插入到单选框容器之后
+            const radioContainer = row.querySelector('td.field-is_pressure_pipe');
+            if (radioContainer) {
+                radioContainer.appendChild(summary);
+            }
+        }
+        summary.textContent = gradeName;
+    }
+
+    function hideGradeSummary(row) {
+        const summary = row.querySelector('.pressure-grade-summary');
+        if (summary) {
+            summary.remove();
+        }
+        // 清空相关字段
+        const gradeSelect = row.querySelector('select[name$="-pressure_pipe_grade"]');
+        const docsTextarea = row.querySelector('textarea[name$="-required_documents_note"]');
+        const brandTextarea = row.querySelector('textarea[name$="-brand_or_special_requirement"]');
+        if (gradeSelect) gradeSelect.value = '';
+        if (docsTextarea) docsTextarea.value = '';
+        if (brandTextarea) brandTextarea.value = '';
+    }
+
+    function initExistingPressureGradeSummaries(inlineGroup) {
+        const tbody = inlineGroup.querySelector('tbody');
+        if (!tbody) return;
+
+        const rows = tbody.querySelectorAll('tr.has_original, tr.dynamic-form');
+        rows.forEach(function(row) {
+            const gradeSelect = row.querySelector('select[name$="-pressure_pipe_grade"]');
+            if (gradeSelect && gradeSelect.value) {
+                const selectedOption = gradeSelect.options[gradeSelect.selectedIndex];
+                if (selectedOption && selectedOption.textContent) {
+                    showGradeSummary(row, selectedOption.textContent);
+                }
+            }
+        });
+    }
+
+    /**
+     * 7. 修复日期快捷按钮布局
+     * 将 Django 生成的日期快捷按钮（"今天"和日历图标）包装为内联元素
+     */
+    function fixDateShortcuts(inlineGroup) {
+        const dateCells = inlineGroup.querySelectorAll('td.field-need_date');
+        dateCells.forEach(function(cell) {
+            const shortcuts = cell.querySelectorAll('.datetimeshortcuts');
+            shortcuts.forEach(function(s) {
+                s.style.display = 'inline';
+                // 确保不会换行
+                s.style.whiteSpace = 'nowrap';
+            });
+        });
+    }
+
     /**
      * 3. 插入行功能
      */
     function setupRowInsertion(inlineGroup) {
-        const tbody = inlineGroup.querySelector('tbody');
-        if (!tbody) return;
-
         // 监听新行添加（Django inline 的"添加另一个"按钮）
         const addAnotherBtn = inlineGroup.querySelector('.add-row a, a.add-row');
         if (addAnotherBtn) {
             addAnotherBtn.addEventListener('click', function() {
                 setTimeout(function() {
+                    const tbody = inlineGroup.querySelector('tbody');
                     const rows = tbody.querySelectorAll('tr.dynamic-form');
                     const lastRow = rows[rows.length - 1];
                     if (lastRow) {
                         initializeRowButtons(lastRow, inlineGroup);
+                        fixDateShortcutsForRow(lastRow);
                     }
                 }, 100);
+            });
+        }
+    }
+
+    function fixDateShortcutsForRow(row) {
+        const cell = row.querySelector('td.field-need_date');
+        if (cell) {
+            const shortcuts = cell.querySelectorAll('.datetimeshortcuts');
+            shortcuts.forEach(function(s) {
+                s.style.display = 'inline';
+                s.style.whiteSpace = 'nowrap';
             });
         }
     }
@@ -234,28 +350,16 @@
 
         // 为新行初始化按钮
         initializeRowButtons(newRow, inlineGroup);
+
+        // 修复日期快捷按钮
+        fixDateShortcutsForRow(newRow);
     }
 
     /**
      * 4. 行排序功能
      */
     function setupRowReordering(inlineGroup) {
-        // 监听新行添加
-        const tbody = inlineGroup.querySelector('tbody');
-        if (!tbody) return;
-
-        const addAnotherBtn = inlineGroup.querySelector('.add-row a, a.add-row');
-        if (addAnotherBtn) {
-            addAnotherBtn.addEventListener('click', function() {
-                setTimeout(function() {
-                    const rows = tbody.querySelectorAll('tr.dynamic-form');
-                    const lastRow = rows[rows.length - 1];
-                    if (lastRow) {
-                        initializeRowButtons(lastRow, inlineGroup);
-                    }
-                }, 100);
-            });
-        }
+        // 已由 setupRowInsertion 中的 addAnotherBtn 监听器处理
     }
 
     function moveRowUp(row, inlineGroup) {
@@ -304,12 +408,9 @@
         actionCell.innerHTML = '';
         deleteCell.innerHTML = '';
 
-        // 创建操作按钮容器
+        // 创建操作按钮容器（横排）
         const actionContainer = document.createElement('div');
         actionContainer.className = 'action-buttons-container';
-        actionContainer.style.display = 'flex';
-        actionContainer.style.flexDirection = 'column';
-        actionContainer.style.gap = '3px';
 
         // 编辑按钮（仅对已保存的行显示）
         if (row.classList.contains('has_original')) {
@@ -317,8 +418,6 @@
             editBtn.href = '#';
             editBtn.className = 'button edit-row-btn';
             editBtn.textContent = '编辑';
-            editBtn.style.padding = '2px 8px';
-            editBtn.style.fontSize = '11px';
 
             // 从 edit_link 获取 URL
             const editLink = row.querySelector('.field-edit_link a');
@@ -334,9 +433,6 @@
         insertBtn.type = 'button';
         insertBtn.className = 'button insert-btn';
         insertBtn.textContent = '插入';
-        insertBtn.style.padding = '2px 8px';
-        insertBtn.style.fontSize = '11px';
-        insertBtn.style.background = '#28a745';
 
         insertBtn.addEventListener('click', function() {
             insertNewRow(row, inlineGroup);
@@ -348,8 +444,6 @@
         moveUpBtn.type = 'button';
         moveUpBtn.className = 'button move-up-btn';
         moveUpBtn.textContent = '上移';
-        moveUpBtn.style.padding = '2px 8px';
-        moveUpBtn.style.fontSize = '11px';
 
         moveUpBtn.addEventListener('click', function() {
             moveRowUp(row, inlineGroup);
@@ -361,8 +455,6 @@
         moveDownBtn.type = 'button';
         moveDownBtn.className = 'button move-down-btn';
         moveDownBtn.textContent = '下移';
-        moveDownBtn.style.padding = '2px 8px';
-        moveDownBtn.style.fontSize = '11px';
 
         moveDownBtn.addEventListener('click', function() {
             moveRowDown(row, inlineGroup);
@@ -376,9 +468,12 @@
         deleteBtn.type = 'button';
         deleteBtn.className = 'button delete-row-btn';
         deleteBtn.textContent = '删除';
-        deleteBtn.style.padding = '2px 8px';
-        deleteBtn.style.fontSize = '11px';
-        deleteBtn.style.background = '#dc3545';
+
+        // 如果行已被标记为删除，显示撤销状态
+        const deleteCheckbox = row.querySelector('input[name$="-DELETE"]');
+        if (deleteCheckbox && deleteCheckbox.checked) {
+            row.classList.add('row-deleted');
+        }
 
         deleteCell.appendChild(deleteBtn);
     }

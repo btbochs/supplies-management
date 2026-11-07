@@ -34,20 +34,33 @@
     width: 50px;
 }
 
-/* 需用日期列 - 8位日期 */
+/* 需用日期列 - 加宽以容纳输入框+快捷按钮 */
 .inline-group table th:nth-child(5),
 .inline-group table td:nth-child(5) {
-    width: 110px;
+    width: 160px;
+    white-space: nowrap;
 }
 
 .inline-group table td:nth-child(5) input[type="text"] {
-    width: 85px;
+    width: 80px;
 }
 
-/* 是否压力管道列 - 单选框 */
+/* 需用日期：让输入框和快捷操作在同一行 */
+.inline-group table td:nth-child(5) .datetimeshortcuts {
+    display: inline !important;
+    margin-left: 2px;
+    white-space: nowrap;
+}
+
+.inline-group table td:nth-child(5) .datetimeshortcuts a {
+    font-size: 11px;
+    margin: 0 1px;
+}
+
+/* 是否压力管道列 - 加宽以容纳单选框+等级摘要 */
 .inline-group table th:nth-child(6),
 .inline-group table td:nth-child(6) {
-    width: 80px;
+    width: 160px;
 }
 
 /* 到货报审状态列 - 5个汉字 */
@@ -70,10 +83,10 @@
     width: 140px;
 }
 
-/* 操作列 - 3个汉字+按钮 */
+/* 操作列 - 横排按钮 */
 .inline-group table th:nth-child(9),
 .inline-group table td:nth-child(9) {
-    width: 200px;
+    width: 190px;
 }
 
 /* 删除列 - 3个汉字 */
@@ -114,7 +127,7 @@
 
 /* 日期选择器图标横向 */
 .inline-group .datetimeshortcuts {
-    display: inline-flex;
+    display: inline;
     gap: 3px;
     margin-left: 5px;
 }
@@ -137,6 +150,26 @@
 
 .inline-group .yesno-radio-group input[type="radio"] {
     margin: 0;
+}
+
+/* ========== 压力管道等级摘要 ========== */
+.pressure-grade-summary {
+    display: inline-block;
+    margin-left: 5px;
+    padding: 1px 6px;
+    background: #e8f4f8;
+    border: 1px solid #79aec8;
+    border-radius: 3px;
+    font-size: 11px;
+    color: #417690;
+    cursor: pointer;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+.pressure-grade-summary:hover {
+    background: #d0e8f0;
+    border-color: #417690;
 }
 
 /* ========== 压力管道对话框 ========== */
@@ -229,15 +262,17 @@
     background: #205067;
 }
 
-/* ========== 插入和排序按钮 ========== */
+/* ========== 操作按钮横排 ========== */
 .inline-group .action-buttons-container {
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
+    flex-wrap: nowrap;
     gap: 3px;
+    align-items: center;
 }
 
 .inline-group .action-buttons-container .button {
-    padding: 2px 8px;
+    padding: 2px 6px;
     font-size: 11px;
     margin: 0;
     color: white;
@@ -247,8 +282,9 @@
     text-align: center;
     text-decoration: none;
     display: inline-block;
-    width: 100%;
+    white-space: nowrap;
     box-sizing: border-box;
+    flex-shrink: 0;
 }
 
 .inline-group .action-buttons-container .edit-row-btn {
@@ -292,4 +328,24 @@
 
 .inline-group .delete-row-btn:hover {
     background: #c82333;
+}
+
+/* 已删除行样式 */
+.inline-group tr.row-deleted {
+    opacity: 0.3;
+    background: #f8d7da !important;
+    text-decoration: line-through;
+}
+
+.inline-group tr.row-deleted td {
+    pointer-events: none;
+}
+
+.inline-group tr.row-deleted .delete-row-btn {
+    background: #6c757d;
+    pointer-events: auto;
+}
+
+.inline-group tr.row-deleted .delete-row-btn::after {
+    content: " (撤销)";
 }
