@@ -1,0 +1,249 @@
+/* T3a: 需求计划明细表格样式优化 */
+
+/* ========== 列宽控制 ========== */
+.inline-group table {
+    table-layout: fixed;
+}
+
+/* 隐藏第一列（__str__显示） */
+.inline-group table thead th:first-child,
+.inline-group table tbody td:first-child {
+    display: none !important;
+    width: 0 !important;
+}
+
+/* 物资列 - 较宽 */
+.inline-group table th:nth-child(2),
+.inline-group table td:nth-child(2) {
+    width: 300px;
+}
+
+/* 数量列 - 10位数字 */
+.inline-group table th:nth-child(3),
+.inline-group table td:nth-child(3) {
+    width: 100px;
+}
+
+.inline-group table td:nth-child(3) input[type="number"] {
+    width: 70px;
+}
+
+/* 计量单位列 - 3个汉字 */
+.inline-group table th:nth-child(4),
+.inline-group table td:nth-child(4) {
+    width: 50px;
+}
+
+/* 需用日期列 - 8位日期 */
+.inline-group table th:nth-child(5),
+.inline-group table td:nth-child(5) {
+    width: 110px;
+}
+
+.inline-group table td:nth-child(5) input[type="text"] {
+    width: 85px;
+}
+
+/* 是否压力管道列 - 单选框 */
+.inline-group table th:nth-child(6),
+.inline-group table td:nth-child(6) {
+    width: 80px;
+}
+
+/* 到货报审状态列 - 5个汉字 */
+.inline-group table th:nth-child(7),
+.inline-group table td:nth-child(7) {
+    width: 100px;
+}
+
+.inline-group table td:nth-child(7) select {
+    width: 80px;
+}
+
+/* 报审表编号列 - 25字符 */
+.inline-group table th:nth-child(8),
+.inline-group table td:nth-child(8) {
+    width: 180px;
+}
+
+.inline-group table td:nth-child(8) input[type="text"] {
+    width: 140px;
+}
+
+/* 操作列 - 3个汉字+按钮 */
+.inline-group table th:nth-child(9),
+.inline-group table td:nth-child(9) {
+    width: 200px;
+}
+
+/* 删除列 - 3个汉字 */
+.inline-group table th:nth-child(10),
+.inline-group table td:nth-child(10) {
+    width: 60px;
+    text-align: center;
+}
+
+/* ========== 图标横向排列 ========== */
+.inline-group .related-widget-wrapper {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 5px;
+}
+
+.inline-group .related-widget-wrapper select,
+.inline-group .related-widget-wrapper input {
+    flex: 1;
+}
+
+.inline-group .related-widget-wrapper-links {
+    display: flex;
+    flex-direction: row;
+    gap: 3px;
+    margin-top: 0;
+}
+
+/* 日期选择器图标横向 */
+.inline-group .datetimeshortcuts {
+    display: inline-flex;
+    gap: 3px;
+    margin-left: 5px;
+}
+
+/* ========== 单选框样式 ========== */
+.inline-group .yesno-radio-group {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+
+.inline-group .yesno-radio-group label {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    cursor: pointer;
+    font-weight: normal;
+    margin: 0;
+}
+
+.inline-group .yesno-radio-group input[type="radio"] {
+    margin: 0;
+}
+
+/* ========== 压力管道对话框 ========== */
+.pressure-pipe-dialog-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+}
+
+.pressure-pipe-dialog {
+    background: white;
+    padding: 20px;
+    border-radius: 5px;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+    min-width: 500px;
+    max-width: 600px;
+}
+
+.pressure-pipe-dialog h3 {
+    margin: 0 0 15px 0;
+    font-size: 16px;
+    color: #333;
+}
+
+.pressure-pipe-dialog .form-row {
+    margin-bottom: 15px;
+}
+
+.pressure-pipe-dialog .form-row label {
+    display: block;
+    font-weight: bold;
+    margin-bottom: 5px;
+    color: #666;
+}
+
+.pressure-pipe-dialog .form-row .field-wrapper {
+    width: 100%;
+}
+
+.pressure-pipe-dialog .form-row select,
+.pressure-pipe-dialog .form-row textarea {
+    width: 100%;
+    padding: 5px;
+    border: 1px solid #ccc;
+    border-radius: 3px;
+}
+
+.pressure-pipe-dialog .form-row textarea {
+    min-height: 60px;
+    resize: vertical;
+}
+
+.pressure-pipe-dialog .button-row {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 20px;
+}
+
+.pressure-pipe-dialog .button {
+    padding: 8px 20px;
+    border: none;
+    border-radius: 3px;
+    cursor: pointer;
+    font-size: 14px;
+}
+
+.pressure-pipe-dialog .button.cancel-btn {
+    background: #ccc;
+    color: #333;
+}
+
+.pressure-pipe-dialog .button.cancel-btn:hover {
+    background: #bbb;
+}
+
+.pressure-pipe-dialog .button.confirm-btn {
+    background: #417690;
+    color: white;
+}
+
+.pressure-pipe-dialog .button.confirm-btn:hover {
+    background: #205067;
+}
+
+/* ========== 插入和排序按钮 ========== */
+.inline-group .insert-btn,
+.inline-group .move-up-btn,
+.inline-group .move-down-btn {
+    padding: 2px 8px;
+    font-size: 11px;
+    margin: 2px;
+    background: #79aec8;
+    color: white;
+    border: none;
+    border-radius: 3px;
+    cursor: pointer;
+}
+
+.inline-group .insert-btn:hover,
+.inline-group .move-up-btn:hover,
+.inline-group .move-down-btn:hover {
+    background: #609ab6;
+}
+
+.inline-group .insert-btn {
+    background: #28a745;
+}
+
+.inline-group .insert-btn:hover {
+    background: #218838;
+}

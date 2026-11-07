@@ -27,6 +27,22 @@ from apps.planning.services.demand_plan import (
 )
 
 
+class YesNoRadioSelect(forms.RadioSelect):
+    """自定义单选框：是/否"""
+
+    def __init__(self, attrs=None):
+        choices = (("True", "是"), ("False", "否"))
+        super().__init__(attrs=attrs, choices=choices)
+
+    def value_from_datadict(self, data, files, name):
+        value = data.get(name)
+        if value in ("True", "true", "1", True):
+            return True
+        elif value in ("False", "false", "0", False):
+            return False
+        return None
+
+
 def _material_label(material: MaterialMaster) -> str:
     parts = [material.material_code, material.name, material.spec_model, material.material_texture]
     if material.standard_reference:
@@ -39,8 +55,26 @@ class MaterialChoiceField(forms.ModelChoiceField):
         return _material_label(obj)
 
 
+class DemandPlanItemInlineForm(forms.ModelForm):
+    """需求计划明细行内表单"""
+
+    is_pressure_pipe = forms.TypedChoiceField(
+        label="是否压力管道材料",
+        choices=(("True", "是"), ("False", "否")),
+        widget=YesNoRadioSelect,
+        coerce=lambda x: x == "True" or x is True,
+        initial=False,
+        required=True,
+    )
+
+    class Meta:
+        model = DemandPlanItem
+        fields = "__all__"
+
+
 class DemandPlanItemInline(admin.TabularInline):
     model = DemandPlanItem
+    form = DemandPlanItemInlineForm
     extra = 1
     fields = (
         "material",
@@ -49,9 +83,14 @@ class DemandPlanItemInline(admin.TabularInline):
         "need_date",
         "is_pressure_pipe",
         "approval_status",
+        "current_submission_no",
         "edit_link",
     )
     readonly_fields = ("unit", "edit_link")
+
+    class Media:
+        js = ("js/demand_plan_inline.js",)
+        css = {"all": ("css/admin_planning_inline.css",)}
 
     def edit_link(self, obj):
         if obj.pk:
