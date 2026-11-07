@@ -151,7 +151,6 @@ class DemandPlanItemForm(forms.ModelForm):
         model = DemandPlanItem
         fields = [
             "material",
-            "declared_text",
             "qty",
             "unit",
             "need_date",

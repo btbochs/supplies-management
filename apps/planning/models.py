@@ -125,7 +125,6 @@ class DemandPlanItem(models.Model):
         verbose_name="物资",
         related_name="demand_plan_items",
     )
-    declared_text = models.CharField("申报原文", max_length=500, blank=True, default="", help_text="班组原话或导入文字")
     spec_text_snapshot = models.CharField(
         "规格快照",
         max_length=500,
@@ -182,7 +181,6 @@ class DemandPlanItem(models.Model):
 
     BUSINESS_LOCKED_FIELDS = [
         "material_id",
-        "declared_text",
         "spec_text_snapshot",
         "qty",
         "unit",

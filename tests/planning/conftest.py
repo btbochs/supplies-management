@@ -107,7 +107,6 @@ def draft_plan(project, team, drawing, planner_user, material):
     DemandPlanItem.objects.create(
         demand_plan=plan,
         material=material,
-        declared_text="测试物资",
         qty=10,
         unit="米",
     )
@@ -126,7 +125,6 @@ def draft_plan_with_material(project, team, drawing, planner_user, material):
     DemandPlanItem.objects.create(
         demand_plan=plan,
         material=material,
-        declared_text="无缝钢管",
         qty=100,
         unit="米",
     )
@@ -145,7 +143,6 @@ def submitted_plan(project, team, drawing, planner_user, material):
     DemandPlanItem.objects.create(
         demand_plan=plan,
         material=material,
-        declared_text="无缝钢管",
         qty=100,
         unit="米",
     )

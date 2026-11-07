@@ -79,7 +79,6 @@ class TestSubmitPlan:
             DemandPlanItem.objects.create(
                 demand_plan=plan,
                 material=None,
-                declared_text="测试",
                 qty=10,
                 unit="米",
             )
@@ -127,9 +126,7 @@ class TestCancelPlan:
         assert DemandPlanCancellation.objects.filter(demand_plan=submitted_plan).count() == 1
 
     def test_cancel_partial_items(self, submitted_plan, planner_user, material2):
-        item2 = DemandPlanItem.objects.create(
-            demand_plan=submitted_plan, material=material2, qty=50, unit="吨", declared_text="螺纹钢"
-        )
+        item2 = DemandPlanItem.objects.create(demand_plan=submitted_plan, material=material2, qty=50, unit="吨")
         cancel_plan(
             submitted_plan,
             planner_user,
@@ -142,9 +139,7 @@ class TestCancelPlan:
         assert DemandPlanCancellation.objects.filter(demand_plan=submitted_plan).count() == 1
 
     def test_cancel_all_items_auto_cancels_plan(self, submitted_plan, planner_user, material2):
-        item2 = DemandPlanItem.objects.create(
-            demand_plan=submitted_plan, material=material2, qty=50, unit="吨", declared_text="螺纹钢"
-        )
+        item2 = DemandPlanItem.objects.create(demand_plan=submitted_plan, material=material2, qty=50, unit="吨")
         first_item = submitted_plan.items.first()
         cancel_plan(
             submitted_plan,
@@ -171,9 +166,7 @@ class TestCancelPlan:
             cancel_plan(submitted_plan, planner_user, CancellationReasonType.OTHER, "")
 
     def test_cancel_duplicate_item_rejected(self, submitted_plan, planner_user, material2):
-        DemandPlanItem.objects.create(
-            demand_plan=submitted_plan, material=material2, qty=50, unit="吨", declared_text="螺纹钢"
-        )
+        DemandPlanItem.objects.create(demand_plan=submitted_plan, material=material2, qty=50, unit="吨")
         first_item = submitted_plan.items.first()
         cancel_plan(
             submitted_plan,
@@ -207,9 +200,7 @@ class TestResubmitPlan:
             entered_by=planner_user,
             origin_plan=submitted_plan,
         )
-        DemandPlanItem.objects.create(
-            demand_plan=new_plan, material=material, qty=200, unit="米", declared_text="无缝钢管"
-        )
+        DemandPlanItem.objects.create(demand_plan=new_plan, material=material, qty=200, unit="米")
         resubmit_plan(
             new_plan,
             submitted_plan,
@@ -230,9 +221,7 @@ class TestResubmitPlan:
             submitted_by="王五",
             entered_by=planner_user,
         )
-        DemandPlanItem.objects.create(
-            demand_plan=new_plan, material=material, qty=200, unit="米", declared_text="无缝钢管"
-        )
+        DemandPlanItem.objects.create(demand_plan=new_plan, material=material, qty=200, unit="米")
         with pytest.raises(ValidationError, match="origin_plan"):
             resubmit_plan(
                 new_plan,
@@ -291,9 +280,7 @@ class TestValidItems:
         assert get_valid_items().count() == 0
 
     def test_valid_items_excludes_cancelled_items(self, submitted_plan, planner_user, material2):
-        item2 = DemandPlanItem.objects.create(
-            demand_plan=submitted_plan, material=material2, qty=50, unit="吨", declared_text="螺纹钢"
-        )
+        item2 = DemandPlanItem.objects.create(demand_plan=submitted_plan, material=material2, qty=50, unit="吨")
         cancel_plan(
             submitted_plan,
             planner_user,

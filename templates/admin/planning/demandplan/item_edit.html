@@ -37,17 +37,6 @@
         </td>
       </tr>
       <tr>
-        <td style="padding:8px;font-weight:bold">{{ form.declared_text.label }}</td>
-        <td style="padding:8px">
-          {% if is_readonly %}
-            {{ item.declared_text }}
-          {% else %}
-            {{ form.declared_text }}
-          {% endif %}
-          {% for error in form.declared_text.errors %}<span style="color:#ba2121">{{ error }}</span>{% endfor %}
-        </td>
-      </tr>
-      <tr>
         <td style="padding:8px;font-weight:bold">规格快照</td>
         <td style="padding:8px">{{ item.spec_text_snapshot|default:"（提交后自动生成）" }}</td>
       </tr>

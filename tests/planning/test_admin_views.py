@@ -178,9 +178,7 @@ class TestCancelFlow:
         assert DemandPlanCancellation.objects.filter(demand_plan=submitted_plan).count() == 1
 
     def test_cancel_partial_items(self, submitted_plan, planner_user, material2):
-        item2 = DemandPlanItem.objects.create(
-            demand_plan=submitted_plan, material=material2, qty=50, unit="吨", declared_text="螺纹钢"
-        )
+        item2 = DemandPlanItem.objects.create(demand_plan=submitted_plan, material=material2, qty=50, unit="吨")
         client = Client()
         client.force_login(planner_user)
         _set_project(client, submitted_plan)
@@ -306,7 +304,6 @@ class TestMaterialRequired:
             post_data[f"items-{i}-id"] = existing.pk
             post_data[f"items-{i}-demand_plan"] = draft_plan_with_material.pk
             post_data[f"items-{i}-material"] = existing.material.pk
-            post_data[f"items-{i}-declared_text"] = existing.declared_text
             post_data[f"items-{i}-spec_text_snapshot"] = existing.spec_text_snapshot
             post_data[f"items-{i}-qty"] = str(existing.qty)
             post_data[f"items-{i}-unit"] = existing.unit
@@ -323,7 +320,6 @@ class TestMaterialRequired:
         new_idx = len(existing_items)
         post_data[f"items-{new_idx}-demand_plan"] = draft_plan_with_material.pk
         post_data[f"items-{new_idx}-material"] = ""
-        post_data[f"items-{new_idx}-declared_text"] = "没有物资的新行"
         post_data[f"items-{new_idx}-spec_text_snapshot"] = ""
         post_data[f"items-{new_idx}-qty"] = "10"
         post_data[f"items-{new_idx}-unit"] = "米"
@@ -423,7 +419,6 @@ class TestItemEditPage:
 
         post_data = {
             "material": material2.pk,
-            "declared_text": "更新后的申报原文",
             "qty": "150",
             "unit": "吨",
             "need_date": "2026-12-31",
@@ -441,7 +436,6 @@ class TestItemEditPage:
         assert item.qty == 150
         assert item.material == material2
         assert item.unit == "吨"
-        assert item.declared_text == "更新后的申报原文"
 
     def test_item_edit_auto_fills_unit(self, draft_plan_with_material, planner_user):
         """选择物资后，单位应自动填充为物资的计量单位"""
@@ -453,7 +447,6 @@ class TestItemEditPage:
 
         post_data = {
             "material": draft_plan_with_material.items.first().material.pk,
-            "declared_text": "",
             "qty": "100",
             "unit": "",
             "need_date": "",
