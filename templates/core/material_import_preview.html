@@ -1,0 +1,102 @@
+{% extends "core/base.html" %}
+
+{% block title %}导入预览{% endblock %}
+
+{% block content %}
+<h1>导入预览</h1>
+
+<div class="summary">
+    <h2>校验结果汇总</h2>
+    {% for sheet_name, sheet_data in result.sheets.items %}
+    <div class="sheet-section">
+        <h3>{{ sheet_name }}</h3>
+        {% with new=0 existing=0 supplement=0 diff=0 error=0 %}
+        {% for row in sheet_data.rows %}
+            {% if row.status == "new" %}{% with new=new|add:1 %}{% endwith %}
+            {% elif row.status == "existing" %}{% with existing=existing|add:1 %}{% endwith %}
+            {% elif row.status == "supplement" %}{% with supplement=supplement|add:1 %}{% endwith %}
+            {% elif row.status == "diff" %}{% with diff=diff|add:1 %}{% endwith %}
+            {% elif row.status == "error" %}{% with error=error|add:1 %}{% endwith %}
+            {% endif %}
+        {% endfor %}
+        <span class="summary-item status-new">新增: {{ new }}</span>
+        <span class="summary-item status-existing">已存在: {{ existing }}</span>
+        <span class="summary-item status-supplement">补充: {{ supplement }}</span>
+        <span class="summary-item status-diff">有差异: {{ diff }}</span>
+        <span class="summary-item status-error">错误: {{ error }}</span>
+        {% endwith %}
+    </div>
+    {% endfor %}
+</div>
+
+{% if result.has_errors %}
+<div class="error-list">
+    <p><strong>存在错误，无法导入。</strong>请修正以下问题后重新上传：</p>
+</div>
+{% endif %}
+
+{% for sheet_name, sheet_data in result.sheets.items %}
+<div class="sheet-section">
+    <h2>{{ sheet_name }}</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>行号</th>
+                <th>状态</th>
+                <th>数据</th>
+                <th>问题/差异</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in sheet_data.rows %}
+            <tr class="status-{{ row.status }}">
+                <td>{{ row.row_num }}</td>
+                <td>
+                    {% if row.status == "new" %}新增
+                    {% elif row.status == "existing" %}已存在
+                    {% elif row.status == "supplement" %}补充
+                    {% elif row.status == "diff" %}有差异
+                    {% elif row.status == "error" %}错误
+                    {% endif %}
+                </td>
+                <td>
+                    {% for key, value in row.data.items %}
+                        {% if value %}{{ key }}: {{ value }}<br>{% endif %}
+                    {% endfor %}
+                </td>
+                <td>
+                    {% if row.errors %}
+                        {% for error in row.errors %}
+                        <div>{{ error }}</div>
+                        {% endfor %}
+                    {% endif %}
+                    {% if row.diffs %}
+                        <strong>差异：</strong>
+                        {% for field, diff in row.diffs.items %}
+                        <div>{{ field }}：库={{ diff.db }}，文件={{ diff.file }}</div>
+                        {% endfor %}
+                    {% endif %}
+                    {% if row.supplements %}
+                        <strong>将补充：</strong>
+                        {% for field, supp in row.supplements.items %}
+                        <div>{{ field }}：{{ supp.file }}</div>
+                        {% endfor %}
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endfor %}
+
+{% if not result.has_errors %}
+<form method="post" action="{% url 'material_import_confirm' %}">
+    {% csrf_token %}
+    <button type="submit" class="btn btn-success">确认导入</button>
+    <a href="{% url 'material_import_upload' %}" class="btn btn-secondary">重新上传</a>
+</form>
+{% else %}
+<a href="{% url 'material_import_upload' %}" class="btn btn-secondary">重新上传</a>
+{% endif %}
+{% endblock %}

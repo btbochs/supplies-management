@@ -95,10 +95,18 @@ class MaterialMasterAdmin(admin.ModelAdmin):
     search_fields = ("material_code", "name", "spec_model", "material_texture", "aliases__alias_name")
     readonly_fields = ("material_code", "lineage_group_id")
     inlines = [MaterialAliasInline, MaterialUnitConversionInline]
+    change_list_template = "admin/core/materialmaster/change_list.html"
 
     def get_search_results(self, request, queryset, search_term):
         queryset, use_distinct = super().get_search_results(request, queryset, search_term)
         return queryset.distinct(), use_distinct
+
+    def changelist_view(self, request, extra_context=None):
+        extra_context = extra_context or {}
+        groups = request.user.groups.values_list("name", flat=True)
+        extra_context["show_import_button"] = "计划员" in groups
+        extra_context["show_export_button"] = "计划员" in groups or "信息管理员" in groups
+        return super().changelist_view(request, extra_context=extra_context)
 
 
 @admin.register(MaterialAlias)
