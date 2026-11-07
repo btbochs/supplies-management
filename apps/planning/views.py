@@ -10,17 +10,23 @@
 
 from __future__ import annotations
 
+from decimal import Decimal, InvalidOperation
+
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.http import HttpResponseForbidden, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
-from apps.core.models import DrawingInfo, Project, ProjectStatus, Team
+from apps.core.models import DictPressurePipeGrade, DrawingInfo, MaterialMaster, Project, ProjectStatus, Team
 from apps.core.services.roles import INFO_ADMIN, KEEPER, PLANNER
 from apps.core.utils.project import get_current_project, set_current_project
-from apps.planning.models import DemandPlan, DemandPlanStatus
+from apps.planning.models import ApprovalStatus, DemandPlan, DemandPlanItem, DemandPlanStatus
+from apps.planning.services.demand_plan import submit_plan
 
 
 def _user_is_planner(user) -> bool:
@@ -88,6 +94,95 @@ def demand_plan_list(request):
     )
 
 
+def _parse_items_from_post(request) -> tuple[list[dict], list[str]]:
+    """从 POST 数据解析明细行，返回 (items_data, errors)。"""
+    items_data = []
+    errors = []
+
+    material_ids = request.POST.getlist("material_id")
+    qtys = request.POST.getlist("item_qty")
+    units = request.POST.getlist("item_unit")
+    need_dates = request.POST.getlist("item_need_date")
+    is_pressure_pipes = request.POST.getlist("item_is_pressure_pipe")
+    grade_ids = request.POST.getlist("item_pressure_pipe_grade_id")
+    approval_statuses = request.POST.getlist("item_approval_status")
+    submission_nos = request.POST.getlist("item_current_submission_no")
+    brand_reqs = request.POST.getlist("item_brand_or_special_requirement")
+    remarks = request.POST.getlist("item_remark")
+    required_docs = request.POST.getlist("item_required_documents_note")
+
+    for i in range(len(material_ids)):
+        mid = material_ids[i].strip() if i < len(material_ids) else ""
+        qty_str = qtys[i].strip() if i < len(qtys) else ""
+        unit = units[i].strip() if i < len(units) else ""
+        need_date = need_dates[i].strip() if i < len(need_dates) else ""
+        is_pp = is_pressure_pipes[i].strip() if i < len(is_pressure_pipes) else "false"
+        grade_id = grade_ids[i].strip() if i < len(grade_ids) else ""
+        approval = approval_statuses[i].strip() if i < len(approval_statuses) else ApprovalStatus.PENDING
+        sub_no = submission_nos[i].strip() if i < len(submission_nos) else ""
+        brand = brand_reqs[i].strip() if i < len(brand_reqs) else ""
+        rmk = remarks[i].strip() if i < len(remarks) else ""
+        req_docs = required_docs[i].strip() if i < len(required_docs) else ""
+
+        line_no = i + 1
+        row_label = f"第 {line_no} 行"
+
+        if not mid:
+            errors.append(f"{row_label}：必须选择物资")
+            continue
+
+        try:
+            qty = Decimal(qty_str) if qty_str else Decimal("0")
+        except InvalidOperation:
+            errors.append(f"{row_label}：数量格式无效")
+            continue
+
+        if qty <= 0:
+            errors.append(f"{row_label}：数量必须大于 0")
+            continue
+
+        if not unit:
+            try:
+                mat = MaterialMaster.objects.get(pk=mid)
+                unit = mat.base_unit
+            except MaterialMaster.DoesNotExist:
+                errors.append(f"{row_label}：物资不存在")
+                continue
+
+        is_pp_bool = is_pp.lower() in ("true", "1", "yes", "on")
+
+        if is_pp_bool and not grade_id:
+            errors.append(f"{row_label}：压力管道为「是」时必须选择等级")
+
+        items_data.append(
+            {
+                "material_id": mid,
+                "qty": qty,
+                "unit": unit,
+                "need_date": need_date or None,
+                "is_pressure_pipe": is_pp_bool,
+                "pressure_pipe_grade_id": grade_id or None,
+                "approval_status": approval,
+                "current_submission_no": sub_no,
+                "brand_or_special_requirement": brand,
+                "remark": rmk,
+                "required_documents_note": req_docs,
+                "line_no": line_no,
+            }
+        )
+
+    return items_data, errors
+
+
+def _save_plan_items(plan: DemandPlan, items_data: list[dict]) -> None:
+    """在事务中保存明细：先删除旧明细，再创建新明细。"""
+    with transaction.atomic():
+        plan.items.all().delete()
+        for data in items_data:
+            DemandPlanItem.objects.create(demand_plan=plan, **data)
+
+
+@require_http_methods(["GET", "POST"])
 @login_required
 def demand_plan_new(request):
     if not _user_can_edit(request.user):
@@ -96,6 +191,73 @@ def demand_plan_new(request):
     project = get_current_project(request)
     teams = Team.objects.filter(project=project)
     drawings = DrawingInfo.objects.filter(project=project)
+    grades = DictPressurePipeGrade.objects.all()
+
+    if request.method == "POST":
+        action = request.POST.get("action", "save_draft")
+
+        team_id = request.POST.get("team_id")
+        drawing_id = request.POST.get("drawing_id")
+        submitted_by = request.POST.get("submitted_by", "").strip()
+        group_no = request.POST.get("group_system_demand_no", "").strip()
+        remark = request.POST.get("remark", "").strip()
+
+        form_errors = []
+        if not team_id:
+            form_errors.append("请选择申报班组")
+        if not drawing_id:
+            form_errors.append("请选择图号")
+        if not submitted_by:
+            form_errors.append("请填写申报人")
+
+        items_data, item_errors = _parse_items_from_post(request)
+        form_errors.extend(item_errors)
+
+        if not items_data and not item_errors:
+            form_errors.append("至少需要一条明细")
+
+        if form_errors:
+            for e in form_errors:
+                messages.error(request, e)
+            return render(
+                request,
+                "planning/demand_plan_edit.html",
+                {
+                    "plan": None,
+                    "teams": teams,
+                    "drawings": drawings,
+                    "grades": grades,
+                    "is_new": True,
+                    "is_readonly": False,
+                    "form_errors": form_errors,
+                    "post_data": request.POST,
+                },
+            )
+
+        with transaction.atomic():
+            plan = DemandPlan.objects.create(
+                project=project,
+                team_id=team_id,
+                drawing_id=drawing_id,
+                submitted_by=submitted_by,
+                entered_by=request.user,
+                group_system_demand_no=group_no,
+                remark=remark,
+            )
+            _save_plan_items(plan, items_data)
+
+        if action == "submit":
+            try:
+                submit_plan(plan, request.user)
+                messages.success(request, f"需求计划 {plan.plan_no} 已提交")
+                return redirect("planning:demand_plan_detail", pk=plan.pk)
+            except DjangoValidationError as e:
+                for msg in e.messages if hasattr(e, "messages") else [str(e)]:
+                    messages.error(request, msg)
+                return redirect("planning:demand_plan_edit", pk=plan.pk)
+
+        messages.success(request, f"需求计划 {plan.plan_no} 已保存为草稿")
+        return redirect("planning:demand_plan_edit", pk=plan.pk)
 
     return render(
         request,
@@ -104,12 +266,14 @@ def demand_plan_new(request):
             "plan": None,
             "teams": teams,
             "drawings": drawings,
+            "grades": grades,
             "is_new": True,
             "is_readonly": False,
         },
     )
 
 
+@require_http_methods(["GET", "POST"])
 @login_required
 def demand_plan_edit(request, pk):
     if not _user_can_edit(request.user):
@@ -123,6 +287,73 @@ def demand_plan_edit(request, pk):
     project = get_current_project(request)
     teams = Team.objects.filter(project=project)
     drawings = DrawingInfo.objects.filter(project=project)
+    grades = DictPressurePipeGrade.objects.all()
+
+    if request.method == "POST":
+        action = request.POST.get("action", "save_draft")
+
+        team_id = request.POST.get("team_id")
+        drawing_id = request.POST.get("drawing_id")
+        submitted_by = request.POST.get("submitted_by", "").strip()
+        group_no = request.POST.get("group_system_demand_no", "").strip()
+        remark = request.POST.get("remark", "").strip()
+
+        form_errors = []
+        if not team_id:
+            form_errors.append("请选择申报班组")
+        if not drawing_id:
+            form_errors.append("请选择图号")
+        if not submitted_by:
+            form_errors.append("请填写申报人")
+
+        items_data, item_errors = _parse_items_from_post(request)
+        form_errors.extend(item_errors)
+
+        if not items_data and not item_errors:
+            form_errors.append("至少需要一条明细")
+
+        if form_errors:
+            for e in form_errors:
+                messages.error(request, e)
+            items = plan.items.select_related("material", "pressure_pipe_grade").order_by("line_no")
+            return render(
+                request,
+                "planning/demand_plan_edit.html",
+                {
+                    "plan": plan,
+                    "items": items,
+                    "teams": teams,
+                    "drawings": drawings,
+                    "grades": grades,
+                    "is_new": False,
+                    "is_readonly": False,
+                    "form_errors": form_errors,
+                    "post_data": request.POST,
+                },
+            )
+
+        with transaction.atomic():
+            plan.team_id = team_id
+            plan.drawing_id = drawing_id
+            plan.submitted_by = submitted_by
+            plan.group_system_demand_no = group_no
+            plan.remark = remark
+            plan.save()
+            _save_plan_items(plan, items_data)
+
+        if action == "submit":
+            try:
+                submit_plan(plan, request.user)
+                messages.success(request, f"需求计划 {plan.plan_no} 已提交")
+                return redirect("planning:demand_plan_detail", pk=plan.pk)
+            except DjangoValidationError as e:
+                for msg in e.messages if hasattr(e, "messages") else [str(e)]:
+                    messages.error(request, msg)
+                return redirect("planning:demand_plan_edit", pk=plan.pk)
+
+        messages.success(request, f"需求计划 {plan.plan_no} 已保存")
+        return redirect("planning:demand_plan_edit", pk=plan.pk)
+
     items = plan.items.select_related("material", "pressure_pipe_grade").order_by("line_no")
 
     return render(
@@ -133,6 +364,7 @@ def demand_plan_edit(request, pk):
             "items": items,
             "teams": teams,
             "drawings": drawings,
+            "grades": grades,
             "is_new": False,
             "is_readonly": False,
         },

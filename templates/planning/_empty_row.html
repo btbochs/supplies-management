@@ -1,0 +1,44 @@
+<tr class="item-row empty-row">
+    <td class="col-line-no"></td>
+    <td class="col-material">
+        <input type="hidden" name="material_id" value="">
+        <input type="text" class="material-input" placeholder="输入物资关键词搜索...">
+    </td>
+    <td class="col-qty"><input type="number" name="item_qty" class="qty-input" step="0.0001" min="0" placeholder="数量"></td>
+    <td class="col-unit"><input type="text" name="item_unit" readonly style="width: 50px; text-align: center;"></td>
+    <td class="col-need-date">
+        <div class="date-wrapper">
+            <input type="date" name="item_need_date" class="date-input">
+            <button type="button" class="btn-today" onclick="setToday(this)">今天</button>
+        </div>
+    </td>
+    <td class="col-pressure">
+        <div class="pressure-toggle">
+            <label><input type="radio" value="false" checked onchange="togglePressurePipe(this)"> 否</label>
+            <label><input type="radio" value="true" onchange="togglePressurePipe(this)"> 是</label>
+        </div>
+        <input type="hidden" name="item_is_pressure_pipe" value="false" class="pp-hidden">
+    </td>
+    <td class="col-grade">
+        <select name="item_pressure_pipe_grade_id" class="grade-select" disabled>
+            <option value="">—</option>
+        </select>
+    </td>
+    <td class="col-approval-status">
+        <select name="item_approval_status">
+            <option value="pending" selected>未报审</option>
+            <option value="in_progress">报审流转中</option>
+            <option value="rejected">退回</option>
+            <option value="completed">已报审闭环</option>
+            <option value="not_required">不需要</option>
+        </select>
+    </td>
+    <td class="col-submission-no"><input type="text" name="item_current_submission_no" style="width: 110px;"></td>
+    <td class="col-remark"><input type="text" name="item_brand_or_special_requirement" style="width: 130px;"></td>
+    <td class="col-actions">
+        <button type="button" class="btn-icon" title="在下方增加" onclick="insertRowBelow(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+        <button type="button" class="btn-icon" title="上移" onclick="moveRowUp(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="18 15 12 9 6 15"/></svg></button>
+        <button type="button" class="btn-icon" title="下移" onclick="moveRowDown(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></button>
+        <button type="button" class="btn-icon" title="删除" onclick="deleteRow(this)" style="color: var(--color-danger);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+    </td>
+</tr>

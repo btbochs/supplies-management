@@ -33,14 +33,14 @@
         white-space: nowrap;
     }
     .col-line-no { width: 50px; text-align: center; }
-    .col-material { width: 520px; min-width: 520px; }
+    .col-material { min-width: 520px; }
     .col-qty { width: 100px; text-align: right; }
     .col-unit { width: 70px; text-align: center; }
-    .col-need-date { width: 150px; }
+    .col-need-date { width: 160px; }
     .col-pressure { width: 80px; text-align: center; }
     .col-grade { width: 120px; }
-    .col-approval-status { width: 100px; }
-    .col-submission-no { width: 120px; }
+    .col-approval-status { width: 110px; }
+    .col-submission-no { width: 130px; }
     .col-remark { width: 150px; }
     .col-actions { width: 120px; text-align: center; }
 
@@ -61,11 +61,6 @@
     .material-text {
         flex: 1;
     }
-    .material-icons {
-        display: flex;
-        gap: 2px;
-        flex-shrink: 0;
-    }
     .material-input {
         width: 100%;
         border: 1px solid var(--color-border);
@@ -77,29 +72,6 @@
     .material-input:focus {
         outline: none;
         border-color: var(--color-primary);
-    }
-    .row-expand-btn {
-        cursor: pointer;
-        color: var(--color-text-muted);
-        font-size: 12px;
-        user-select: none;
-    }
-    .row-expand-btn:hover {
-        color: var(--color-text);
-    }
-    .row-expanded {
-        background: var(--color-bg-secondary);
-    }
-    .expand-content {
-        padding: 8px;
-    }
-    .expand-content .form-group {
-        margin-bottom: 8px;
-    }
-    .expand-content label {
-        font-size: var(--font-size-sm);
-        color: var(--color-text-muted);
-        margin-bottom: 2px;
     }
     input[type="number"],
     input[type="text"],
@@ -131,7 +103,7 @@
         gap: 4px;
     }
     .date-input {
-        width: 100px;
+        width: 110px;
     }
     .btn-today {
         padding: 2px 6px;
@@ -140,6 +112,7 @@
         border-radius: var(--radius-sm);
         background: var(--color-bg);
         cursor: pointer;
+        white-space: nowrap;
     }
     .btn-today:hover {
         background: var(--color-bg-muted);
@@ -152,6 +125,25 @@
     .pressure-toggle label {
         cursor: pointer;
         font-size: var(--font-size-sm);
+    }
+    .error-summary {
+        background: #f8d7da;
+        border: 1px solid #f5c6cb;
+        border-radius: var(--radius-md);
+        padding: var(--spacing-md);
+        margin-bottom: var(--spacing-md);
+        color: var(--color-danger);
+    }
+    .error-summary h3 {
+        margin: 0 0 8px;
+        font-size: var(--font-size-base);
+    }
+    .error-summary ul {
+        margin: 0;
+        padding-left: 20px;
+    }
+    .error-summary li {
+        margin-bottom: 2px;
     }
 </style>
 {% endblock %}
@@ -170,6 +162,17 @@
     <a href="{% url 'planning:demand_plan_list' %}" class="btn">返回列表</a>
 </div>
 
+{% if form_errors %}
+<div class="error-summary">
+    <h3>以下错误需要修正：</h3>
+    <ul>
+        {% for err in form_errors %}
+        <li>{{ err }}</li>
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}
+
 <form id="plan-form" method="post">
     {% csrf_token %}
 
@@ -182,14 +185,14 @@
         </div>
         <div class="form-group">
             <label>项目</label>
-            <div class="form-control-plaintext">{% if current_project %}{{ current_project.project_name }}{% else %}(未选择项目){% endif %}</div>
+            <div class="form-control-plaintext">{{ current_project.project_name|default:"(未选择项目)" }}</div>
         </div>
         <div class="form-group">
             <label>申报班组 <span style="color: var(--color-danger);">*</span></label>
             <select name="team_id" class="form-control" required>
                 <option value="">请选择</option>
-                {% for team in teams %}
-                <option value="{{ team.pk }}" {% if not is_new and plan.team_id == team.pk %}selected{% endif %}>{{ team.team_name }}</option>
+                {% for t in teams %}
+                <option value="{{ t.pk }}" {% if not is_new and plan.team_id == t.pk %}selected{% endif %}>{{ t.team_name }}</option>
                 {% endfor %}
             </select>
         </div>
@@ -197,8 +200,8 @@
             <label>图号 <span style="color: var(--color-danger);">*</span></label>
             <select name="drawing_id" class="form-control" required>
                 <option value="">请选择</option>
-                {% for drawing in drawings %}
-                <option value="{{ drawing.pk }}" {% if not is_new and plan.drawing_id == drawing.pk %}selected{% endif %}>{{ drawing.drawing_no }} ({{ drawing.purpose }})</option>
+                {% for d in drawings %}
+                <option value="{{ d.pk }}" {% if not is_new and plan.drawing_id == d.pk %}selected{% endif %}>{{ d.drawing_no }} ({{ d.purpose }})</option>
                 {% endfor %}
             </select>
         </div>
@@ -225,7 +228,7 @@
         </div>
         <div class="form-group">
             <label>提交时间</label>
-            <div class="form-control-plaintext">{{ plan.submit_date|default:"—" }}</div>
+            <div class="form-control-plaintext">{{ plan.submit_date|date:"Y-m-d H:i"|default:"—" }}</div>
         </div>
 
         <!-- 行3 -->
@@ -267,40 +270,45 @@
                     <th class="col-actions">操作</th>
                 </tr>
             </thead>
-            <tbody>
+            <tbody id="items-tbody">
                 {% if items %}
                 {% for item in items %}
                 <tr class="item-row" data-item-id="{{ item.pk }}">
                     <td class="col-line-no">{{ item.line_no|default:"" }}</td>
                     <td class="col-material material-cell">
+                        <input type="hidden" name="material_id" value="{{ item.material.pk }}">
                         <div class="material-info">
                             <div class="material-text">
                                 <span class="material-code">{{ item.material.material_code }}</span>
-                                {{ item.material.name }} {{ item.material.spec_model }} {{ item.material.material_texture }} {{ item.material.standard_reference.standard_no }}
+                                {{ item.material.name }} {{ item.material.spec_model }} {{ item.material.material_texture }} {% if item.material.standard_reference %}{{ item.material.standard_reference.standard_no }}{% endif %}
                             </div>
                         </div>
                     </td>
-                    <td class="col-qty"><input type="number" name="qty" class="qty-input" value="{{ item.qty }}" step="0.0001"></td>
-                    <td class="col-unit"><input type="text" value="{{ item.unit }}" readonly style="width: 50px; text-align: center;"></td>
+                    <td class="col-qty"><input type="number" name="item_qty" class="qty-input" value="{{ item.qty }}" step="0.0001" min="0"></td>
+                    <td class="col-unit"><input type="text" name="item_unit" value="{{ item.unit }}" readonly style="width: 50px; text-align: center;"></td>
                     <td class="col-need-date">
                         <div class="date-wrapper">
-                            <input type="date" name="need_date" class="date-input" value="{{ item.need_date|date:'Y-m-d' }}">
+                            <input type="date" name="item_need_date" class="date-input" value="{{ item.need_date|date:'Y-m-d' }}">
                             <button type="button" class="btn-today" onclick="setToday(this)">今天</button>
                         </div>
                     </td>
                     <td class="col-pressure">
                         <div class="pressure-toggle">
-                            <label><input type="radio" name="is_pressure_pipe" value="false" {% if not item.is_pressure_pipe %}checked{% endif %}> 否</label>
-                            <label><input type="radio" name="is_pressure_pipe" value="true" {% if item.is_pressure_pipe %}checked{% endif %}> 是</label>
+                            <label><input type="radio" name="item_is_pressure_pipe__{{ forloop.counter0 }}" value="false" {% if not item.is_pressure_pipe %}checked{% endif %} onchange="togglePressurePipe(this)"> 否</label>
+                            <label><input type="radio" name="item_is_pressure_pipe__{{ forloop.counter0 }}" value="true" {% if item.is_pressure_pipe %}checked{% endif %} onchange="togglePressurePipe(this)"> 是</label>
                         </div>
+                        <input type="hidden" name="item_is_pressure_pipe" value="{% if item.is_pressure_pipe %}true{% else %}false{% endif %}" class="pp-hidden">
                     </td>
                     <td class="col-grade">
-                        <select name="pressure_pipe_grade_id" {% if not item.is_pressure_pipe %}disabled{% endif %}>
+                        <select name="item_pressure_pipe_grade_id" class="grade-select" {% if not item.is_pressure_pipe %}disabled{% endif %}>
                             <option value="">—</option>
+                            {% for g in grades %}
+                            <option value="{{ g.pk }}" {% if item.pressure_pipe_grade_id == g.pk %}selected{% endif %}>{{ g.grade_code }} {{ g.grade_name }}</option>
+                            {% endfor %}
                         </select>
                     </td>
                     <td class="col-approval-status">
-                        <select name="approval_status">
+                        <select name="item_approval_status">
                             <option value="pending" {% if item.approval_status == 'pending' %}selected{% endif %}>未报审</option>
                             <option value="in_progress" {% if item.approval_status == 'in_progress' %}selected{% endif %}>报审流转中</option>
                             <option value="rejected" {% if item.approval_status == 'rejected' %}selected{% endif %}>退回</option>
@@ -309,13 +317,13 @@
                         </select>
                     </td>
                     <td class="col-submission-no">
-                        <input type="text" name="current_submission_no" value="{{ item.current_submission_no }}" style="width: 100px;">
+                        <input type="text" name="item_current_submission_no" value="{{ item.current_submission_no }}" style="width: 110px;">
                     </td>
                     <td class="col-remark">
-                        <input type="text" name="brand_or_special_requirement" value="{{ item.brand_or_special_requirement }}" style="width: 130px;">
+                        <input type="text" name="item_brand_or_special_requirement" value="{{ item.brand_or_special_requirement }}" style="width: 130px;">
                     </td>
                     <td class="col-actions">
-                        <button type="button" class="btn-icon" title="插入" onclick="insertRow(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+                        <button type="button" class="btn-icon" title="在下方插入" onclick="insertRowBelow(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
                         <button type="button" class="btn-icon" title="上移" onclick="moveRowUp(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="18 15 12 9 6 15"/></svg></button>
                         <button type="button" class="btn-icon" title="下移" onclick="moveRowDown(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></button>
                         <button type="button" class="btn-icon" title="删除" onclick="deleteRow(this)" style="color: var(--color-danger);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
@@ -323,42 +331,7 @@
                 </tr>
                 {% endfor %}
                 {% else %}
-                <tr class="item-row empty-row">
-                    <td class="col-line-no">1</td>
-                    <td class="col-material"><input type="text" class="material-input" placeholder="输入物资关键词搜索..."></td>
-                    <td class="col-qty"><input type="number" class="qty-input" step="0.0001" placeholder="数量"></td>
-                    <td class="col-unit"><input type="text" readonly style="width: 50px; text-align: center;"></td>
-                    <td class="col-need-date">
-                        <div class="date-wrapper">
-                            <input type="date" class="date-input">
-                            <button type="button" class="btn-today" onclick="setToday(this)">今天</button>
-                        </div>
-                    </td>
-                    <td class="col-pressure">
-                        <div class="pressure-toggle">
-                            <label><input type="radio" name="is_pressure_pipe" value="false" checked> 否</label>
-                            <label><input type="radio" name="is_pressure_pipe" value="true"> 是</label>
-                        </div>
-                    </td>
-                    <td class="col-grade"><select name="pressure_pipe_grade_id" disabled><option value="">—</option></select></td>
-                    <td class="col-approval-status">
-                        <select name="approval_status">
-                            <option value="pending" selected>未报审</option>
-                            <option value="in_progress">报审流转中</option>
-                            <option value="rejected">退回</option>
-                            <option value="completed">已报审闭环</option>
-                            <option value="not_required">不需要</option>
-                        </select>
-                    </td>
-                    <td class="col-submission-no"><input type="text" style="width: 100px;"></td>
-                    <td class="col-remark"><input type="text" style="width: 130px;"></td>
-                    <td class="col-actions">
-                        <button type="button" class="btn-icon" title="插入" onclick="insertRow(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
-                        <button type="button" class="btn-icon" title="上移" onclick="moveRowUp(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="18 15 12 9 6 15"/></svg></button>
-                        <button type="button" class="btn-icon" title="下移" onclick="moveRowDown(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></button>
-                        <button type="button" class="btn-icon" title="删除" onclick="deleteRow(this)" style="color: var(--color-danger);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
-                    </td>
-                </tr>
+                {% include "planning/_empty_row.html" %}
                 {% endif %}
             </tbody>
         </table>
@@ -371,63 +344,13 @@
     </div>
     {% endif %}
 </form>
+
+<!-- 空行模板（JS 插入时使用） -->
+<template id="empty-row-template">
+    {% include "planning/_empty_row.html" %}
+</template>
 {% endblock %}
 
 {% block extra_js %}
-<script>
-function setToday(btn) {
-    const input = btn.previousElementSibling;
-    const today = new Date().toISOString().split('T')[0];
-    input.value = today;
-}
-
-function insertRow(btn) {
-    const row = btn.closest('tr');
-    const newRow = row.cloneNode(true);
-    newRow.querySelectorAll('input').forEach(input => {
-        if (input.type !== 'radio') input.value = '';
-    });
-    row.parentNode.insertBefore(newRow, row);
-    renumberRows();
-}
-
-function moveRowUp(btn) {
-    const row = btn.closest('tr');
-    const prev = row.previousElementSibling;
-    if (prev) {
-        row.parentNode.insertBefore(row, prev);
-        renumberRows();
-    }
-}
-
-function moveRowDown(btn) {
-    const row = btn.closest('tr');
-    const next = row.nextElementSibling;
-    if (next) {
-        row.parentNode.insertBefore(next, row);
-        renumberRows();
-    }
-}
-
-function deleteRow(btn) {
-    const tbody = btn.closest('tbody');
-    const rows = tbody.querySelectorAll('.item-row');
-    if (rows.length <= 1) {
-        alert('至少保留一行');
-        return;
-    }
-    if (confirm('确定删除此行？')) {
-        btn.closest('tr').remove();
-        renumberRows();
-    }
-}
-
-function renumberRows() {
-    const rows = document.querySelectorAll('#items-table .item-row');
-    rows.forEach((row, i) => {
-        const cell = row.querySelector('.col-line-no');
-        if (cell) cell.textContent = i + 1;
-    });
-}
-</script>
+<script src="{% static 'planning/js/demand_plan.js' %}"></script>
 {% endblock %}
