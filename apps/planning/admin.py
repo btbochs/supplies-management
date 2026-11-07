@@ -92,6 +92,11 @@ class DemandPlanItemForm(forms.ModelForm):
             "current_submission_no",
             "remark",
         ]
+        widgets = {
+            "remark": forms.Textarea(attrs={"rows": 2, "style": "height: 40px;"}),
+            "required_documents_note": forms.Textarea(attrs={"rows": 2, "style": "height: 40px;"}),
+            "brand_or_special_requirement": forms.Textarea(attrs={"rows": 2, "style": "height: 40px;"}),
+        }
 
     material = MaterialChoiceField(
         queryset=MaterialMaster.objects.filter(status="active").select_related("standard_reference"),
@@ -103,6 +108,9 @@ class DemandPlanForm(forms.ModelForm):
     class Meta:
         model = DemandPlan
         fields = "__all__"
+        widgets = {
+            "remark": forms.Textarea(attrs={"rows": 2, "style": "height: 40px;"}),
+        }
 
     def clean(self):
         cleaned_data = super().clean()
