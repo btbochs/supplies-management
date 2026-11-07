@@ -26,6 +26,9 @@
     <td class="col-grade">
         <select name="item_pressure_pipe_grade_id" class="grade-select" disabled>
             <option value="">—</option>
+            {% for g in grades %}
+            <option value="{{ g.pk }}">{{ g.grade_name }}</option>
+            {% endfor %}
         </select>
     </td>
     <td class="col-approval-status">

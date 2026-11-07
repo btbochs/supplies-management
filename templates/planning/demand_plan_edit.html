@@ -302,7 +302,7 @@
                         <select name="item_pressure_pipe_grade_id" class="grade-select" {% if not item.is_pressure_pipe %}disabled{% endif %}>
                             <option value="">—</option>
                             {% for g in grades %}
-                            <option value="{{ g.pk }}" {% if item.pressure_pipe_grade_id == g.pk %}selected{% endif %}>{{ g.grade_code }} {{ g.grade_name }}</option>
+                            <option value="{{ g.pk }}" {% if item.pressure_pipe_grade_id == g.pk %}selected{% endif %}>{{ g.grade_name }}</option>
                             {% endfor %}
                         </select>
                     </td>
@@ -348,7 +348,7 @@
 <template id="grade-options-template">
     <option value="">—</option>
     {% for g in grades %}
-    <option value="{{ g.pk }}">{{ g.grade_code }} {{ g.grade_name }}</option>
+    <option value="{{ g.pk }}">{{ g.grade_name }}</option>
     {% endfor %}
 </template>
 
