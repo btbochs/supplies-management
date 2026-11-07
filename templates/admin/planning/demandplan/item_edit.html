@@ -140,4 +140,35 @@
   </div>
   {% endif %}
 </form>
+
+{% if not is_readonly %}
+<script>
+(function() {
+    var gradeSelect = document.querySelector('select[name="pressure_pipe_grade"]');
+    var docsTextarea = document.querySelector('textarea[name="required_documents_note"]');
+    if (!gradeSelect || !docsTextarea) return;
+
+    // 保存每个 option 对应的资料说明
+    var gradeDocs = {};
+
+    // 从 API 加载等级数据
+    fetch('/admin/planning/demandplan/api/pressure-pipe-grades/')
+        .then(function(r) { return r.json(); })
+        .then(function(grades) {
+            grades.forEach(function(g) {
+                gradeDocs[String(g.id)] = g.default_required_documents || '';
+            });
+        })
+        .catch(function(e) { console.error('加载压力管道等级失败', e); });
+
+    gradeSelect.addEventListener('change', function() {
+        var val = this.value;
+        if (val && gradeDocs[val] !== undefined) {
+            docsTextarea.value = gradeDocs[val];
+        }
+    });
+})();
+</script>
+{% endif %}
+
 {% endblock %}

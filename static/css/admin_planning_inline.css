@@ -1,124 +1,141 @@
 /* T3a: 需求计划明细表格样式优化 */
 
-/* ========== 列宽控制 ========== */
+/* ========== 表格基础 ========== */
 .inline-group table {
     table-layout: fixed;
+    width: 100%;
+    border-collapse: collapse;
 }
 
 /* 隐藏第一列（__str__显示） */
-.inline-group table thead th:first-child,
-.inline-group table tbody td:first-child {
+.inline-group table thead th.original,
+.inline-group table tbody td.original {
     display: none !important;
     width: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
 }
 
-/* 物资列 - 较宽 */
-.inline-group table th:nth-child(2),
-.inline-group table td:nth-child(2) {
-    width: 300px;
+/* ========== 列宽控制（使用 field class 选择器） ========== */
+
+/* 物资列 */
+.inline-group table th.field-material,
+.inline-group table td.field-material {
+    width: 280px;
 }
 
-/* 数量列 - 10位数字 */
-.inline-group table th:nth-child(3),
-.inline-group table td:nth-child(3) {
-    width: 100px;
+/* 数量列 - 10位数字 + 上下按钮 */
+.inline-group table th.field-qty,
+.inline-group table td.field-qty {
+    width: 80px;
 }
 
-.inline-group table td:nth-child(3) input[type="number"] {
-    width: 70px;
+.inline-group table td.field-qty input[type="number"] {
+    width: 60px;
 }
 
-/* 计量单位列 - 3个汉字 */
-.inline-group table th:nth-child(4),
-.inline-group table td:nth-child(4) {
+/* 计量单位列 - 3个汉字（只读） */
+.inline-group table th.field-unit,
+.inline-group table td.field-unit {
     width: 50px;
 }
 
-/* 需用日期列 - 加宽以容纳输入框+快捷按钮 */
-.inline-group table th:nth-child(5),
-.inline-group table td:nth-child(5) {
-    width: 160px;
+/* 需用日期列 - 输入框 + "今天" + 日历图标 */
+.inline-group table th.field-need_date,
+.inline-group table td.field-need_date {
+    width: 150px;
     white-space: nowrap;
 }
 
-.inline-group table td:nth-child(5) input[type="text"] {
+.inline-group table td.field-need_date input[type="text"],
+.inline-group table td.field-need_date input.vDateField {
     width: 80px;
 }
 
-/* 需用日期：让输入框和快捷操作在同一行 */
-.inline-group table td:nth-child(5) .datetimeshortcuts {
+/* 日期选择器：输入框和快捷操作同一行 */
+.inline-group table td.field-need_date .datetimeshortcuts {
     display: inline !important;
     margin-left: 2px;
     white-space: nowrap;
+    font-size: 11px;
 }
 
-.inline-group table td:nth-child(5) .datetimeshortcuts a {
-    font-size: 11px;
+.inline-group table td.field-need_date .datetimeshortcuts a {
     margin: 0 1px;
 }
 
-/* 是否压力管道列 - 加宽以容纳单选框+等级摘要 */
-.inline-group table th:nth-child(6),
-.inline-group table td:nth-child(6) {
-    width: 200px;
+/* 是否压力管道列 - 单选框 + 等级摘要 */
+.inline-group table th.field-is_pressure_pipe,
+.inline-group table td.field-is_pressure_pipe {
+    width: 170px;
 }
 
-/* 压力管道单选框和摘要并排显示 */
-.inline-group table td:nth-child(6) .field-is_pressure_pipe {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: nowrap;
+/* 单选框和摘要并排显示 */
+.inline-group table td.field-is_pressure_pipe {
+    white-space: nowrap;
 }
 
-.inline-group table td:nth-child(6) .yesno-radio-group {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    flex-shrink: 0;
-}
-
-/* 到货报审状态列 - 5个汉字 */
-.inline-group table th:nth-child(7),
-.inline-group table td:nth-child(7) {
-    width: 100px;
-}
-
-.inline-group table td:nth-child(7) select {
+/* 等级显示列 */
+.inline-group table th.field-pressure_grade_display,
+.inline-group table td.field-pressure_grade_display {
     width: 80px;
 }
 
-/* 报审表编号列 - 25字符 */
-.inline-group table th:nth-child(8),
-.inline-group table td:nth-child(8) {
-    width: 180px;
+/* 到货报审状态列 */
+.inline-group table th.field-approval_status,
+.inline-group table td.field-approval_status {
+    width: 100px;
 }
 
-.inline-group table td:nth-child(8) input[type="text"] {
+.inline-group table td.field-approval_status select {
+    width: 85px;
+}
+
+/* 报审表编号列 */
+.inline-group table th.field-current_submission_no,
+.inline-group table td.field-current_submission_no {
     width: 140px;
 }
 
-/* 隐藏压力管道相关字段（只在对话框中使用） */
-.inline-group table th.field-pressure_pipe_grade,
-.inline-group table td.field-pressure_pipe_grade,
-.inline-group table th.field-required_documents_note,
-.inline-group table td.field-required_documents_note,
-.inline-group table th.field-brand_or_special_requirement,
-.inline-group table td.field-brand_or_special_requirement {
-    display: none !important;
+.inline-group table td.field-current_submission_no input[type="text"] {
+    width: 120px;
 }
 
-/* 操作列 - 横排按钮 */
-.inline-group table th:nth-child(9),
-.inline-group table td:nth-child(9) {
-    width: 190px;
+/* 操作列 - 编辑/上移/下移 横排 */
+.inline-group table th.field-edit_link,
+.inline-group table td.field-edit_link {
+    width: 140px;
 }
 
-/* 删除列 - 3个汉字 */
-.inline-group table th:nth-child(10),
-.inline-group table td:nth-child(10) {
-    width: 60px;
-    text-align: center;
+/* 删除列 */
+.inline-group table th.delete,
+.inline-group table td.delete,
+.inline-group table th.field-DELETE,
+.inline-group table td.field-DELETE {
+    width: 50px !important;
+    text-align: center !important;
+}
+
+/* ========== 表头和单元格通用样式 ========== */
+.inline-group table thead th {
+    white-space: nowrap;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 4px;
+    text-align: left;
+    border-bottom: 2px solid #ddd;
+    box-sizing: border-box;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.inline-group table tbody td {
+    padding: 4px 4px;
+    font-size: 13px;
+    vertical-align: middle;
+    border-bottom: 1px solid #eee;
+    box-sizing: border-box;
+    overflow: visible;
 }
 
 /* ========== 图标横向排列 ========== */
@@ -126,7 +143,7 @@
     display: flex !important;
     flex-direction: row !important;
     align-items: center;
-    gap: 5px;
+    gap: 3px;
     flex-wrap: nowrap;
 }
 
@@ -139,38 +156,33 @@
 .inline-group .related-widget-wrapper-links {
     display: flex !important;
     flex-direction: row !important;
-    gap: 3px;
-    margin-top: 0;
-    margin-left: 0;
+    gap: 2px;
+    margin-top: 0 !important;
+    margin-left: 0 !important;
     flex-shrink: 0;
 }
 
 .inline-group .related-widget-wrapper-links a {
     display: inline-block;
-    margin: 0 2px;
-}
-
-/* 日期选择器图标横向 */
-.inline-group .datetimeshortcuts {
-    display: inline;
-    gap: 3px;
-    margin-left: 5px;
+    margin: 0 1px;
 }
 
 /* ========== 单选框样式 ========== */
 .inline-group .yesno-radio-group {
-    display: flex;
-    gap: 10px;
+    display: inline-flex;
+    gap: 8px;
     align-items: center;
+    vertical-align: middle;
 }
 
 .inline-group .yesno-radio-group label {
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    gap: 3px;
+    gap: 2px;
     cursor: pointer;
     font-weight: normal;
     margin: 0;
+    white-space: nowrap;
 }
 
 .inline-group .yesno-radio-group input[type="radio"] {
@@ -296,7 +308,8 @@
     align-items: center;
 }
 
-.inline-group .action-buttons-container .button {
+.inline-group .action-buttons-container .button,
+.inline-group .action-buttons-container a.button {
     padding: 2px 6px;
     font-size: 11px;
     margin: 0;
@@ -310,6 +323,7 @@
     white-space: nowrap;
     box-sizing: border-box;
     flex-shrink: 0;
+    line-height: 1.4;
 }
 
 .inline-group .action-buttons-container .edit-row-btn {
@@ -328,4 +342,85 @@
 .inline-group .action-buttons-container .move-up-btn:hover,
 .inline-group .action-buttons-container .move-down-btn:hover {
     background: #609ab6;
+}
+
+/* ========== 删除按钮（圆形叉号） ========== */
+.inline-group .delete-row-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #dc3545;
+    color: white;
+    border: none;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: bold;
+    line-height: 1;
+    padding: 0;
+    transition: all 0.2s;
+}
+
+.inline-group .delete-row-btn:hover {
+    background: #c82333;
+    transform: scale(1.1);
+}
+
+.inline-group .delete-row-btn:active {
+    transform: scale(0.95);
+}
+
+/* 已删除行样式 */
+.inline-group tr.row-deleted {
+    opacity: 0.4;
+    background-color: #f8d7da !important;
+}
+
+.inline-group tr.row-deleted td {
+    text-decoration: line-through;
+}
+
+.inline-group tr.row-deleted .delete-row-btn {
+    background: #6c757d;
+    opacity: 1;
+}
+
+/* 隐藏 Django 默认的 DELETE 复选框 */
+.inline-group td.delete input[type="checkbox"] {
+    display: none !important;
+}
+
+.inline-group td.delete label {
+    display: none !important;
+}
+
+/* ========== 只读字段 ========== */
+.inline-group table tbody td .readonly {
+    color: #666;
+}
+
+/* ========== 表头 fieldsets 双排 ========== */
+.module.aligned .form-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.module.aligned .form-row > div {
+    flex: 1;
+    min-width: 200px;
+}
+
+.module.aligned .form-row label {
+    width: auto;
+    min-width: 80px;
+    display: inline-block;
+}
+
+/* ========== 主表单备注框 ========== */
+.module textarea {
+    height: 40px;
+    resize: vertical;
 }

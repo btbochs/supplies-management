@@ -69,7 +69,15 @@ class DemandPlanItemInlineForm(forms.ModelForm):
 
     class Meta:
         model = DemandPlanItem
-        fields = "__all__"
+        fields = [
+            "material",
+            "qty",
+            "unit",
+            "need_date",
+            "is_pressure_pipe",
+            "approval_status",
+            "current_submission_no",
+        ]
 
 
 class DemandPlanItemInline(admin.TabularInline):
@@ -82,18 +90,12 @@ class DemandPlanItemInline(admin.TabularInline):
         "unit",
         "need_date",
         "is_pressure_pipe",
-        "pressure_pipe_grade",
-        "required_documents_note",
-        "brand_or_special_requirement",
+        "pressure_grade_display",
         "approval_status",
         "current_submission_no",
         "edit_link",
     )
-    readonly_fields = ("unit", "edit_link")
-
-    class Media:
-        js = ("js/demand_plan_inline.js",)
-        css = {"all": ("css/admin_planning_inline.css",)}
+    readonly_fields = ("unit", "edit_link", "pressure_grade_display")
 
     def edit_link(self, obj):
         if obj.pk:
@@ -102,6 +104,13 @@ class DemandPlanItemInline(admin.TabularInline):
         return "—"
 
     edit_link.short_description = "操作"
+
+    def pressure_grade_display(self, obj):
+        if obj.pk and obj.pressure_pipe_grade:
+            return obj.pressure_pipe_grade.grade_name
+        return ""
+
+    pressure_grade_display.short_description = "等级"
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
         if db_field.name == "material":
@@ -112,8 +121,7 @@ class DemandPlanItemInline(admin.TabularInline):
     def get_readonly_fields(self, request, obj=None):
         ro = list(self.readonly_fields)
         if obj and obj.status == DemandPlanStatus.SUBMITTED:
-            ro = list({f.name for f in self.model._meta.local_fields if f.name not in ("id", "demand_plan")})
-            ro.append("edit_link")
+            ro = list(self.fields)
         return ro
 
 
@@ -349,14 +357,11 @@ class DemandPlanAdmin(admin.ModelAdmin):
         return qs
 
     def save_formset(self, request, form, formset, change):
-        for item_form in formset.forms:
-            if item_form.has_changed() and item_form.is_valid():
-                obj = item_form.save(commit=False)
-                if obj.material and not obj.unit:
-                    obj.unit = obj.material.base_unit
-                obj.save()
-        formset.save_existing_objects()
-        formset.save_new_objects()
+        instances = formset.save(commit=False)
+        for obj in instances:
+            if obj.material and not obj.unit:
+                obj.unit = obj.material.base_unit
+            obj.save()
         for obj in formset.deleted_objects:
             obj.delete()
 
