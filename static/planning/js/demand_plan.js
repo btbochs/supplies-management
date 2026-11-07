@@ -4,10 +4,12 @@ function setToday(btn) {
     var y = today.getFullYear();
     var m = String(today.getMonth() + 1).padStart(2, '0');
     var d = String(today.getDate()).padStart(2, '0');
-    input.value = y + '/' + m + '/' + d;
+    input.value = y + '-' + m + '-' + d;
 }
 
 function getGradeOptions() {
+    var tpl = document.getElementById('grade-options-template');
+    if (tpl) return tpl.innerHTML;
     var row = document.querySelector('#items-tbody .item-row');
     if (!row) return '';
     var sel = row.querySelector('.grade-select');
@@ -98,6 +100,17 @@ function togglePressurePipe(radio) {
         if (!isYes) gradeSel.value = '';
     }
     if (hidden) hidden.value = isYes ? 'true' : 'false';
+}
+
+function onMaterialSelect(sel) {
+    var row = sel.closest('tr');
+    var unitInput = row.querySelector('input[name="item_unit"]');
+    var option = sel.options[sel.selectedIndex];
+    if (unitInput && option && option.value) {
+        unitInput.value = option.getAttribute('data-unit') || '';
+    } else if (unitInput) {
+        unitInput.value = '';
+    }
 }
 
 document.addEventListener('DOMContentLoaded', function () {

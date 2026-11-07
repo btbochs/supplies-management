@@ -22,7 +22,15 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
-from apps.core.models import DictPressurePipeGrade, DrawingInfo, MaterialMaster, Project, ProjectStatus, Team
+from apps.core.models import (
+    DictPressurePipeGrade,
+    DrawingInfo,
+    MaterialMaster,
+    MaterialStatus,
+    Project,
+    ProjectStatus,
+    Team,
+)
 from apps.core.services.roles import INFO_ADMIN, KEEPER, PLANNER
 from apps.core.utils.project import get_current_project, set_current_project
 from apps.planning.models import ApprovalStatus, DemandPlan, DemandPlanItem, DemandPlanStatus
@@ -192,6 +200,7 @@ def demand_plan_new(request):
     teams = Team.objects.filter(project=project)
     drawings = DrawingInfo.objects.filter(project=project)
     grades = DictPressurePipeGrade.objects.all()
+    materials = MaterialMaster.objects.filter(status=MaterialStatus.ACTIVE).select_related("standard_reference")
 
     if request.method == "POST":
         action = request.POST.get("action", "save_draft")
@@ -227,6 +236,7 @@ def demand_plan_new(request):
                     "teams": teams,
                     "drawings": drawings,
                     "grades": grades,
+                    "materials": materials,
                     "is_new": True,
                     "is_readonly": False,
                     "form_errors": form_errors,
@@ -267,6 +277,7 @@ def demand_plan_new(request):
             "teams": teams,
             "drawings": drawings,
             "grades": grades,
+            "materials": materials,
             "is_new": True,
             "is_readonly": False,
         },
@@ -288,6 +299,7 @@ def demand_plan_edit(request, pk):
     teams = Team.objects.filter(project=project)
     drawings = DrawingInfo.objects.filter(project=project)
     grades = DictPressurePipeGrade.objects.all()
+    materials = MaterialMaster.objects.filter(status=MaterialStatus.ACTIVE).select_related("standard_reference")
 
     if request.method == "POST":
         action = request.POST.get("action", "save_draft")
@@ -325,6 +337,7 @@ def demand_plan_edit(request, pk):
                     "teams": teams,
                     "drawings": drawings,
                     "grades": grades,
+                    "materials": materials,
                     "is_new": False,
                     "is_readonly": False,
                     "form_errors": form_errors,
@@ -365,6 +378,7 @@ def demand_plan_edit(request, pk):
             "teams": teams,
             "drawings": drawings,
             "grades": grades,
+            "materials": materials,
             "is_new": False,
             "is_readonly": False,
         },

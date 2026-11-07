@@ -276,13 +276,12 @@
                 <tr class="item-row" data-item-id="{{ item.pk }}">
                     <td class="col-line-no">{{ item.line_no|default:"" }}</td>
                     <td class="col-material material-cell">
-                        <input type="hidden" name="material_id" value="{{ item.material.pk }}">
-                        <div class="material-info">
-                            <div class="material-text">
-                                <span class="material-code">{{ item.material.material_code }}</span>
-                                {{ item.material.name }} {{ item.material.spec_model }} {{ item.material.material_texture }} {% if item.material.standard_reference %}{{ item.material.standard_reference.standard_no }}{% endif %}
-                            </div>
-                        </div>
+                        <select name="material_id" class="material-select" onchange="onMaterialSelect(this)" style="width: 100%; min-width: 400px;">
+                            <option value="">-- 请选择物资 --</option>
+                            {% for m in materials %}
+                            <option value="{{ m.pk }}" data-unit="{{ m.base_unit }}" {% if m.pk == item.material.pk %}selected{% endif %}>{{ m.material_code }} - {{ m.name }} {{ m.spec_model }} {{ m.material_texture }}{% if m.standard_reference %} {{ m.standard_reference.standard_no }}{% endif %}</option>
+                            {% endfor %}
+                        </select>
                     </td>
                     <td class="col-qty"><input type="number" name="item_qty" class="qty-input" value="{{ item.qty }}" step="0.0001" min="0"></td>
                     <td class="col-unit"><input type="text" name="item_unit" value="{{ item.unit }}" readonly style="width: 50px; text-align: center;"></td>
@@ -344,6 +343,14 @@
     </div>
     {% endif %}
 </form>
+
+<!-- 等级选项模板（JS 复制用） -->
+<template id="grade-options-template">
+    <option value="">—</option>
+    {% for g in grades %}
+    <option value="{{ g.pk }}">{{ g.grade_code }} {{ g.grade_name }}</option>
+    {% endfor %}
+</template>
 
 <!-- 空行模板（JS 插入时使用） -->
 <template id="empty-row-template">

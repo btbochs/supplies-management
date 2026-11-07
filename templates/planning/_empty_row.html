@@ -1,8 +1,12 @@
 <tr class="item-row empty-row">
     <td class="col-line-no"></td>
     <td class="col-material">
-        <input type="hidden" name="material_id" value="">
-        <input type="text" class="material-input" placeholder="输入物资关键词搜索...">
+        <select name="material_id" class="material-select" onchange="onMaterialSelect(this)" style="width: 100%; min-width: 400px;">
+            <option value="">-- 请选择物资 --</option>
+            {% for m in materials %}
+            <option value="{{ m.pk }}" data-unit="{{ m.base_unit }}">{{ m.material_code }} - {{ m.name }} {{ m.spec_model }} {{ m.material_texture }}{% if m.standard_reference %} {{ m.standard_reference.standard_no }}{% endif %}</option>
+            {% endfor %}
+        </select>
     </td>
     <td class="col-qty"><input type="number" name="item_qty" class="qty-input" step="0.0001" min="0" placeholder="数量"></td>
     <td class="col-unit"><input type="text" name="item_unit" readonly style="width: 50px; text-align: center;"></td>
