@@ -60,7 +60,22 @@
 /* 是否压力管道列 - 加宽以容纳单选框+等级摘要 */
 .inline-group table th:nth-child(6),
 .inline-group table td:nth-child(6) {
-    width: 160px;
+    width: 200px;
+}
+
+/* 压力管道单选框和摘要并排显示 */
+.inline-group table td:nth-child(6) .field-is_pressure_pipe {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: nowrap;
+}
+
+.inline-group table td:nth-child(6) .yesno-radio-group {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-shrink: 0;
 }
 
 /* 到货报审状态列 - 5个汉字 */
@@ -81,6 +96,16 @@
 
 .inline-group table td:nth-child(8) input[type="text"] {
     width: 140px;
+}
+
+/* 隐藏压力管道相关字段（只在对话框中使用） */
+.inline-group table th.field-pressure_pipe_grade,
+.inline-group table td.field-pressure_pipe_grade,
+.inline-group table th.field-required_documents_note,
+.inline-group table td.field-required_documents_note,
+.inline-group table th.field-brand_or_special_requirement,
+.inline-group table td.field-brand_or_special_requirement {
+    display: none !important;
 }
 
 /* 操作列 - 横排按钮 */

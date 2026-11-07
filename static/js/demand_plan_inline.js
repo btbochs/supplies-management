@@ -245,20 +245,31 @@
         rows.forEach(function(row) {
             const yesRadio = row.querySelector('input[type="radio"][name$="-is_pressure_pipe"][value="True"]');
             if (yesRadio && yesRadio.checked) {
-                // 检查是否有已保存的等级信息
+                // 从隐藏字段中读取已保存的等级信息
                 const gradeSelect = row.querySelector('select[name$="-pressure_pipe_grade"]');
                 if (gradeSelect && gradeSelect.value) {
                     const selectedOption = gradeSelect.options[gradeSelect.selectedIndex];
-                    if (selectedOption && selectedOption.textContent) {
-                        showGradeSummary(row, selectedOption.textContent);
+                    if (selectedOption && selectedOption.textContent && selectedOption.value) {
+                        const gradeName = selectedOption.textContent;
+                        const gradeId = selectedOption.value;
+                        
+                        // 读取所需资料和特殊要求
+                        const docsTextarea = row.querySelector('textarea[name$="-required_documents_note"]');
+                        const brandTextarea = row.querySelector('textarea[name$="-brand_or_special_requirement"]');
+                        const docs = docsTextarea ? docsTextarea.value : '';
+                        const brand = brandTextarea ? brandTextarea.value : '';
+                        
                         // 保存到内存
                         const rowId = getRowId(row);
                         pressureGradeData.set(rowId, {
-                            gradeId: gradeSelect.value,
-                            gradeName: selectedOption.textContent,
-                            docs: '',
-                            brand: ''
+                            gradeId: gradeId,
+                            gradeName: gradeName,
+                            docs: docs,
+                            brand: brand
                         });
+                        
+                        // 显示等级摘要
+                        showGradeSummary(row, gradeName);
                     }
                 }
             }
@@ -350,14 +361,15 @@
 
     /**
      * 为单行初始化按钮
-     * 只添加：编辑（已保存行）、上移、下移
-     * 删除列使用 Django 默认的圆形 X 图标
+     * 添加：编辑（已保存行）、上移、下移
+     * 删除列使用圆形 X 按钮
      */
     function initializeRowButtons(row, inlineGroup) {
         const cells = row.querySelectorAll('td');
         if (cells.length < 10) return;
 
         const actionCell = cells[8]; // 操作列（第 9 列，索引 8）
+        const deleteCell = cells[9]; // 删除列（第 10 列，索引 9）
 
         // 清空操作列现有内容（保留 delete 列）
         actionCell.innerHTML = '';
@@ -413,6 +425,53 @@
         actionContainer.appendChild(moveDownBtn);
 
         actionCell.appendChild(actionContainer);
+
+        // 处理删除列：将复选框替换为圆形 X 按钮
+        const deleteCheckbox = deleteCell.querySelector('input[type="checkbox"][name$="-DELETE"]');
+        if (deleteCheckbox) {
+            // 隐藏原始复选框
+            deleteCheckbox.style.display = 'none';
+
+            // 创建圆形 X 按钮
+            let deleteBtn = deleteCell.querySelector('.delete-row-btn');
+            if (!deleteBtn) {
+                deleteBtn = document.createElement('button');
+                deleteBtn.type = 'button';
+                deleteBtn.className = 'delete-row-btn';
+                deleteBtn.innerHTML = '×';
+                deleteBtn.title = '删除此行';
+                deleteCell.appendChild(deleteBtn);
+            }
+
+            // 如果行已被标记为删除，显示撤销状态
+            if (deleteCheckbox.checked) {
+                row.classList.add('row-deleted');
+                deleteBtn.innerHTML = '↺';
+                deleteBtn.title = '撤销删除';
+            }
+
+            // 点击事件处理
+            deleteBtn.onclick = function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+
+                if (row.classList.contains('row-deleted')) {
+                    // 撤销删除
+                    deleteCheckbox.checked = false;
+                    row.classList.remove('row-deleted');
+                    deleteBtn.innerHTML = '×';
+                    deleteBtn.title = '删除此行';
+                } else {
+                    // 确认删除
+                    if (confirm('确定要删除这一行吗？')) {
+                        deleteCheckbox.checked = true;
+                        row.classList.add('row-deleted');
+                        deleteBtn.innerHTML = '↺';
+                        deleteBtn.title = '撤销删除';
+                    }
+                }
+            };
+        }
     }
 
 })();
