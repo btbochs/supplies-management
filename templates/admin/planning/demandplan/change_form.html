@@ -1,0 +1,36 @@
+{% extends "admin/change_form.html" %}
+{% load i18n %}
+
+{% block object-tools-items %}
+  {% if show_submit_button %}
+  <li>
+    <form method="post" action="{% url 'admin:planning_demandplan_submit' object_id %}" style="display:inline">
+      {% csrf_token %}
+      <button type="submit" class="button" style="background:#417690;color:#fff;padding:4px 12px;border:none;border-radius:4px;cursor:pointer">提交</button>
+    </form>
+  </li>
+  {% endif %}
+  {% if show_cancel_button %}
+  <li>
+    <a href="{% url 'admin:planning_demandplan_cancel' object_id %}" class="button" style="background:#ba2121;color:#fff;padding:4px 12px;border:none;border-radius:4px;text-decoration:none">作废</a>
+  </li>
+  {% endif %}
+  {% if show_resubmit_button %}
+  <li>
+    <form method="post" action="{% url 'admin:planning_demandplan_resubmit' object_id %}" style="display:inline">
+      {% csrf_token %}
+      <button type="submit" class="button" style="background:#7c4dff;color:#fff;padding:4px 12px;border:none;border-radius:4px;cursor:pointer">重报</button>
+    </form>
+  </li>
+  {% endif %}
+  {{ block.super }}
+{% endblock %}
+
+{% block after_field_sets %}
+  {% if plan_status_display %}
+  <div style="margin:10px 0;padding:8px 12px;background:#f0f0f0;border-radius:4px;font-size:14px">
+    当前状态：<strong>{{ plan_status_display }}</strong>
+  </div>
+  {% endif %}
+  {{ block.super }}
+{% endblock %}

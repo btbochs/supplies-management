@@ -121,10 +121,8 @@ class DemandPlanItem(models.Model):
     demand_plan = models.ForeignKey(DemandPlan, on_delete=models.CASCADE, verbose_name="需求计划", related_name="items")
     material = models.ForeignKey(
         MaterialMaster,
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         verbose_name="物资",
-        null=True,
-        blank=True,
         related_name="demand_plan_items",
     )
     declared_text = models.CharField("申报原文", max_length=500, blank=True, default="", help_text="班组原话或导入文字")
@@ -180,8 +178,7 @@ class DemandPlanItem(models.Model):
         verbose_name_plural = "需求计划明细"
 
     def __str__(self) -> str:
-        material_str = self.material.material_code if self.material else self.declared_text
-        return f"{self.demand_plan.plan_no} - {material_str}"
+        return f"{self.demand_plan.plan_no} - {self.material.material_code}"
 
     BUSINESS_LOCKED_FIELDS = [
         "material_id",

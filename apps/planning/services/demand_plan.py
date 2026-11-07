@@ -19,6 +19,7 @@ from django.utils import timezone
 
 from apps.planning.models import (
     ApprovalStatus,
+    CancellationReasonType,
     DemandPlan,
     DemandPlanCancellation,
     DemandPlanItem,
@@ -71,6 +72,14 @@ def submit_plan(plan: DemandPlan, user) -> None:
                 spec_text += f" {material.standard_reference.standard_no}"
             item.spec_text_snapshot = spec_text
             item.save(update_fields=["spec_text_snapshot"])
+
+        if plan.origin_plan_id and plan.origin_plan.status == DemandPlanStatus.SUBMITTED:
+            cancel_plan(
+                plan.origin_plan,
+                user,
+                CancellationReasonType.DESIGN_CHANGE,
+                f"被重报计划 {plan.plan_no} 替代",
+            )
 
         plan.status = DemandPlanStatus.SUBMITTED
         plan.submit_date = timezone.now()
@@ -219,3 +228,37 @@ def get_valid_items(project=None):
         qs = qs.filter(demand_plan__project=project)
 
     return qs
+
+
+def create_resubmission_draft(old_plan: DemandPlan, user) -> DemandPlan:
+    """
+    为重报创建新草稿：复制原计划的表头和所有明细。
+
+    新计划的 origin_plan 指向原计划。
+    提交新计划时必须同时作废原计划（由 resubmit_plan 完成）。
+    """
+    with transaction.atomic():
+        new_plan = DemandPlan.objects.create(
+            project=old_plan.project,
+            team=old_plan.team,
+            drawing=old_plan.drawing,
+            origin_plan=old_plan,
+            submitted_by=old_plan.submitted_by,
+            entered_by=user,
+            remark=old_plan.remark,
+        )
+        for item in old_plan.items.all():
+            DemandPlanItem.objects.create(
+                demand_plan=new_plan,
+                material=item.material,
+                declared_text=item.declared_text,
+                qty=item.qty,
+                unit=item.unit,
+                need_date=item.need_date,
+                is_pressure_pipe=item.is_pressure_pipe,
+                pressure_pipe_grade=item.pressure_pipe_grade,
+                required_documents_note=item.required_documents_note,
+                brand_or_special_requirement=item.brand_or_special_requirement,
+                remark=item.remark,
+            )
+    return new_plan

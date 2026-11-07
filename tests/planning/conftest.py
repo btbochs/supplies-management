@@ -76,27 +76,27 @@ def material2(db):
 
 @pytest.fixture
 def planner_user(db):
-    user = User.objects.create_user(username="test_planner_t3a", password="test123")
+    user = User.objects.create_user(username="test_planner_t3a", password="test123", is_staff=True)
     user.groups.add(Group.objects.get(name="计划员"))
     return user
 
 
 @pytest.fixture
 def info_admin_user(db):
-    user = User.objects.create_user(username="test_info_t3a", password="test123")
+    user = User.objects.create_user(username="test_info_t3a", password="test123", is_staff=True)
     user.groups.add(Group.objects.get(name="信息管理员"))
     return user
 
 
 @pytest.fixture
 def keeper_user(db):
-    user = User.objects.create_user(username="test_keeper_t3a", password="test123")
+    user = User.objects.create_user(username="test_keeper_t3a", password="test123", is_staff=True)
     user.groups.add(Group.objects.get(name="仓库管理员"))
     return user
 
 
 @pytest.fixture
-def draft_plan(project, team, drawing, planner_user):
+def draft_plan(project, team, drawing, planner_user, material):
     plan = DemandPlan.objects.create(
         project=project,
         team=team,
@@ -106,7 +106,7 @@ def draft_plan(project, team, drawing, planner_user):
     )
     DemandPlanItem.objects.create(
         demand_plan=plan,
-        material=None,
+        material=material,
         declared_text="测试物资",
         qty=10,
         unit="米",

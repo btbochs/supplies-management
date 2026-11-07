@@ -68,13 +68,21 @@ class TestSubmitPlan:
         with pytest.raises(ValidationError, match="数量必须大于 0"):
             submit_plan(plan, planner_user)
 
-    def test_submit_no_material(self, project, team, drawing, planner_user):
+    def test_submit_no_material_rejected_by_model(self, project, team, drawing, planner_user):
+        """物资字段在模型层已改为必填（NOT NULL），无法创建无物资的明细。"""
+        from django.db import IntegrityError, transaction
+
         plan = DemandPlan.objects.create(
             project=project, team=team, drawing=drawing, submitted_by="X", entered_by=planner_user
         )
-        DemandPlanItem.objects.create(demand_plan=plan, material=None, declared_text="测试", qty=10, unit="米")
-        with pytest.raises(ValidationError, match="必须关联物资编码"):
-            submit_plan(plan, planner_user)
+        with pytest.raises(IntegrityError), transaction.atomic():
+            DemandPlanItem.objects.create(
+                demand_plan=plan,
+                material=None,
+                declared_text="测试",
+                qty=10,
+                unit="米",
+            )
 
     def test_submit_team_wrong_project(self, project, drawing, planner_user, material, team2):
         plan = DemandPlan.objects.create(
