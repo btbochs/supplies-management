@@ -8,7 +8,9 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import HttpResponseRedirect
 from django.shortcuts import render
 from django.urls import path, reverse
+from django.utils.html import format_html
 
+from apps.core.models import MaterialMaster
 from apps.core.services.roles import INFO_ADMIN, PLANNER
 from apps.core.utils.project import get_current_project
 from apps.planning.models import (
@@ -25,31 +27,76 @@ from apps.planning.services.demand_plan import (
 )
 
 
+def _material_label(material: MaterialMaster) -> str:
+    parts = [material.material_code, material.name, material.spec_model, material.material_texture]
+    if material.standard_reference:
+        parts.append(material.standard_reference.standard_no)
+    return " | ".join(parts)
+
+
+class MaterialChoiceField(forms.ModelChoiceField):
+    def label_from_instance(self, obj):
+        return _material_label(obj)
+
+
 class DemandPlanItemInline(admin.TabularInline):
     model = DemandPlanItem
     extra = 1
     fields = (
         "material",
-        "declared_text",
-        "spec_text_snapshot",
         "qty",
         "unit",
         "need_date",
         "is_pressure_pipe",
-        "pressure_pipe_grade",
-        "required_documents_note",
-        "brand_or_special_requirement",
         "approval_status",
-        "current_submission_no",
-        "remark",
+        "edit_link",
     )
-    readonly_fields = ("spec_text_snapshot",)
+    readonly_fields = ("unit", "edit_link")
+
+    def edit_link(self, obj):
+        if obj.pk:
+            url = reverse("admin:planning_demandplanitem_change", args=[obj.pk])
+            return format_html('<a href="{}" target="_blank">编辑</a>', url)
+        return "—"
+
+    edit_link.short_description = "操作"
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == "material":
+            kwargs["form_class"] = MaterialChoiceField
+            kwargs["queryset"] = MaterialMaster.objects.filter(status="active").select_related("standard_reference")
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
     def get_readonly_fields(self, request, obj=None):
         ro = list(self.readonly_fields)
         if obj and obj.status == DemandPlanStatus.SUBMITTED:
-            ro.extend(["declared_text", "spec_text_snapshot"])
+            ro = list({f.name for f in self.model._meta.local_fields if f.name not in ("id", "demand_plan")})
+            ro.append("edit_link")
         return ro
+
+
+class DemandPlanItemForm(forms.ModelForm):
+    class Meta:
+        model = DemandPlanItem
+        fields = [
+            "material",
+            "declared_text",
+            "qty",
+            "unit",
+            "need_date",
+            "is_pressure_pipe",
+            "pressure_pipe_grade",
+            "required_documents_note",
+            "brand_or_special_requirement",
+            "approval_status",
+            "current_submission_no",
+            "remark",
+        ]
+
+    material = MaterialChoiceField(
+        queryset=MaterialMaster.objects.filter(status="active").select_related("standard_reference"),
+        label="物资",
+    )
 
 
 class DemandPlanForm(forms.ModelForm):
@@ -111,13 +158,12 @@ class CancelPlanForm(forms.Form):
                 ).values_list("demand_plan_item_id", flat=True)
             )
             choices = []
-            for item in plan.items.all():
+            for item in plan.items.select_related("material", "material__standard_reference"):
                 if item.pk in valid_item_ids:
                     label = f"[已作废] {item}"
                     choices.append((str(item.pk), label))
                 else:
-                    mat_code = item.material.material_code if item.material_id else "无物资"
-                    label = f"{item.pk}: {mat_code} 数量={item.qty} {item.unit}"
+                    label = f"{item.pk}: {_material_label(item.material)} 数量={item.qty} {item.unit}"
                     choices.append((str(item.pk), label))
             self.fields["selected_items"].choices = choices
 
@@ -127,6 +173,24 @@ class CancelPlanForm(forms.Form):
         selected = cleaned_data.get("selected_items", [])
         if scope == self.CANCEL_PARTIAL and not selected:
             raise forms.ValidationError("部分作废时必须至少勾选一条明细")
+        if not cleaned_data.get("reason_desc", "").strip():
+            raise forms.ValidationError("原因说明不能为空")
+        return cleaned_data
+
+
+class BatchCancelForm(forms.Form):
+    reason_type = forms.ChoiceField(
+        choices=CancellationReasonType.choices,
+        label="原因类型",
+    )
+    reason_desc = forms.CharField(
+        widget=forms.Textarea(attrs={"rows": 4}),
+        label="原因说明",
+        required=True,
+    )
+
+    def clean(self):
+        cleaned_data = super().clean()
         if not cleaned_data.get("reason_desc", "").strip():
             raise forms.ValidationError("原因说明不能为空")
         return cleaned_data
@@ -147,10 +211,25 @@ class DemandPlanAdmin(admin.ModelAdmin):
     inlines = [DemandPlanItemInline]
     change_form_template = "admin/planning/demandplan/change_form.html"
 
+    fieldsets = (
+        (
+            None,
+            {
+                "fields": (
+                    ("plan_no", "project", "team", "drawing"),
+                    ("submitted_by", "entered_by", "status", "submit_date"),
+                    ("group_system_demand_no", "origin_plan"),
+                    "remark",
+                )
+            },
+        ),
+        ("时间戳", {"fields": ("created_at", "updated_at"), "classes": ("collapse",)}),
+    )
+
     class Media:
         css = {"all": ("css/admin_planning.css",)}
 
-    actions = ["action_submit"]
+    actions = ["action_submit", "action_cancel"]
 
     @admin.action(description="提交选中的草稿")
     def action_submit(self, request, queryset):
@@ -171,12 +250,65 @@ class DemandPlanAdmin(admin.ModelAdmin):
         elif not error_count:
             self.message_user(request, "未选中任何草稿，或选中的计划不是草稿状态", level="warning")
 
+    @admin.action(description="作废选中的已提交计划")
+    def action_cancel(self, request, queryset):
+        if not _user_can_operate(request.user):
+            self.message_user(request, "权限不足：只有计划员和信息管理员可以作废需求计划", level="error")
+            return
+        plans = list(queryset.filter(status=DemandPlanStatus.SUBMITTED))
+        if not plans:
+            self.message_user(request, "未选中任何已提交的计划", level="warning")
+            return
+        if "apply_cancel" in request.POST:
+            form = BatchCancelForm(request.POST)
+            if form.is_valid():
+                success_count = 0
+                for plan in plans:
+                    try:
+                        cancel_plan(
+                            plan,
+                            request.user,
+                            form.cleaned_data["reason_type"],
+                            form.cleaned_data["reason_desc"],
+                        )
+                        success_count += 1
+                    except DjangoValidationError as e:
+                        self.message_user(request, f"{plan.plan_no}: {e}", level="error")
+                if success_count:
+                    self.message_user(request, f"成功作废 {success_count} 份需求计划")
+                return HttpResponseRedirect(request.get_full_path())
+        else:
+            form = BatchCancelForm()
+        return render(
+            request,
+            "admin/planning/demandplan/batch_cancel.html",
+            {
+                "title": "批量作废需求计划",
+                "plans": plans,
+                "form": form,
+                "opts": self.model._meta,
+                "action_checkbox_name": admin.helpers.ACTION_CHECKBOX_NAME,
+            },
+        )
+
     def get_queryset(self, request):
         qs = super().get_queryset(request)
         project = get_current_project(request)
         if project is not None:
             qs = qs.filter(project=project)
         return qs
+
+    def save_formset(self, request, form, formset, change):
+        for item_form in formset.forms:
+            if item_form.has_changed() and item_form.is_valid():
+                obj = item_form.save(commit=False)
+                if obj.material and not obj.unit:
+                    obj.unit = obj.material.base_unit
+                obj.save()
+        formset.save_existing_objects()
+        formset.save_new_objects()
+        for obj in formset.deleted_objects:
+            obj.delete()
 
     def save_model(self, request, obj, form, change):
         if not change:
@@ -215,6 +347,11 @@ class DemandPlanAdmin(admin.ModelAdmin):
                 "<int:object_id>/resubmit/",
                 self.admin_site.admin_view(self.resubmit_view),
                 name="planning_demandplan_resubmit",
+            ),
+            path(
+                "item/<int:item_id>/edit/",
+                self.admin_site.admin_view(self.item_edit_view),
+                name="planning_demandplanitem_change",
             ),
         ]
         return custom_urls + urls
@@ -285,7 +422,7 @@ class DemandPlanAdmin(admin.ModelAdmin):
             ).values_list("demand_plan_item_id", flat=True)
         )
         items_data = []
-        for item in plan.items.all():
+        for item in plan.items.select_related("material", "material__standard_reference"):
             items_data.append(
                 {
                     "item": item,
@@ -325,6 +462,46 @@ class DemandPlanAdmin(admin.ModelAdmin):
             f"已创建重报草稿 {new_plan.plan_no}（关联原计划 {plan.plan_no}）。提交新计划时必须同时作废原计划。",
         )
         return HttpResponseRedirect(reverse("admin:planning_demandplan_change", args=[new_plan.pk]))
+
+    def item_edit_view(self, request, item_id):
+        try:
+            item = DemandPlanItem.objects.select_related("demand_plan", "material").get(pk=item_id)
+        except DemandPlanItem.DoesNotExist:
+            self.message_user(request, "明细不存在", level="error")
+            return HttpResponseRedirect(reverse("admin:planning_demandplan_changelist"))
+
+        plan = item.demand_plan
+        is_readonly = plan.status != DemandPlanStatus.DRAFT
+
+        if not _user_can_operate(request.user) and plan.status == DemandPlanStatus.DRAFT:
+            self.message_user(request, "权限不足", level="error")
+            return HttpResponseRedirect(reverse("admin:planning_demandplan_change", args=[plan.pk]))
+
+        if request.method == "POST" and not is_readonly:
+            form = DemandPlanItemForm(request.POST, instance=item)
+            if form.is_valid():
+                updated_item = form.save(commit=False)
+                if updated_item.material:
+                    updated_item.unit = updated_item.material.base_unit
+                updated_item.save()
+                self.message_user(request, f"明细 {item.pk} 已保存")
+                return HttpResponseRedirect(reverse("admin:planning_demandplan_change", args=[plan.pk]))
+        else:
+            form = DemandPlanItemForm(instance=item)
+
+        return render(
+            request,
+            "admin/planning/demandplan/item_edit.html",
+            {
+                "form": form,
+                "item": item,
+                "plan": plan,
+                "is_readonly": is_readonly,
+                "title": f"编辑明细 - {plan.plan_no}",
+                "opts": DemandPlan._meta,
+                "has_view_permission": True,
+            },
+        )
 
     def _not_found(self, request):
         self.message_user(request, "需求计划不存在", level="error")

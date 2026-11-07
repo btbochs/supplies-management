@@ -1,0 +1,143 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block content %}
+<h2>{{ title }}</h2>
+<p>
+  计划编号：<a href="{% url 'admin:planning_demandplan_change' plan.pk %}">{{ plan.plan_no }}</a>
+  （{{ plan.get_status_display }}）
+  {% if is_readonly %}
+  <span style="color:#ba2121;font-weight:bold"> — 只读模式（计划已提交或已作废）</span>
+  {% endif %}
+</p>
+
+<form method="post">
+  {% csrf_token %}
+
+  {% if form.non_field_errors %}
+  <div style="color:#ba2121;margin:10px 0">
+    {% for error in form.non_field_errors %}
+    <p>{{ error }}</p>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <fieldset style="margin:15px 0;padding:15px;border:1px solid #ccc">
+    <legend>基本信息</legend>
+    <table style="width:100%;border-collapse:collapse">
+      <tr>
+        <td style="padding:8px;width:150px;vertical-align:top;font-weight:bold">{{ form.material.label }}</td>
+        <td style="padding:8px">
+          {% if is_readonly %}
+            {{ form.material.value }}
+          {% else %}
+            {{ form.material }}
+          {% endif %}
+          {% for error in form.material.errors %}<span style="color:#ba2121">{{ error }}</span>{% endfor %}
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:8px;font-weight:bold">{{ form.declared_text.label }}</td>
+        <td style="padding:8px">
+          {% if is_readonly %}
+            {{ item.declared_text }}
+          {% else %}
+            {{ form.declared_text }}
+          {% endif %}
+          {% for error in form.declared_text.errors %}<span style="color:#ba2121">{{ error }}</span>{% endfor %}
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:8px;font-weight:bold">规格快照</td>
+        <td style="padding:8px">{{ item.spec_text_snapshot|default:"（提交后自动生成）" }}</td>
+      </tr>
+    </table>
+  </fieldset>
+
+  <fieldset style="margin:15px 0;padding:15px;border:1px solid #ccc">
+    <legend>数量与日期</legend>
+    <table style="width:100%;border-collapse:collapse">
+      <tr>
+        <td style="padding:8px;width:150px;font-weight:bold">{{ form.qty.label }}</td>
+        <td style="padding:8px">
+          {% if is_readonly %}{{ item.qty }}{% else %}{{ form.qty }}{% endif %}
+          {% for error in form.qty.errors %}<span style="color:#ba2121">{{ error }}</span>{% endfor %}
+        </td>
+        <td style="padding:8px;width:150px;font-weight:bold">{{ form.unit.label }}</td>
+        <td style="padding:8px">{{ item.unit }}</td>
+      </tr>
+      <tr>
+        <td style="padding:8px;font-weight:bold">{{ form.need_date.label }}</td>
+        <td style="padding:8px">
+          {% if is_readonly %}{{ item.need_date|default:"—" }}{% else %}{{ form.need_date }}{% endif %}
+          {% for error in form.need_date.errors %}<span style="color:#ba2121">{{ error }}</span>{% endfor %}
+        </td>
+        <td style="padding:8px;font-weight:bold">{{ form.is_pressure_pipe.label }}</td>
+        <td style="padding:8px">
+          {% if is_readonly %}{{ item.is_pressure_pipe|yesno:"是,否" }}{% else %}{{ form.is_pressure_pipe }}{% endif %}
+        </td>
+      </tr>
+    </table>
+  </fieldset>
+
+  <fieldset style="margin:15px 0;padding:15px;border:1px solid #ccc">
+    <legend>压力管道与特殊要求</legend>
+    <table style="width:100%;border-collapse:collapse">
+      <tr>
+        <td style="padding:8px;width:150px;font-weight:bold">{{ form.pressure_pipe_grade.label }}</td>
+        <td style="padding:8px">
+          {% if is_readonly %}{{ item.pressure_pipe_grade|default:"—" }}{% else %}{{ form.pressure_pipe_grade }}{% endif %}
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:8px;font-weight:bold">{{ form.required_documents_note.label }}</td>
+        <td style="padding:8px">
+          {% if is_readonly %}{{ item.required_documents_note|default:"—" }}{% else %}{{ form.required_documents_note }}{% endif %}
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:8px;font-weight:bold">{{ form.brand_or_special_requirement.label }}</td>
+        <td style="padding:8px">
+          {% if is_readonly %}{{ item.brand_or_special_requirement|default:"—" }}{% else %}{{ form.brand_or_special_requirement }}{% endif %}
+        </td>
+      </tr>
+    </table>
+  </fieldset>
+
+  <fieldset style="margin:15px 0;padding:15px;border:1px solid #ccc">
+    <legend>报审信息</legend>
+    <table style="width:100%;border-collapse:collapse">
+      <tr>
+        <td style="padding:8px;width:150px;font-weight:bold">{{ form.approval_status.label }}</td>
+        <td style="padding:8px">
+          {{ form.approval_status }}
+          {% for error in form.approval_status.errors %}<span style="color:#ba2121">{{ error }}</span>{% endfor %}
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:8px;font-weight:bold">{{ form.current_submission_no.label }}</td>
+        <td style="padding:8px">
+          {{ form.current_submission_no }}
+          {% for error in form.current_submission_no.errors %}<span style="color:#ba2121">{{ error }}</span>{% endfor %}
+        </td>
+      </tr>
+    </table>
+  </fieldset>
+
+  <fieldset style="margin:15px 0;padding:15px;border:1px solid #ccc">
+    <legend>备注</legend>
+    {% if is_readonly %}{{ item.remark|default:"—" }}{% else %}{{ form.remark }}{% endif %}
+  </fieldset>
+
+  {% if not is_readonly %}
+  <div style="margin-top:15px">
+    <input type="submit" value="保存" class="default" style="background:#417690;color:#fff;padding:6px 16px;border:none;border-radius:4px;cursor:pointer" />
+    <a href="{% url 'admin:planning_demandplan_change' plan.pk %}" style="margin-left:10px">返回计划</a>
+  </div>
+  {% else %}
+  <div style="margin-top:15px">
+    <a href="{% url 'admin:planning_demandplan_change' plan.pk %}" style="margin-left:10px">返回计划</a>
+  </div>
+  {% endif %}
+</form>
+{% endblock %}

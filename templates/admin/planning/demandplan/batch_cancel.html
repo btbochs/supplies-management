@@ -1,0 +1,51 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block content %}
+<h2>{{ title }}</h2>
+<p>将整份作废以下 {{ plans|length }} 份已提交的需求计划：</p>
+<ul>
+  {% for plan in plans %}
+  <li>{{ plan.plan_no }} - {{ plan.team }} - {{ plan.drawing }}</li>
+  {% endfor %}
+</ul>
+
+<form method="post">
+  {% csrf_token %}
+  {% for plan in plans %}
+  <input type="hidden" name="{{ action_checkbox_name }}" value="{{ plan.pk }}">
+  {% endfor %}
+  <input type="hidden" name="action" value="action_cancel">
+  <input type="hidden" name="apply_cancel" value="1">
+
+  {% if form.non_field_errors %}
+  <div style="color:#ba2121;margin:10px 0">
+    {% for error in form.non_field_errors %}
+    <p>{{ error }}</p>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <fieldset style="margin:15px 0;padding:10px;border:1px solid #ccc">
+    <legend>作废原因</legend>
+    <div style="margin:5px 0">
+      <label style="display:block;font-weight:bold">原因类型：</label>
+      {{ form.reason_type }}
+      {% for error in form.reason_type.errors %}
+      <p style="color:#ba2121">{{ error }}</p>
+      {% endfor %}
+    </div>
+    <div style="margin:5px 0">
+      <label style="display:block;font-weight:bold">原因说明：</label>
+      {{ form.reason_desc }}
+      {% for error in form.reason_desc.errors %}
+      <p style="color:#ba2121">{{ error }}</p>
+      {% endfor %}
+    </div>
+  </fieldset>
+
+  <p style="color:#ba2121"><strong>注意：</strong>作废操作不可撤销，作废记录不可修改或删除。</p>
+  <input type="submit" value="确认作废" class="default" style="background:#ba2121;color:#fff;padding:6px 16px;border:none;border-radius:4px;cursor:pointer" />
+  <a href="{% url 'admin:planning_demandplan_changelist' %}" style="margin-left:10px">取消</a>
+</form>
+{% endblock %}

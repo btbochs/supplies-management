@@ -348,7 +348,20 @@ class TestMaterialRequired:
 
 
 class TestSubmittedPlanSpecSnapshot:
-    def test_spec_snapshot_displayed(self, submitted_plan, planner_user):
+    def test_spec_snapshot_in_item_edit_page(self, submitted_plan, planner_user):
+        client = Client()
+        client.force_login(planner_user)
+        _set_project(client, submitted_plan)
+        item = submitted_plan.items.first()
+        url = f"/admin/planning/demandplan/item/{item.pk}/edit/"
+        response = client.get(url)
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert "无缝钢管" in content
+        assert "Φ159×6" in content
+        assert "规格快照" in content
+
+    def test_edit_link_present_in_inline(self, submitted_plan, planner_user):
         client = Client()
         client.force_login(planner_user)
         _set_project(client, submitted_plan)
@@ -356,6 +369,190 @@ class TestSubmittedPlanSpecSnapshot:
         response = client.get(url)
         assert response.status_code == 200
         content = response.content.decode()
+        assert "编辑</a>" in content
+
+
+class TestMaterialDropdownDisplay:
+    def test_material_dropdown_shows_full_info(self, draft_plan_with_material, planner_user):
+        """物资下拉框应显示：编码 | 名称 | 规格型号 | 材质 | 标准号"""
+        client = Client()
+        client.force_login(planner_user)
+        _set_project(client, draft_plan_with_material)
+        url = CHANGE_URL_TPL.format(draft_plan_with_material.pk)
+        response = client.get(url)
+        assert response.status_code == 200
+        content = response.content.decode()
+        material = draft_plan_with_material.items.first().material
+        expected = f"{material.material_code} | {material.name} | {material.spec_model} | {material.material_texture} | GB/T 8163-2018"
+        assert expected in content
+
+
+class TestItemEditPage:
+    def test_item_edit_page_accessible(self, draft_plan_with_material, planner_user):
+        """明细编辑页面应可访问"""
+        client = Client()
+        client.force_login(planner_user)
+        _set_project(client, draft_plan_with_material)
+        item = draft_plan_with_material.items.first()
+        url = f"/admin/planning/demandplan/item/{item.pk}/edit/"
+        response = client.get(url)
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert "编辑明细" in content
         assert "无缝钢管" in content
-        assert "Φ159×6" in content
-        assert "规格快照" in content
+
+    def test_item_edit_page_submitted_readonly(self, submitted_plan, planner_user):
+        """已提交计划的明细编辑页面应为只读"""
+        client = Client()
+        client.force_login(planner_user)
+        _set_project(client, submitted_plan)
+        item = submitted_plan.items.first()
+        url = f"/admin/planning/demandplan/item/{item.pk}/edit/"
+        response = client.get(url)
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert "只读模式" in content
+
+    def test_item_edit_save_draft(self, draft_plan_with_material, planner_user, material2):
+        """草稿状态的明细可以编辑并保存"""
+        client = Client()
+        client.force_login(planner_user)
+        _set_project(client, draft_plan_with_material)
+        item = draft_plan_with_material.items.first()
+        url = f"/admin/planning/demandplan/item/{item.pk}/edit/"
+
+        post_data = {
+            "material": material2.pk,
+            "declared_text": "更新后的申报原文",
+            "qty": "150",
+            "unit": "吨",
+            "need_date": "2026-12-31",
+            "is_pressure_pipe": "",
+            "pressure_pipe_grade": "",
+            "required_documents_note": "",
+            "brand_or_special_requirement": "",
+            "approval_status": "pending",
+            "current_submission_no": "",
+            "remark": "测试备注",
+        }
+        response = client.post(url, post_data, follow=True)
+        assert response.status_code == 200
+        item.refresh_from_db()
+        assert item.qty == 150
+        assert item.material == material2
+        assert item.unit == "吨"
+        assert item.declared_text == "更新后的申报原文"
+
+    def test_item_edit_auto_fills_unit(self, draft_plan_with_material, planner_user):
+        """选择物资后，单位应自动填充为物资的计量单位"""
+        client = Client()
+        client.force_login(planner_user)
+        _set_project(client, draft_plan_with_material)
+        item = draft_plan_with_material.items.first()
+        url = f"/admin/planning/demandplan/item/{item.pk}/edit/"
+
+        post_data = {
+            "material": draft_plan_with_material.items.first().material.pk,
+            "declared_text": "",
+            "qty": "100",
+            "unit": "",
+            "need_date": "",
+            "is_pressure_pipe": "",
+            "pressure_pipe_grade": "",
+            "required_documents_note": "",
+            "brand_or_special_requirement": "",
+            "approval_status": "pending",
+            "current_submission_no": "",
+            "remark": "",
+        }
+        response = client.post(url, post_data, follow=True)
+        assert response.status_code == 200
+        item.refresh_from_db()
+        assert item.unit == "米"
+
+
+class TestBatchCancelAction:
+    def test_action_cancel_in_changelist(self, submitted_plan, planner_user):
+        """列表页应有'作废选中的已提交计划'选项"""
+        client = Client()
+        client.force_login(planner_user)
+        _set_project(client, submitted_plan)
+        response = client.get("/admin/planning/demandplan/")
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert "作废选中的已提交计划" in content
+
+    def test_action_cancel_shows_form(self, submitted_plan, planner_user):
+        """选择作废 action 应显示确认表单"""
+        client = Client()
+        client.force_login(planner_user)
+        _set_project(client, submitted_plan)
+        response = client.post(
+            "/admin/planning/demandplan/",
+            {
+                "action": "action_cancel",
+                "_selected_action": [str(submitted_plan.pk)],
+            },
+        )
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert "批量作废需求计划" in content
+        assert submitted_plan.plan_no in content
+
+    def test_action_cancel_confirms(self, submitted_plan, planner_user):
+        """确认作废后，计划应变为已作废"""
+        client = Client()
+        client.force_login(planner_user)
+        _set_project(client, submitted_plan)
+        response = client.post(
+            "/admin/planning/demandplan/",
+            {
+                "action": "action_cancel",
+                "_selected_action": [str(submitted_plan.pk)],
+                "apply_cancel": "1",
+                "reason_type": "plan_error",
+                "reason_desc": "测试批量作废",
+            },
+            follow=True,
+        )
+        assert response.status_code == 200
+        submitted_plan.refresh_from_db()
+        assert submitted_plan.status == DemandPlanStatus.CANCELLED
+        content = response.content.decode()
+        assert "成功作废" in content
+
+    def test_action_cancel_no_draft_shows_warning(self, draft_plan_with_material, planner_user):
+        """选择草稿执行作废 action 应提示"""
+        client = Client()
+        client.force_login(planner_user)
+        _set_project(client, draft_plan_with_material)
+        response = client.post(
+            "/admin/planning/demandplan/",
+            {
+                "action": "action_cancel",
+                "_selected_action": [str(draft_plan_with_material.pk)],
+            },
+            follow=True,
+        )
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert "未选中任何已提交的计划" in content
+
+    def test_action_cancel_keeper_denied(self, submitted_plan, keeper_user):
+        """仓库管理员不能执行作废 action"""
+        client = Client()
+        client.force_login(keeper_user)
+        _set_project(client, submitted_plan)
+        response = client.post(
+            "/admin/planning/demandplan/",
+            {
+                "action": "action_cancel",
+                "_selected_action": [str(submitted_plan.pk)],
+            },
+            follow=True,
+        )
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert "权限不足" in content
+        submitted_plan.refresh_from_db()
+        assert submitted_plan.status == DemandPlanStatus.SUBMITTED

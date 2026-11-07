@@ -6,59 +6,83 @@
     max-width: 100%;
 }
 
-/* 表头紧凑处理，防止变形 */
+/* 表头紧凑处理 */
 .inline-group table thead th {
     white-space: nowrap;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
-    padding: 4px 6px;
-    max-width: 120px;
+    padding: 6px 8px;
+    max-width: 180px;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
 /* 单元格紧凑 */
 .inline-group table tbody td {
-    padding: 2px 4px;
-    font-size: 12px;
+    padding: 4px 6px;
+    font-size: 13px;
     vertical-align: middle;
 }
 
-/* 输入框缩小 */
+/* 输入框适配 */
 .inline-group table tbody td input[type="text"],
 .inline-group table tbody td input[type="number"],
 .inline-group table tbody td input[type="date"],
 .inline-group table tbody td select,
 .inline-group table tbody td textarea {
-    max-width: 100px;
-    font-size: 12px;
-    padding: 2px 4px;
+    max-width: 160px;
+    font-size: 13px;
+    padding: 3px 5px;
 }
 
-/* 文本域特殊处理 */
+/* 物资下拉加宽 */
+.inline-group table tbody td select[name*="material"] {
+    max-width: 350px;
+    min-width: 280px;
+}
+
+/* 文本域 */
 .inline-group table tbody td textarea {
-    max-width: 150px;
-    height: 40px;
+    max-width: 200px;
+    height: 36px;
     resize: vertical;
 }
 
-/* 删除行复选框列缩窄 */
+/* 删除列缩窄 */
 .inline-group table tbody td.delete {
     width: 30px;
     text-align: center;
 }
 
-/* 隐藏不必要的列头文字 */
+/* 隐藏空列头 */
 .inline-group table thead th.original {
     display: none;
 }
 
-/* 状态标签颜色 */
-.field-status .readonly {
-    font-weight: 600;
+/* 表头 fieldsets 双排 */
+.module.aligned .form-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
 }
 
-/* 操作按钮区域 */
+.module.aligned .form-row > div {
+    flex: 1;
+    min-width: 200px;
+}
+
+.module.aligned .form-row label {
+    width: auto;
+    min-width: 80px;
+    display: inline-block;
+}
+
+/* 只读字段 */
+.inline-group table tbody td .readonly {
+    color: #666;
+}
+
+/* 操作按钮 */
 .object-tools {
     margin-bottom: 10px;
 }
