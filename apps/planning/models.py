@@ -119,6 +119,7 @@ class DemandPlanItem(models.Model):
     """需求计划明细。"""
 
     demand_plan = models.ForeignKey(DemandPlan, on_delete=models.CASCADE, verbose_name="需求计划", related_name="items")
+    line_no = models.PositiveIntegerField("序号", null=True, blank=True)
     material = models.ForeignKey(
         MaterialMaster,
         on_delete=models.PROTECT,
@@ -175,11 +176,19 @@ class DemandPlanItem(models.Model):
     class Meta:
         verbose_name = "需求计划明细"
         verbose_name_plural = "需求计划明细"
+        ordering = ["line_no"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["demand_plan", "line_no"],
+                name="unique_line_no_per_plan",
+            )
+        ]
 
     def __str__(self) -> str:
         return f"{self.demand_plan.plan_no} - {self.material.material_code}"
 
     BUSINESS_LOCKED_FIELDS = [
+        "line_no",
         "material_id",
         "spec_text_snapshot",
         "qty",

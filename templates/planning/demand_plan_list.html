@@ -1,0 +1,96 @@
+{% extends "core/base.html" %}
+{% load static %}
+
+{% block title %}需求计划{% endblock %}
+
+{% block content %}
+<div class="action-bar">
+    <h2 style="margin: 0; font-size: var(--font-size-xl);">需求计划</h2>
+    <div class="action-bar-spacer"></div>
+    {% if can_create %}
+    <a href="{% url 'planning:demand_plan_new' %}" class="btn btn-primary">新建需求计划</a>
+    {% endif %}
+</div>
+
+<div class="filter-bar">
+    <label>状态筛选：</label>
+    <select onchange="window.location.href='?status=' + this.value">
+        <option value="">全部</option>
+        {% for value, label in statuses %}
+        <option value="{{ value }}" {% if status_filter == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+    </select>
+</div>
+
+<table>
+    <thead>
+        <tr>
+            <th>计划编号</th>
+            <th>申报班组</th>
+            <th>图号</th>
+            <th>申报人</th>
+            <th>录入人</th>
+            <th>状态</th>
+            <th>提交时间</th>
+            <th>集团系统编号</th>
+            <th>操作</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for plan in plans %}
+        <tr>
+            <td>
+                {% if plan.is_draft %}
+                <a href="{% url 'planning:demand_plan_edit' plan.pk %}">{{ plan.plan_no }}</a>
+                {% else %}
+                <a href="{% url 'planning:demand_plan_detail' plan.pk %}">{{ plan.plan_no }}</a>
+                {% endif %}
+            </td>
+            <td>{{ plan.team.team_name }}</td>
+            <td>{{ plan.drawing.drawing_no }}</td>
+            <td>{{ plan.submitted_by }}</td>
+            <td>{{ plan.entered_by.username }}</td>
+            <td>
+                <span class="status-badge status-badge-{{ plan.status }}">
+                    {{ plan.get_status_display }}
+                </span>
+            </td>
+            <td>{{ plan.submit_date|default:"—" }}</td>
+            <td>{{ plan.group_system_demand_no|default:"—" }}</td>
+            <td>
+                {% if plan.is_draft %}
+                <a href="{% url 'planning:demand_plan_edit' plan.pk %}" class="btn btn-sm">编辑</a>
+                {% else %}
+                <a href="{% url 'planning:demand_plan_detail' plan.pk %}" class="btn btn-sm">查看</a>
+                {% endif %}
+            </td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="9" style="text-align: center; color: var(--color-text-muted); padding: 40px;">
+                暂无需求计划
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+{% if plans.has_other_pages %}
+<div class="pagination">
+    {% if plans.has_previous %}
+    <a href="?page={{ plans.previous_page_number }}{% if status_filter %}&status={{ status_filter }}{% endif %}">&lt; 上一页</a>
+    {% endif %}
+    {% for num in plans.paginator.page_range %}
+    {% if num == plans.number %}
+    <span class="current">{{ num }}</span>
+    {% elif num > plans.number|add:"-5" and num < plans.number|add:"5" %}
+    <a href="?page={{ num }}{% if status_filter %}&status={{ status_filter }}{% endif %}">{{ num }}</a>
+    {% endif %}
+    {% endfor %}
+    {% if plans.has_next %}
+    <a href="?page={{ plans.next_page_number }}{% if status_filter %}&status={{ status_filter }}{% endif %}">下一页 &gt;</a>
+    {% endif %}
+    <span style="color: var(--color-text-muted); font-size: var(--font-size-sm);">共 {{ plans.paginator.count }} 条</span>
+</div>
+{% endif %}
+{% endblock %}

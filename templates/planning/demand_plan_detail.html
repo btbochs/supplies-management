@@ -1,0 +1,185 @@
+{% extends "core/base.html" %}
+{% load static %}
+
+{% block title %}查看需求计划 {{ plan.plan_no }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .readonly-page {
+        background: var(--color-bg-muted);
+    }
+    .detail-table-container {
+        overflow-x: auto;
+        max-height: calc(100vh - 350px);
+        overflow-y: auto;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        background: var(--color-bg);
+    }
+    .detail-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: var(--font-size-table);
+        table-layout: fixed;
+    }
+    .detail-table th,
+    .detail-table td {
+        border: 1px solid var(--color-border);
+        padding: 6px 8px;
+        vertical-align: middle;
+    }
+    .detail-table th {
+        background: var(--color-bg-secondary);
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+    .col-line-no { width: 50px; text-align: center; }
+    .col-material { width: 520px; min-width: 520px; }
+    .col-qty { width: 100px; text-align: right; }
+    .col-unit { width: 70px; text-align: center; }
+    .col-need-date { width: 120px; }
+    .col-pressure { width: 80px; text-align: center; }
+    .col-grade { width: 120px; }
+    .col-approval-status { width: 100px; }
+    .col-submission-no { width: 120px; }
+    .col-remark { width: 150px; }
+
+    .material-cell {
+        white-space: normal;
+        word-break: break-all;
+        line-height: 1.4;
+    }
+    .material-code {
+        color: var(--color-text-muted);
+        font-size: var(--font-size-sm);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="action-bar">
+    <h2 style="margin: 0; font-size: var(--font-size-xl);">查看需求计划</h2>
+    <span class="status-badge status-badge-{{ plan.status }}">{{ plan.get_status_display }}</span>
+    <div class="action-bar-spacer"></div>
+    {% if can_edit and plan.is_submitted and not is_keeper %}
+    <a href="#" class="btn btn-danger" onclick="event.preventDefault(); alert('作废功能待实现');">作废</a>
+    <a href="#" class="btn" onclick="event.preventDefault(); alert('重报功能待实现');">重报</a>
+    {% endif %}
+    <a href="{% url 'planning:demand_plan_list' %}" class="btn">返回列表</a>
+</div>
+
+<div class="readonly-page" style="padding: 16px; border-radius: var(--radius-md);">
+    <!-- 表头区 -->
+    <div class="header-grid">
+        <!-- 行1 -->
+        <div class="form-group">
+            <label>计划编号</label>
+            <div class="form-control-plaintext">{{ plan.plan_no }}</div>
+        </div>
+        <div class="form-group">
+            <label>项目</label>
+            <div class="form-control-plaintext">{{ plan.project.project_name }}</div>
+        </div>
+        <div class="form-group">
+            <label>申报班组</label>
+            <div class="form-control-plaintext">{{ plan.team.team_name }}</div>
+        </div>
+        <div class="form-group">
+            <label>图号</label>
+            <div class="form-control-plaintext">{{ plan.drawing.drawing_no }} ({{ plan.drawing.purpose }})</div>
+        </div>
+
+        <!-- 行2 -->
+        <div class="form-group">
+            <label>申报人</label>
+            <div class="form-control-plaintext">{{ plan.submitted_by }}</div>
+        </div>
+        <div class="form-group">
+            <label>录入人</label>
+            <div class="form-control-plaintext">{{ plan.entered_by.username }}</div>
+        </div>
+        <div class="form-group">
+            <label>状态</label>
+            <div class="form-control-plaintext">
+                <span class="status-badge status-badge-{{ plan.status }}">{{ plan.get_status_display }}</span>
+            </div>
+        </div>
+        <div class="form-group">
+            <label>提交时间</label>
+            <div class="form-control-plaintext">{{ plan.submit_date|date:"Y-m-d H:i"|default:"—" }}</div>
+        </div>
+
+        <!-- 行3 -->
+        <div class="form-group">
+            <label>集团系统需求编号</label>
+            <div class="form-control-plaintext">{{ plan.group_system_demand_no|default:"—" }}</div>
+        </div>
+        <div class="form-group">
+            <label>重报原计划</label>
+            <div class="form-control-plaintext">
+                {% if plan.origin_plan %}
+                <a href="{% url 'planning:demand_plan_detail' plan.origin_plan.pk %}">{{ plan.origin_plan.plan_no }}</a>
+                {% else %}—{% endif %}
+            </div>
+        </div>
+        <div class="form-group" style="grid-column: span 2;">
+            <label>备注</label>
+            <div class="form-control-plaintext">{{ plan.remark|default:"—" }}</div>
+        </div>
+    </div>
+
+    <!-- 明细表格 -->
+    <h3 style="margin: 16px 0 8px; font-size: var(--font-size-base);">明细</h3>
+    <div class="detail-table-container">
+        <table class="detail-table">
+            <thead>
+                <tr>
+                    <th class="col-line-no">序号</th>
+                    <th class="col-material">物资</th>
+                    <th class="col-qty">数量</th>
+                    <th class="col-unit">单位</th>
+                    <th class="col-need-date">需用日期</th>
+                    <th class="col-pressure">压力管道</th>
+                    <th class="col-grade">等级</th>
+                    <th class="col-approval-status">报审状态</th>
+                    <th class="col-submission-no">报审表编号</th>
+                    <th class="col-remark">备注</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in items %}
+                <tr>
+                    <td class="col-line-no">{{ item.line_no|default:"" }}</td>
+                    <td class="col-material material-cell">
+                        <span class="material-code">{{ item.material.material_code }}</span>
+                        {{ item.material.name }} {{ item.material.spec_model }} {{ item.material.material_texture }} {{ item.material.standard_reference.standard_no }}
+                    </td>
+                    <td class="col-qty text-right">{{ item.qty }}</td>
+                    <td class="col-unit">{{ item.unit }}</td>
+                    <td class="col-need-date">{{ item.need_date|date:"Y/m/d"|default:"—" }}</td>
+                    <td class="col-pressure">{% if item.is_pressure_pipe %}是{% else %}否{% endif %}</td>
+                    <td class="col-grade">{{ item.pressure_pipe_grade.grade_name|default:"—" }}</td>
+                    <td class="col-approval-status">{{ item.get_approval_status_display }}</td>
+                    <td class="col-submission-no">{{ item.current_submission_no|default:"—" }}</td>
+                    <td class="col-remark">{{ item.brand_or_special_requirement|default:"—" }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="10" style="text-align: center; color: var(--color-text-muted); padding: 40px;">
+                        暂无明细
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- 底部时间信息 -->
+    <div class="page-footer">
+        创建时间：{{ plan.created_at|date:"Y-m-d H:i" }} | 更新时间：{{ plan.updated_at|date:"Y-m-d H:i" }}
+    </div>
+</div>
+{% endblock %}

@@ -29,7 +29,7 @@ class CurrentProjectMiddleware:
             if not self._is_exempt(request) and get_current_project(request) is None:
                 from django.shortcuts import redirect
 
-                return redirect("project_select")
+                return redirect("planning:project_select")
 
         return self.get_response(request)
 
