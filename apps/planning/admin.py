@@ -10,7 +10,7 @@ from django.shortcuts import render
 from django.urls import path, reverse
 from django.utils.html import format_html
 
-from apps.core.models import MaterialMaster
+from apps.core.models import DictPressurePipeGrade, MaterialMaster
 from apps.core.services.roles import INFO_ADMIN, PLANNER
 from apps.core.utils.project import get_current_project
 from apps.planning.models import (
@@ -67,6 +67,21 @@ class DemandPlanItemInlineForm(forms.ModelForm):
         required=True,
     )
 
+    # 这3个字段用 HiddenInput，不在表格中显示，但会在表单提交时保存
+    pressure_pipe_grade = forms.ModelChoiceField(
+        queryset=DictPressurePipeGrade.objects.all(),
+        required=False,
+        widget=forms.HiddenInput,
+    )
+    required_documents_note = forms.CharField(
+        required=False,
+        widget=forms.HiddenInput,
+    )
+    brand_or_special_requirement = forms.CharField(
+        required=False,
+        widget=forms.HiddenInput,
+    )
+
     class Meta:
         model = DemandPlanItem
         fields = [
@@ -75,6 +90,9 @@ class DemandPlanItemInlineForm(forms.ModelForm):
             "unit",
             "need_date",
             "is_pressure_pipe",
+            "pressure_pipe_grade",
+            "required_documents_note",
+            "brand_or_special_requirement",
             "approval_status",
             "current_submission_no",
         ]
@@ -90,6 +108,9 @@ class DemandPlanItemInline(admin.TabularInline):
         "unit",
         "need_date",
         "is_pressure_pipe",
+        "pressure_pipe_grade",
+        "required_documents_note",
+        "brand_or_special_requirement",
         "pressure_grade_display",
         "approval_status",
         "current_submission_no",
