@@ -201,7 +201,7 @@
             <select name="drawing_id" class="form-control" required>
                 <option value="">请选择</option>
                 {% for d in drawings %}
-                <option value="{{ d.pk }}" {% if post_data.drawing_id == d.pk|stringformat:"s" %}selected{% elif not is_new and plan.drawing_id == d.pk %}selected{% endif %}>{{ d.drawing_no }} ({{ d.purpose }})</option>
+                <option value="{{ d.pk }}" {% if post_data.drawing_id == d.pk|stringformat:"s" %}selected{% elif not is_new and plan.drawing_id == d.pk %}selected{% endif %}>{{ d.drawing_no }}{% if d.purpose %} ({{ d.purpose }}){% endif %}</option>
                 {% endfor %}
             </select>
         </div>

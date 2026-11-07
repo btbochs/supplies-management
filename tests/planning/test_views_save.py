@@ -359,6 +359,44 @@ class TestSaveDraft:
         assert items[0].line_no == 1
         assert items[1].line_no == 2
 
+    def test_validation_error_preserves_form_data(self, planner_user, project, team, drawing, material):
+        """验证失败时保留用户已输入的数据。"""
+        client = Client()
+        client.force_login(planner_user)
+        session = client.session
+        session["current_project_id"] = project.id
+        session.save()
+
+        response = client.post(
+            reverse("planning:demand_plan_new"),
+            {
+                "action": "save_draft",
+                "team_id": team.pk,
+                "drawing_id": drawing.pk,
+                "submitted_by": "王五",
+                "group_system_demand_no": "GS-TEST",
+                "remark": "测试备注",
+                "material_id": [str(material.pk)],
+                "item_qty": ["-5"],
+                "item_unit": ["米"],
+                "item_need_date": ["2026-12-01"],
+                "item_is_pressure_pipe": ["false"],
+                "item_pressure_pipe_grade_id": [""],
+                "item_approval_status": ["pending"],
+                "item_current_submission_no": [""],
+                "item_brand_or_special_requirement": ["品牌A"],
+                "item_remark": [""],
+                "item_required_documents_note": [""],
+            },
+        )
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert "数量必须大于 0" in content
+        assert "王五" in content
+        assert "GS-TEST" in content
+        assert "测试备注" in content
+        assert "品牌A" in content
+
     def test_detail_shows_cancel_resubmit_after_submit(self, planner_user, project, draft_plan):
         """提交后详情页显示作废和重报按钮。"""
         client = Client()

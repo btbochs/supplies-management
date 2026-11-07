@@ -10,6 +10,8 @@
 
 from __future__ import annotations
 
+import contextlib
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
@@ -102,9 +104,16 @@ def demand_plan_list(request):
     )
 
 
-def _parse_items_from_post(request) -> tuple[list[dict], list[str]]:
-    """从 POST 数据解析明细行，返回 (items_data, errors)。"""
+def _parse_items_from_post(request) -> tuple[list[dict], list[dict], list[str]]:
+    """从 POST 数据解析明细行。
+
+    返回 (items_data, posted_items, errors)。
+    - items_data: 通过校验的行数据，用于保存到数据库
+    - posted_items: 所有行的数据（包括有错误的），用于模板回显
+    - errors: 错误信息列表
+    """
     items_data = []
+    posted_items = []
     errors = []
 
     material_ids = request.POST.getlist("material_id")
@@ -134,52 +143,86 @@ def _parse_items_from_post(request) -> tuple[list[dict], list[str]]:
 
         line_no = i + 1
         row_label = f"第 {line_no} 行"
+        is_pp_bool = is_pp.lower() in ("true", "1", "yes", "on")
+
+        material_obj = None
+        if mid:
+            with contextlib.suppress(MaterialMaster.DoesNotExist, ValueError):
+                material_obj = MaterialMaster.objects.select_related("standard_reference").get(pk=mid)
+
+        need_date_obj = None
+        if need_date:
+            with contextlib.suppress(ValueError):
+                need_date_obj = datetime.strptime(need_date, "%Y-%m-%d").date()
+
+        posted_item = {
+            "pk": None,
+            "line_no": line_no,
+            "material_id": mid,
+            "material": material_obj,
+            "qty": qty_str,
+            "unit": unit,
+            "need_date": need_date_obj,
+            "is_pressure_pipe": is_pp_bool,
+            "pressure_pipe_grade_id": int(grade_id) if grade_id else None,
+            "approval_status": approval,
+            "current_submission_no": sub_no,
+            "brand_or_special_requirement": brand,
+            "remark": rmk,
+            "required_documents_note": req_docs,
+        }
+
+        row_has_error = False
 
         if not mid:
             errors.append(f"{row_label}：必须选择物资")
-            continue
-
-        try:
-            qty = Decimal(qty_str) if qty_str else Decimal("0")
-        except InvalidOperation:
-            errors.append(f"{row_label}：数量格式无效")
-            continue
-
-        if qty <= 0:
-            errors.append(f"{row_label}：数量必须大于 0")
-            continue
-
-        if not unit:
+            row_has_error = True
+        else:
             try:
-                mat = MaterialMaster.objects.get(pk=mid)
-                unit = mat.base_unit
-            except MaterialMaster.DoesNotExist:
-                errors.append(f"{row_label}：物资不存在")
+                qty = Decimal(qty_str) if qty_str else Decimal("0")
+            except InvalidOperation:
+                errors.append(f"{row_label}：数量格式无效")
+                row_has_error = True
+                posted_items.append(posted_item)
                 continue
 
-        is_pp_bool = is_pp.lower() in ("true", "1", "yes", "on")
+            if qty <= 0:
+                errors.append(f"{row_label}：数量必须大于 0")
+                row_has_error = True
 
-        if is_pp_bool and not grade_id:
-            errors.append(f"{row_label}：压力管道为「是」时必须选择等级")
+            if not unit:
+                try:
+                    mat = MaterialMaster.objects.get(pk=mid)
+                    unit = mat.base_unit
+                except MaterialMaster.DoesNotExist:
+                    errors.append(f"{row_label}：物资不存在")
+                    row_has_error = True
 
-        items_data.append(
-            {
-                "material_id": mid,
-                "qty": qty,
-                "unit": unit,
-                "need_date": need_date or None,
-                "is_pressure_pipe": is_pp_bool,
-                "pressure_pipe_grade_id": grade_id or None,
-                "approval_status": approval,
-                "current_submission_no": sub_no,
-                "brand_or_special_requirement": brand,
-                "remark": rmk,
-                "required_documents_note": req_docs,
-                "line_no": line_no,
-            }
-        )
+            if is_pp_bool and not grade_id:
+                errors.append(f"{row_label}：压力管道为「是」时必须选择等级")
+                row_has_error = True
 
-    return items_data, errors
+            if not row_has_error:
+                items_data.append(
+                    {
+                        "material_id": mid,
+                        "qty": qty,
+                        "unit": unit,
+                        "need_date": need_date or None,
+                        "is_pressure_pipe": is_pp_bool,
+                        "pressure_pipe_grade_id": grade_id or None,
+                        "approval_status": approval,
+                        "current_submission_no": sub_no,
+                        "brand_or_special_requirement": brand,
+                        "remark": rmk,
+                        "required_documents_note": req_docs,
+                        "line_no": line_no,
+                    }
+                )
+
+        posted_items.append(posted_item)
+
+    return items_data, posted_items, errors
 
 
 def _save_plan_items(plan: DemandPlan, items_data: list[dict]) -> None:
@@ -219,20 +262,19 @@ def demand_plan_new(request):
         if not submitted_by:
             form_errors.append("请填写申报人")
 
-        items_data, item_errors = _parse_items_from_post(request)
+        items_data, posted_items, item_errors = _parse_items_from_post(request)
         form_errors.extend(item_errors)
 
         if not items_data and not item_errors:
             form_errors.append("至少需要一条明细")
 
         if form_errors:
-            for e in form_errors:
-                messages.error(request, e)
             return render(
                 request,
                 "planning/demand_plan_edit.html",
                 {
                     "plan": None,
+                    "items": posted_items,
                     "teams": teams,
                     "drawings": drawings,
                     "grades": grades,
@@ -318,22 +360,19 @@ def demand_plan_edit(request, pk):
         if not submitted_by:
             form_errors.append("请填写申报人")
 
-        items_data, item_errors = _parse_items_from_post(request)
+        items_data, posted_items, item_errors = _parse_items_from_post(request)
         form_errors.extend(item_errors)
 
         if not items_data and not item_errors:
             form_errors.append("至少需要一条明细")
 
         if form_errors:
-            for e in form_errors:
-                messages.error(request, e)
-            items = plan.items.select_related("material", "pressure_pipe_grade").order_by("line_no")
             return render(
                 request,
                 "planning/demand_plan_edit.html",
                 {
                     "plan": plan,
-                    "items": items,
+                    "items": posted_items,
                     "teams": teams,
                     "drawings": drawings,
                     "grades": grades,
