@@ -8,7 +8,7 @@ from django.urls import resolve
 from apps.core.utils.project import auto_select_if_single_active, get_current_project
 
 EXEMPT_NAMESPACES = {"admin", "core"}
-EXEMPT_PATHS = {"/admin/", "/core/", "/planning/project/select/", "/login/", "/logout/"}
+EXEMPT_PATHS = {"/admin/", "/core/", "/planning/project/select/", "/planning/api/", "/login/", "/logout/"}
 
 
 class CurrentProjectMiddleware:

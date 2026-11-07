@@ -14,4 +14,5 @@ urlpatterns = [
     path("demand-plan/new/", views.demand_plan_new, name="demand_plan_new"),
     path("demand-plan/<int:pk>/edit/", views.demand_plan_edit, name="demand_plan_edit"),
     path("demand-plan/<int:pk>/", views.demand_plan_detail, name="demand_plan_detail"),
+    path("api/material-search/", views.material_search_api, name="material_search_api"),
 ]

@@ -19,7 +19,8 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.http import HttpResponseForbidden, HttpResponseRedirect
+from django.db.models import Q
+from django.http import HttpResponseForbidden, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
@@ -27,12 +28,14 @@ from django.views.decorators.http import require_http_methods
 from apps.core.models import (
     DictPressurePipeGrade,
     DrawingInfo,
+    MaterialAlias,
     MaterialMaster,
     MaterialStatus,
     Project,
     ProjectStatus,
     Team,
 )
+from apps.core.services.material import normalize_for_lineage
 from apps.core.services.roles import INFO_ADMIN, KEEPER, PLANNER
 from apps.core.utils.project import get_current_project, set_current_project
 from apps.planning.models import ApprovalStatus, DemandPlan, DemandPlanItem, DemandPlanStatus
@@ -283,6 +286,7 @@ def demand_plan_new(request):
                     "is_readonly": False,
                     "form_errors": form_errors,
                     "post_data": request.POST,
+                    "can_edit": _user_can_edit(request.user),
                 },
             )
 
@@ -322,6 +326,7 @@ def demand_plan_new(request):
             "materials": materials,
             "is_new": True,
             "is_readonly": False,
+            "can_edit": _user_can_edit(request.user),
         },
     )
 
@@ -381,6 +386,7 @@ def demand_plan_edit(request, pk):
                     "is_readonly": False,
                     "form_errors": form_errors,
                     "post_data": request.POST,
+                    "can_edit": _user_can_edit(request.user),
                 },
             )
 
@@ -420,6 +426,7 @@ def demand_plan_edit(request, pk):
             "materials": materials,
             "is_new": False,
             "is_readonly": False,
+            "can_edit": _user_can_edit(request.user),
         },
     )
 
@@ -442,3 +449,58 @@ def demand_plan_detail(request, pk):
             "is_keeper": is_keeper,
         },
     )
+
+
+@login_required
+def material_search_api(request):
+    """物资搜索 API。
+
+    GET /planning/api/material-search/?q=关键词
+
+    支持多关键词（空格分隔，AND 逻辑）。
+    支持 Φ/φ/Ø、×/x/* 等价匹配。
+    只返回启用状态的物资，最多 20 条。
+    """
+    query = request.GET.get("q", "").strip()
+    if not query:
+        return JsonResponse([], safe=False)
+
+    keywords = query.split()
+    normalized_keywords = [normalize_for_lineage(kw) for kw in keywords]
+
+    materials = MaterialMaster.objects.filter(status=MaterialStatus.ACTIVE).select_related("standard_reference")
+
+    q_filter = Q()
+    for norm_kw in normalized_keywords:
+        keyword_filter = (
+            Q(name__icontains=norm_kw)
+            | Q(spec_model__icontains=norm_kw)
+            | Q(material_texture__icontains=norm_kw)
+            | Q(material_code__icontains=norm_kw)
+            | Q(standard_reference__standard_no__icontains=norm_kw)
+        )
+
+        alias_material_ids = MaterialAlias.objects.filter(alias_name__icontains=norm_kw).values_list(
+            "material_id", flat=True
+        )
+        keyword_filter |= Q(id__in=alias_material_ids)
+
+        q_filter &= keyword_filter
+
+    materials = materials.filter(q_filter)[:20]
+
+    results = []
+    for m in materials:
+        results.append(
+            {
+                "id": m.id,
+                "code": m.material_code,
+                "name": m.name,
+                "spec": m.spec_model,
+                "texture": m.material_texture,
+                "standard": m.standard_reference.standard_no if m.standard_reference else "",
+                "unit": m.base_unit,
+            }
+        )
+
+    return JsonResponse(results, safe=False)

@@ -276,12 +276,11 @@
                 <tr class="item-row" data-item-id="{{ item.pk }}">
                     <td class="col-line-no">{{ item.line_no|default:"" }}</td>
                     <td class="col-material material-cell">
-                        <select name="material_id" class="material-select" onchange="onMaterialSelect(this)" style="width: 100%; min-width: 400px;">
-                            <option value="">-- 请选择物资 --</option>
-                            {% for m in materials %}
-                            <option value="{{ m.pk }}" data-unit="{{ m.base_unit }}" {% if m.pk == item.material.pk %}selected{% endif %}>{{ m.material_code }} - {{ m.name }} {{ m.spec_model }} {{ m.material_texture }}{% if m.standard_reference %} {{ m.standard_reference.standard_no }}{% endif %}</option>
-                            {% endfor %}
-                        </select>
+                        <input type="hidden" name="material_id" value="{{ item.material.pk }}">
+                        <input type="text" name="material_search" class="material-search-input" 
+                               value="{{ item.material.material_code }} - {{ item.material.name }} {{ item.material.spec_model }} {{ item.material.material_texture }}{% if item.material.standard_reference %} {{ item.material.standard_reference.standard_no }}{% endif %}"
+                               placeholder="输入关键词搜索物资..." 
+                               style="width: 100%; min-width: 400px; padding: 4px;">
                     </td>
                     <td class="col-qty"><input type="number" name="item_qty" class="qty-input" value="{{ item.qty }}" step="0.0001" min="0"></td>
                     <td class="col-unit"><input type="text" name="item_unit" value="{{ item.unit }}" readonly style="width: 50px; text-align: center;"></td>
@@ -360,6 +359,8 @@
 
 {% block extra_js %}
 <script src="{% static 'planning/js/demand_plan.js' %}"></script>
+<script src="{% static 'planning/js/material_search.js' %}"></script>
+<script src="{% static 'planning/js/material_icons.js' %}"></script>
 <script>
 // 错误提示10秒后淡出
 (function() {
@@ -374,5 +375,19 @@
         }, 10000);
     }
 })();
+
+// 初始化物资搜索和图标
+document.addEventListener('DOMContentLoaded', function() {
+    const rows = document.querySelectorAll('.item-row');
+    const canEdit = {{ can_edit|yesno:"true,false" }};
+    
+    rows.forEach(function(row) {
+        const materialInput = row.querySelector('input[name="material_search"]');
+        if (materialInput) {
+            initMaterialSearch(materialInput, row);
+        }
+        initMaterialIcons(row, canEdit);
+    });
+});
 </script>
 {% endblock %}
