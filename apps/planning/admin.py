@@ -288,6 +288,7 @@ class DemandPlanAdmin(admin.ModelAdmin):
     readonly_fields = ("plan_no", "status", "submit_date", "created_at", "updated_at")
     inlines = [DemandPlanItemInline]
     change_form_template = "admin/planning/demandplan/change_form.html"
+    change_list_template = "admin/planning/demandplan/change_list.html"
 
     fieldsets = (
         (

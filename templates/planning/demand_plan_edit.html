@@ -182,7 +182,7 @@
         </div>
         <div class="form-group">
             <label>项目</label>
-            <div class="form-control-plaintext">{{ request.session.current_project_id }}</div>
+            <div class="form-control-plaintext">{% if current_project %}{{ current_project.project_name }}{% else %}(未选择项目){% endif %}</div>
         </div>
         <div class="form-group">
             <label>申报班组 <span style="color: var(--color-danger);">*</span></label>

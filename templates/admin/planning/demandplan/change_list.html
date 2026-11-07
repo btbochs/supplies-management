@@ -1,0 +1,17 @@
+{% extends "admin/change_list.html" %}
+
+{% block object-tools-items %}
+  <li>
+    <a href="{% url 'planning:demand_plan_list' %}" style="display:inline-block;padding:6px 16px;background:#417690;color:#fff;border-radius:4px;text-decoration:none;font-weight:bold;">
+      → 打开需求计划录入页
+    </a>
+  </li>
+  {{ block.super }}
+{% endblock %}
+
+{% block content %}
+  <div style="margin:0 0 12px;padding:10px 16px;background:#e8f4fd;border:1px solid #b8daff;border-radius:4px;font-size:14px;color:#004085;">
+    此页面为 Django 后台，用于基础数据维护和过渡。<strong>需求计划的日常录入请使用<a href="{% url 'planning:demand_plan_list' %}" style="color:#004085;font-weight:bold;">需求计划录入页</a></strong>。
+  </div>
+  {{ block.super }}
+{% endblock %}
