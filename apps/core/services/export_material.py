@@ -51,30 +51,42 @@ def _export_standards(wb: openpyxl.Workbook) -> None:
     for std in standards:
         replaces_no = std.replaces_standard.standard_no if std.replaces_standard else None
         status_str = "现行" if std.status == StandardStatus.ACTIVE else "废止"
-        ws.append([
-            std.standard_family_code,
-            std.standard_no,
-            std.standard_name,
-            std.publish_date,
-            std.implement_date,
-            status_str,
-            replaces_no,
-            None,
-        ])
+        ws.append(
+            [
+                std.standard_family_code,
+                std.standard_no,
+                std.standard_name,
+                std.publish_date,
+                std.implement_date,
+                status_str,
+                replaces_no,
+                None,
+            ]
+        )
 
 
 def _export_materials(wb: openpyxl.Workbook) -> None:
     ws = wb.create_sheet("物资编码")
-    ws.append([
-        "material_code", "品名", "规格型号", "材质", "标准号", "分类编码",
-        "基本单位", "现场单位", "理论重量(kg/现场单位)", "默认压力管道材料", "状态", "备注", "核对状态",
-    ])
+    ws.append(
+        [
+            "material_code",
+            "品名",
+            "规格型号",
+            "材质",
+            "标准号",
+            "分类编码",
+            "基本单位",
+            "现场单位",
+            "理论重量(kg/现场单位)",
+            "默认压力管道材料",
+            "状态",
+            "备注",
+            "核对状态",
+        ]
+    )
 
     materials = MaterialMaster.objects.select_related("standard_reference", "category").order_by("material_code")
-    conversions = {
-        conv.material_id: conv
-        for conv in MaterialUnitConversion.objects.all()
-    }
+    conversions = {conv.material_id: conv for conv in MaterialUnitConversion.objects.all()}
 
     for m in materials:
         std_no = m.standard_reference.standard_no if m.standard_reference else ""
@@ -87,21 +99,23 @@ def _export_materials(wb: openpyxl.Workbook) -> None:
         if weight is not None:
             weight = float(weight)
 
-        ws.append([
-            m.material_code,
-            m.name,
-            m.spec_model,
-            m.material_texture,
-            std_no,
-            cat_code,
-            m.base_unit,
-            m.site_unit,
-            weight,
-            pressure_str,
-            status_str,
-            m.remark or None,
-            None,
-        ])
+        ws.append(
+            [
+                m.material_code,
+                m.name,
+                m.spec_model,
+                m.material_texture,
+                std_no,
+                cat_code,
+                m.base_unit,
+                m.site_unit,
+                weight,
+                pressure_str,
+                status_str,
+                m.remark or None,
+                None,
+            ]
+        )
 
 
 def _export_aliases(wb: openpyxl.Workbook) -> None:

@@ -24,11 +24,47 @@ from apps.core.services.material import normalize_for_lineage
 MAX_FILE_SIZE = 10 * 1024 * 1024
 
 CATEGORY_HEADER = ("category_code", "parent_code", "分类名称")
-STANDARD_HEADER = ("标准族编号", "标准号", "标准名称", "发布日期", "实施日期", "状态", "代替的旧标准号", "核对状态/备注")
-MATERIAL_HEADER = ("品名", "规格型号", "材质", "标准号", "分类编码", "基本单位", "现场单位", "理论重量(kg/现场单位)", "默认压力管道材料", "状态", "备注", "核对状态")
+STANDARD_HEADER = (
+    "标准族编号",
+    "标准号",
+    "标准名称",
+    "发布日期",
+    "实施日期",
+    "状态",
+    "代替的旧标准号",
+    "核对状态/备注",
+)
+MATERIAL_HEADER = (
+    "品名",
+    "规格型号",
+    "材质",
+    "标准号",
+    "分类编码",
+    "基本单位",
+    "现场单位",
+    "理论重量(kg/现场单位)",
+    "默认压力管道材料",
+    "状态",
+    "备注",
+    "核对状态",
+)
 ALIAS_HEADER = ("品名", "别名")
 
-MATERIAL_HEADER_WITH_CODE = ("material_code", "品名", "规格型号", "材质", "标准号", "分类编码", "基本单位", "现场单位", "理论重量(kg/现场单位)", "默认压力管道材料", "状态", "备注", "核对状态")
+MATERIAL_HEADER_WITH_CODE = (
+    "material_code",
+    "品名",
+    "规格型号",
+    "材质",
+    "标准号",
+    "分类编码",
+    "基本单位",
+    "现场单位",
+    "理论重量(kg/现场单位)",
+    "默认压力管道材料",
+    "状态",
+    "备注",
+    "核对状态",
+)
 
 
 class ImportValidationError(Exception):
@@ -125,7 +161,9 @@ def _validate_categories(ws) -> dict:
 
     header = tuple(_cell_to_str(c) for c in all_rows[0])
     if header != CATEGORY_HEADER:
-        return {"rows": [{"row_num": 1, "status": "error", "errors": [f"表头不匹配，期望 {CATEGORY_HEADER}"], "data": {}}]}
+        return {
+            "rows": [{"row_num": 1, "status": "error", "errors": [f"表头不匹配，期望 {CATEGORY_HEADER}"], "data": {}}]
+        }
 
     existing_codes = set(DictCategory.objects.values_list("category_code", flat=True))
 
@@ -147,15 +185,36 @@ def _validate_categories(ws) -> dict:
             errors.append("父分类不存在")
 
         if errors:
-            rows_data.append({"row_num": i, "status": "error", "errors": errors, "data": {"code": code, "parent_code": parent_code, "name": name}})
+            rows_data.append(
+                {
+                    "row_num": i,
+                    "status": "error",
+                    "errors": errors,
+                    "data": {"code": code, "parent_code": parent_code, "name": name},
+                }
+            )
         elif code in existing_codes:
             existing = DictCategory.objects.filter(category_code=code).first()
             if existing and existing.category_name == name:
-                rows_data.append({"row_num": i, "status": "existing", "data": {"code": code, "parent_code": parent_code, "name": name}})
+                rows_data.append(
+                    {
+                        "row_num": i,
+                        "status": "existing",
+                        "data": {"code": code, "parent_code": parent_code, "name": name},
+                    }
+                )
             else:
-                rows_data.append({"row_num": i, "status": "existing", "data": {"code": code, "parent_code": parent_code, "name": name}})
+                rows_data.append(
+                    {
+                        "row_num": i,
+                        "status": "existing",
+                        "data": {"code": code, "parent_code": parent_code, "name": name},
+                    }
+                )
         else:
-            rows_data.append({"row_num": i, "status": "new", "data": {"code": code, "parent_code": parent_code, "name": name}})
+            rows_data.append(
+                {"row_num": i, "status": "new", "data": {"code": code, "parent_code": parent_code, "name": name}}
+            )
 
     return {"rows": rows_data}
 
@@ -170,7 +229,9 @@ def _validate_standards(ws) -> dict:
 
     header = tuple(_cell_to_str(c) for c in all_rows[0])
     if header != STANDARD_HEADER:
-        return {"rows": [{"row_num": 1, "status": "error", "errors": [f"表头不匹配，期望 {STANDARD_HEADER}"], "data": {}}]}
+        return {
+            "rows": [{"row_num": 1, "status": "error", "errors": [f"表头不匹配，期望 {STANDARD_HEADER}"], "data": {}}]
+        }
 
     existing_nos = set(StandardReference.objects.values_list("standard_no", flat=True))
 
@@ -242,7 +303,12 @@ def _validate_materials(ws, pending_category_codes: set, pending_standard_nos: s
     existing_materials = {}
     for m in MaterialMaster.objects.select_related("standard_reference", "category").all():
         std_no = m.standard_reference.standard_no if m.standard_reference else ""
-        key = (normalize_for_lineage(m.name), normalize_for_lineage(m.spec_model), normalize_for_lineage(m.material_texture), normalize_for_lineage(std_no))
+        key = (
+            normalize_for_lineage(m.name),
+            normalize_for_lineage(m.spec_model),
+            normalize_for_lineage(m.material_texture),
+            normalize_for_lineage(std_no),
+        )
         existing_materials[key] = m
 
     seen_keys = set()
@@ -285,7 +351,12 @@ def _validate_materials(ws, pending_category_codes: set, pending_standard_nos: s
             except (InvalidOperation, ValueError):
                 errors.append("理论重量格式无法解析")
 
-        key = (normalize_for_lineage(name), normalize_for_lineage(spec_model), normalize_for_lineage(material_texture), normalize_for_lineage(standard_no))
+        key = (
+            normalize_for_lineage(name),
+            normalize_for_lineage(spec_model),
+            normalize_for_lineage(material_texture),
+            normalize_for_lineage(standard_no),
+        )
         if key in seen_keys:
             errors.append("文件内重复")
         seen_keys.add(key)
@@ -313,7 +384,16 @@ def _validate_materials(ws, pending_category_codes: set, pending_standard_nos: s
             existing_m = existing_materials[key]
 
             if material_code_in_file and material_code_in_file != existing_m.material_code:
-                rows_data.append({"row_num": i, "status": "error", "errors": [f"material_code 不一致：文件为 {material_code_in_file}，数据库为 {existing_m.material_code}"], "data": data})
+                rows_data.append(
+                    {
+                        "row_num": i,
+                        "status": "error",
+                        "errors": [
+                            f"material_code 不一致：文件为 {material_code_in_file}，数据库为 {existing_m.material_code}"
+                        ],
+                        "data": data,
+                    }
+                )
                 continue
 
             diffs = {}
@@ -335,7 +415,10 @@ def _validate_materials(ws, pending_category_codes: set, pending_standard_nos: s
                 conv = MaterialUnitConversion.objects.filter(material=existing_m).first()
                 if conv:
                     if conv.theoretical_weight_per_site_unit != theoretical_weight:
-                        diffs["理论重量"] = {"db": str(conv.theoretical_weight_per_site_unit), "file": str(theoretical_weight)}
+                        diffs["理论重量"] = {
+                            "db": str(conv.theoretical_weight_per_site_unit),
+                            "file": str(theoretical_weight),
+                        }
                 elif existing_m.has_theoretical_weight:
                     diffs["理论重量"] = {"db": "有（但无换算记录）", "file": str(theoretical_weight)}
                 else:
@@ -355,7 +438,15 @@ def _validate_materials(ws, pending_category_codes: set, pending_standard_nos: s
             if diffs:
                 rows_data.append({"row_num": i, "status": "diff", "diffs": diffs, "data": data})
             elif supplements:
-                rows_data.append({"row_num": i, "status": "supplement", "supplements": supplements, "data": data, "existing_material": existing_m})
+                rows_data.append(
+                    {
+                        "row_num": i,
+                        "status": "supplement",
+                        "supplements": supplements,
+                        "data": data,
+                        "existing_material": existing_m,
+                    }
+                )
             else:
                 rows_data.append({"row_num": i, "status": "existing", "data": data})
         else:
@@ -425,8 +516,7 @@ def _validate_aliases(ws, pending_material_names: set) -> dict:
 @transaction.atomic
 def confirm_import(validation_result: dict) -> None:
     has_errors = any(
-        any(r["status"] == "error" for r in sheet["rows"])
-        for sheet in validation_result["sheets"].values()
+        any(r["status"] == "error" for r in sheet["rows"]) for sheet in validation_result["sheets"].values()
     )
     if has_errors:
         raise ImportValidationError("存在错误行，无法导入")
