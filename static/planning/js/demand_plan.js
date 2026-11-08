@@ -148,9 +148,34 @@ function togglePressurePipe(radio) {
     var isYes = radio.value === 'true';
     if (gradeSel) {
         gradeSel.disabled = !isYes;
-        if (!isYes) gradeSel.value = '';
+        if (!isYes) {
+            gradeSel.value = '';
+            // 清空所需资料
+            var expandRow = row.nextElementSibling;
+            if (expandRow && expandRow.classList.contains('expand-row')) {
+                var docsTextarea = expandRow.querySelector('textarea[name="item_required_documents_note"]');
+                if (docsTextarea) {
+                    docsTextarea.value = '';
+                }
+            }
+        }
     }
     if (hidden) hidden.value = isYes ? 'true' : 'false';
+}
+
+function onGradeChange(select) {
+    var row = select.closest('tr');
+    var selectedOption = select.options[select.selectedIndex];
+    var docs = selectedOption.getAttribute('data-docs') || '';
+    
+    // 找到展开行的所需资料文本框
+    var expandRow = row.nextElementSibling;
+    if (expandRow && expandRow.classList.contains('expand-row')) {
+        var docsTextarea = expandRow.querySelector('textarea[name="item_required_documents_note"]');
+        if (docsTextarea) {
+            docsTextarea.value = docs;
+        }
+    }
 }
 
 function toggleRowExpand(btn) {

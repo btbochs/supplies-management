@@ -364,10 +364,10 @@
                         <input type="hidden" name="item_is_pressure_pipe" value="{% if item.is_pressure_pipe %}true{% else %}false{% endif %}" class="pp-hidden">
                     </td>
                     <td class="col-grade">
-                        <select name="item_pressure_pipe_grade_id" class="grade-select" {% if not item.is_pressure_pipe %}disabled{% endif %}>
+                        <select name="item_pressure_pipe_grade_id" class="grade-select" {% if not item.is_pressure_pipe %}disabled{% endif %} onchange="onGradeChange(this)">
                             <option value="">—</option>
                             {% for g in grades %}
-                            <option value="{{ g.pk }}" {% if item.pressure_pipe_grade_id == g.pk %}selected{% endif %}>{{ g.grade_name }}</option>
+                            <option value="{{ g.pk }}" data-docs="{{ g.default_required_documents }}" {% if item.pressure_pipe_grade_id == g.pk %}selected{% endif %}>{{ g.grade_name }}</option>
                             {% endfor %}
                         </select>
                     </td>
@@ -432,7 +432,7 @@
 <template id="grade-options-template">
     <option value="">—</option>
     {% for g in grades %}
-    <option value="{{ g.pk }}">{{ g.grade_name }}</option>
+    <option value="{{ g.pk }}" data-docs="{{ g.default_required_documents }}">{{ g.grade_name }}</option>
     {% endfor %}
 </template>
 
