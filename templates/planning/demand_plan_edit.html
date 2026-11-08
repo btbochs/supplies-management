@@ -460,6 +460,15 @@
     }
 })();
 
+// 表单提交前临时启用所有 disabled 字段，确保提交完整
+document.getElementById('plan-form').addEventListener('submit', function(e) {
+    var disabledSelects = this.querySelectorAll('select:disabled');
+    disabledSelects.forEach(function(sel) {
+        sel.disabled = false;
+        sel.dataset.wasDisabled = 'true';
+    });
+});
+
 // 初始化物资搜索
 document.addEventListener('DOMContentLoaded', function() {
     const rows = document.querySelectorAll('.item-row');
