@@ -46,8 +46,15 @@ class TestAdvancedFilters:
         response = client.get(url)
         assert response.status_code == 200
         content = response.content.decode("utf-8")
-        assert plan1.plan_no in content
-        assert plan2.plan_no not in content
+        # 检查列表行中是否包含/不包含计划编号（避免筛选下拉选项的干扰）
+        assert f"<td>{plan1.plan_no}</td>" in content or f">{plan1.plan_no}</a>" in content
+        # plan2 属于另一个班组，不应该出现在结果中
+        # 使用更精确的匹配：检查是否在 <tbody> 中
+        tbody_start = content.find("<tbody>")
+        tbody_end = content.find("</tbody>")
+        if tbody_start != -1 and tbody_end != -1:
+            tbody_content = content[tbody_start:tbody_end]
+            assert plan2.plan_no not in tbody_content
 
     def test_filter_by_drawing(self, planner_user, project, team, drawing, material):
         """测试按图号筛选"""
@@ -84,8 +91,12 @@ class TestAdvancedFilters:
         response = client.get(url)
         assert response.status_code == 200
         content = response.content.decode("utf-8")
-        assert plan1.plan_no in content
-        assert plan2.plan_no not in content
+        # 检查 tbody 中的内容
+        tbody_start = content.find("<tbody>")
+        tbody_end = content.find("</tbody>")
+        tbody_content = content[tbody_start:tbody_end] if tbody_start != -1 and tbody_end != -1 else ""
+        assert plan1.plan_no in tbody_content
+        assert plan2.plan_no not in tbody_content
 
     def test_filter_by_submitted_by(self, planner_user, project, team, drawing, material):
         """测试按申报人筛选"""
@@ -116,8 +127,12 @@ class TestAdvancedFilters:
         response = client.get(url)
         assert response.status_code == 200
         content = response.content.decode("utf-8")
-        assert plan1.plan_no in content
-        assert plan2.plan_no not in content
+        # 检查 tbody 中的内容
+        tbody_start = content.find("<tbody>")
+        tbody_end = content.find("</tbody>")
+        tbody_content = content[tbody_start:tbody_end] if tbody_start != -1 and tbody_end != -1 else ""
+        assert plan1.plan_no in tbody_content
+        assert plan2.plan_no not in tbody_content
 
     def test_filter_by_entered_by(self, planner_user, info_admin_user, project, team, drawing, material):
         """测试按录入人筛选"""
@@ -148,8 +163,12 @@ class TestAdvancedFilters:
         response = client.get(url)
         assert response.status_code == 200
         content = response.content.decode("utf-8")
-        assert plan1.plan_no in content
-        assert plan2.plan_no not in content
+        # 检查 tbody 中的内容
+        tbody_start = content.find("<tbody>")
+        tbody_end = content.find("</tbody>")
+        tbody_content = content[tbody_start:tbody_end] if tbody_start != -1 and tbody_end != -1 else ""
+        assert plan1.plan_no in tbody_content
+        assert plan2.plan_no not in tbody_content
 
     def test_filter_by_plan_no(self, planner_user, project, team, drawing, material):
         """测试按计划编号筛选"""
@@ -180,8 +199,45 @@ class TestAdvancedFilters:
         response = client.get(url)
         assert response.status_code == 200
         content = response.content.decode("utf-8")
-        assert plan1.plan_no in content
-        assert plan2.plan_no not in content
+        # 检查 tbody 中的内容
+        tbody_start = content.find("<tbody>")
+        tbody_end = content.find("</tbody>")
+        tbody_content = content[tbody_start:tbody_end] if tbody_start != -1 and tbody_end != -1 else ""
+        assert plan1.plan_no in tbody_content
+        assert plan2.plan_no not in tbody_content
+
+    def test_filter_by_plan_no_dropdown(self, planner_user, project, team, drawing, material):
+        """测试计划编号下拉选项包含所有计划"""
+        client = Client()
+        client.force_login(planner_user)
+        session = client.session
+        session["current_project_id"] = project.id
+        session.save()
+
+        plan1 = DemandPlan.objects.create(
+            project=project,
+            team=team,
+            drawing=drawing,
+            submitted_by="王五",
+            entered_by=planner_user,
+            status=DemandPlanStatus.SUBMITTED,
+        )
+        plan2 = DemandPlan.objects.create(
+            project=project,
+            team=team,
+            drawing=drawing,
+            submitted_by="王五",
+            entered_by=planner_user,
+            status=DemandPlanStatus.DRAFT,
+        )
+
+        url = reverse("planning:demand_plan_list")
+        response = client.get(url)
+        assert response.status_code == 200
+        content = response.content.decode("utf-8")
+        # 验证筛选面板中包含两个计划编号
+        assert f'value="{plan1.plan_no}"' in content
+        assert f'value="{plan2.plan_no}"' in content
 
     def test_filter_by_group_no(self, planner_user, project, team, drawing, material):
         """测试按集团系统编号筛选"""
@@ -214,8 +270,152 @@ class TestAdvancedFilters:
         response = client.get(url)
         assert response.status_code == 200
         content = response.content.decode("utf-8")
-        assert plan1.plan_no in content
-        assert plan2.plan_no not in content
+        # 检查 tbody 中的内容
+        tbody_start = content.find("<tbody>")
+        tbody_end = content.find("</tbody>")
+        tbody_content = content[tbody_start:tbody_end] if tbody_start != -1 and tbody_end != -1 else ""
+        assert plan1.plan_no in tbody_content
+        assert plan2.plan_no not in tbody_content
+
+    def test_filter_by_group_no_dropdown(self, planner_user, project, team, drawing, material):
+        """测试集团系统编号下拉选项只包含非空的编号"""
+        client = Client()
+        client.force_login(planner_user)
+        session = client.session
+        session["current_project_id"] = project.id
+        session.save()
+
+        DemandPlan.objects.create(
+            project=project,
+            team=team,
+            drawing=drawing,
+            submitted_by="王五",
+            entered_by=planner_user,
+            group_system_demand_no="GROUP001",
+            status=DemandPlanStatus.SUBMITTED,
+        )
+        DemandPlan.objects.create(
+            project=project,
+            team=team,
+            drawing=drawing,
+            submitted_by="王五",
+            entered_by=planner_user,
+            group_system_demand_no="",  # 空值
+            status=DemandPlanStatus.SUBMITTED,
+        )
+
+        url = reverse("planning:demand_plan_list")
+        response = client.get(url)
+        assert response.status_code == 200
+        content = response.content.decode("utf-8")
+        # 验证筛选面板中包含 GROUP001
+        assert 'value="GROUP001"' in content
+        # 验证集团系统编号筛选面板只有一个"全部"选项（value=""）
+        # 提取 group_no 筛选面板的内容
+        group_panel_start = content.find('data-filter-panel="group_no"')
+        group_panel_end = content.find("</div>", group_panel_start + 100)
+        if group_panel_start != -1 and group_panel_end != -1:
+            group_panel_content = content[group_panel_start:group_panel_end]
+            assert group_panel_content.count('value=""') == 1  # 只有"全部"选项
+
+    def test_filter_by_submit_date(self, planner_user, project, team, drawing, material):
+        """测试按提交日期筛选"""
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        client = Client()
+        client.force_login(planner_user)
+        session = client.session
+        session["current_project_id"] = project.id
+        session.save()
+
+        # 创建两个不同提交时间的计划
+        today = timezone.now().date()
+        yesterday = today - timedelta(days=1)
+
+        plan1 = DemandPlan.objects.create(
+            project=project,
+            team=team,
+            drawing=drawing,
+            submitted_by="王五",
+            entered_by=planner_user,
+            status=DemandPlanStatus.SUBMITTED,
+            submit_date=timezone.make_aware(timezone.datetime.combine(today, timezone.datetime.min.time())),
+        )
+        plan2 = DemandPlan.objects.create(
+            project=project,
+            team=team,
+            drawing=drawing,
+            submitted_by="王五",
+            entered_by=planner_user,
+            status=DemandPlanStatus.SUBMITTED,
+            submit_date=timezone.make_aware(timezone.datetime.combine(yesterday, timezone.datetime.min.time())),
+        )
+
+        # 按今天的日期筛选
+        url = reverse("planning:demand_plan_list") + f"?submit_date={today.isoformat()}"
+        response = client.get(url)
+        assert response.status_code == 200
+        content = response.content.decode("utf-8")
+
+        # 检查 tbody 中的内容
+        tbody_start = content.find("<tbody>")
+        tbody_end = content.find("</tbody>")
+        tbody_content = content[tbody_start:tbody_end] if tbody_start != -1 and tbody_end != -1 else ""
+        assert plan1.plan_no in tbody_content
+        assert plan2.plan_no not in tbody_content
+
+    def test_filter_by_submit_date_dropdown(self, planner_user, project, team, drawing, material):
+        """测试提交日期下拉选项只包含有数据的日期"""
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        client = Client()
+        client.force_login(planner_user)
+        session = client.session
+        session["current_project_id"] = project.id
+        session.save()
+
+        today = timezone.now().date()
+        yesterday = today - timedelta(days=1)
+
+        DemandPlan.objects.create(
+            project=project,
+            team=team,
+            drawing=drawing,
+            submitted_by="王五",
+            entered_by=planner_user,
+            status=DemandPlanStatus.SUBMITTED,
+            submit_date=timezone.now(),
+        )
+        DemandPlan.objects.create(
+            project=project,
+            team=team,
+            drawing=drawing,
+            submitted_by="王五",
+            entered_by=planner_user,
+            status=DemandPlanStatus.SUBMITTED,
+            submit_date=timezone.make_aware(timezone.datetime.combine(yesterday, timezone.datetime.min.time())),
+        )
+        # 草稿没有提交时间
+        DemandPlan.objects.create(
+            project=project,
+            team=team,
+            drawing=drawing,
+            submitted_by="王五",
+            entered_by=planner_user,
+            status=DemandPlanStatus.DRAFT,
+        )
+
+        url = reverse("planning:demand_plan_list")
+        response = client.get(url)
+        assert response.status_code == 200
+        content = response.content.decode("utf-8")
+        # 验证筛选面板中包含今天和昨天的日期
+        assert f'value="{today.isoformat()}"' in content
+        assert f'value="{yesterday.isoformat()}"' in content
 
     def test_filter_by_material(self, planner_user, project, team, drawing, material, material2):
         """测试按物资筛选"""
@@ -263,8 +463,12 @@ class TestAdvancedFilters:
         response = client.get(url)
         assert response.status_code == 200
         content = response.content.decode("utf-8")
-        assert plan1.plan_no in content
-        assert plan2.plan_no not in content
+        # 检查 tbody 中的内容
+        tbody_start = content.find("<tbody>")
+        tbody_end = content.find("</tbody>")
+        tbody_content = content[tbody_start:tbody_end] if tbody_start != -1 and tbody_end != -1 else ""
+        assert plan1.plan_no in tbody_content
+        assert plan2.plan_no not in tbody_content
 
     def test_multiple_filters(self, planner_user, project, team, drawing, material):
         """测试多条件组合筛选"""
@@ -304,9 +508,13 @@ class TestAdvancedFilters:
         response = client.get(url)
         assert response.status_code == 200
         content = response.content.decode("utf-8")
-        assert plan1.plan_no in content
-        assert plan2.plan_no not in content  # 草稿状态
-        assert plan3.plan_no not in content  # 不同申报人
+        # 检查 tbody 中的内容
+        tbody_start = content.find("<tbody>")
+        tbody_end = content.find("</tbody>")
+        tbody_content = content[tbody_start:tbody_end] if tbody_start != -1 and tbody_end != -1 else ""
+        assert plan1.plan_no in tbody_content
+        assert plan2.plan_no not in tbody_content  # 草稿状态
+        assert plan3.plan_no not in tbody_content  # 不同申报人
 
     def test_filter_options_available(self, planner_user, project, team, drawing, material):
         """测试筛选选项是否正确传递到模板"""

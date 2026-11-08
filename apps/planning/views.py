@@ -121,6 +121,17 @@ def demand_plan_list(request):
     if material_id_filter:
         plans = plans.filter(items__material_id=material_id_filter).distinct()
 
+    # 提交日期筛选
+    submit_date_filter = request.GET.get("submit_date")
+    if submit_date_filter:
+        try:
+            from datetime import datetime as dt
+
+            submit_date_obj = dt.strptime(submit_date_filter, "%Y-%m-%d").date()
+            plans = plans.filter(submit_date__date=submit_date_obj)
+        except ValueError:
+            pass  # 忽略无效的日期格式
+
     paginator = Paginator(plans, 50)
     page_number = request.GET.get("page", 1)
     page_obj = paginator.get_page(page_number)
@@ -144,6 +155,16 @@ def demand_plan_list(request):
         .order_by("material_code")
     )
 
+    # 获取计划编号、集团系统编号、提交日期列表
+    plan_no_list = all_plans.values_list("plan_no", flat=True).distinct().order_by("plan_no")
+    group_no_list = (
+        all_plans.exclude(group_system_demand_no="")
+        .values_list("group_system_demand_no", flat=True)
+        .distinct()
+        .order_by("group_system_demand_no")
+    )
+    submit_date_list = all_plans.filter(submit_date__isnull=False).dates("submit_date", "day", order="DESC")
+
     return render(
         request,
         "planning/demand_plan_list.html",
@@ -155,6 +176,9 @@ def demand_plan_list(request):
             "submitted_by_list": submitted_by_list,
             "entered_by_list": entered_by_list,
             "materials": materials_in_project,
+            "plan_no_list": plan_no_list,
+            "group_no_list": group_no_list,
+            "submit_date_list": submit_date_list,
             # 当前筛选条件
             "status_filter": status_filter,
             "team_id_filter": team_id_filter,
@@ -164,6 +188,7 @@ def demand_plan_list(request):
             "group_no_filter": group_no_filter,
             "plan_no_filter": plan_no_filter,
             "material_id_filter": material_id_filter,
+            "submit_date_filter": submit_date_filter,
             "can_create": can_create,
         },
     )

@@ -81,22 +81,12 @@ function closeAllPanels() {
 function applyFilters() {
     const params = new URLSearchParams();
     
-    // 收集所有筛选条件
+    // 收集所有筛选条件（所有字段现在都是下拉选择框）
     document.querySelectorAll('.filter-panel').forEach(panel => {
         const field = panel.dataset.filterPanel;
-        
-        if (field === 'group_no' || field === 'plan_no') {
-            // 文本输入框
-            const input = panel.querySelector('input[type="text"]');
-            if (input && input.value.trim()) {
-                params.set(field, input.value.trim());
-            }
-        } else {
-            // 下拉选择框
-            const select = panel.querySelector('select');
-            if (select && select.value) {
-                params.set(field, select.value);
-            }
+        const select = panel.querySelector('select');
+        if (select && select.value) {
+            params.set(field, select.value);
         }
     });
     
@@ -106,15 +96,8 @@ function applyFilters() {
 
 // 清除面板内的筛选条件
 function clearPanelFilters(panel) {
-    const field = panel.dataset.filterPanel;
-    
-    if (field === 'group_no' || field === 'plan_no') {
-        const input = panel.querySelector('input[type="text"]');
-        if (input) input.value = '';
-    } else {
-        const select = panel.querySelector('select');
-        if (select) select.value = '';
-    }
+    const select = panel.querySelector('select');
+    if (select) select.value = '';
 }
 
 // 显示当前激活的筛选条件
