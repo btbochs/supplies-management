@@ -1,5 +1,7 @@
 """T3b: 需求计划列表高级筛选测试"""
 
+from datetime import date
+
 import pytest
 from django.test import Client
 from django.urls import reverse
@@ -502,6 +504,7 @@ class TestAdvancedFilters:
             material=material,
             qty=10,
             unit="米",
+            need_date=date(2026, 12, 1),
         )
 
         plan2 = DemandPlan.objects.create(
@@ -518,6 +521,7 @@ class TestAdvancedFilters:
             material=material2,
             qty=20,
             unit="吨",
+            need_date=date(2026, 12, 1),
         )
 
         url = reverse("planning:demand_plan_list") + f"?material_id={material.id}"

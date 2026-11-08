@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 import pytest
 from django.core.exceptions import ValidationError
 
@@ -56,7 +58,9 @@ class TestSubmitPlan:
         plan = DemandPlan.objects.create(
             project=project, team=team, drawing=drawing, submitted_by="X", entered_by=planner_user
         )
-        DemandPlanItem.objects.create(demand_plan=plan, material=material, qty=0, unit="米")
+        DemandPlanItem.objects.create(
+            demand_plan=plan, material=material, qty=0, unit="米", line_no=1, need_date=date(2026, 12, 1)
+        )
         with pytest.raises(ValidationError, match="数量必须大于 0"):
             submit_plan(plan, planner_user)
 
@@ -64,7 +68,9 @@ class TestSubmitPlan:
         plan = DemandPlan.objects.create(
             project=project, team=team, drawing=drawing, submitted_by="X", entered_by=planner_user
         )
-        DemandPlanItem.objects.create(demand_plan=plan, material=material, qty=-5, unit="米")
+        DemandPlanItem.objects.create(
+            demand_plan=plan, material=material, qty=-5, unit="米", line_no=1, need_date=date(2026, 12, 1)
+        )
         with pytest.raises(ValidationError, match="数量必须大于 0"):
             submit_plan(plan, planner_user)
 
@@ -77,17 +83,16 @@ class TestSubmitPlan:
         )
         with pytest.raises(IntegrityError), transaction.atomic():
             DemandPlanItem.objects.create(
-                demand_plan=plan,
-                material=None,
-                qty=10,
-                unit="米",
+                demand_plan=plan, material=None, qty=10, unit="米", line_no=1, need_date=date(2026, 12, 1)
             )
 
     def test_submit_team_wrong_project(self, project, drawing, planner_user, material, team2):
         plan = DemandPlan.objects.create(
             project=project, team=team2, drawing=drawing, submitted_by="X", entered_by=planner_user
         )
-        DemandPlanItem.objects.create(demand_plan=plan, material=material, qty=10, unit="米")
+        DemandPlanItem.objects.create(
+            demand_plan=plan, material=material, qty=10, unit="米", line_no=1, need_date=date(2026, 12, 1)
+        )
         with pytest.raises(ValidationError, match="班组必须属于当前项目"):
             submit_plan(plan, planner_user)
 
@@ -95,7 +100,9 @@ class TestSubmitPlan:
         plan = DemandPlan.objects.create(
             project=project, team=team, drawing=drawing2, submitted_by="X", entered_by=planner_user
         )
-        DemandPlanItem.objects.create(demand_plan=plan, material=material, qty=10, unit="米")
+        DemandPlanItem.objects.create(
+            demand_plan=plan, material=material, qty=10, unit="米", line_no=1, need_date=date(2026, 12, 1)
+        )
         with pytest.raises(ValidationError, match="图号必须属于当前项目"):
             submit_plan(plan, planner_user)
 
@@ -106,7 +113,7 @@ class TestSubmitPlan:
             project=project, team=team, drawing=drawing, submitted_by="X", entered_by=planner_user
         )
         DemandPlanItem.objects.create(
-            demand_plan=plan, material=material, qty=10, unit="米", need_date=date(2020, 1, 1)
+            demand_plan=plan, material=material, qty=10, unit="米", need_date=date(2020, 1, 1), line_no=1
         )
         submit_plan(plan, planner_user)
         plan.refresh_from_db()
@@ -126,7 +133,9 @@ class TestCancelPlan:
         assert DemandPlanCancellation.objects.filter(demand_plan=submitted_plan).count() == 1
 
     def test_cancel_partial_items(self, submitted_plan, planner_user, material2):
-        item2 = DemandPlanItem.objects.create(demand_plan=submitted_plan, material=material2, qty=50, unit="吨")
+        item2 = DemandPlanItem.objects.create(
+            demand_plan=submitted_plan, material=material2, qty=50, unit="吨", line_no=2, need_date=date(2026, 12, 1)
+        )
         cancel_plan(
             submitted_plan,
             planner_user,
@@ -139,7 +148,9 @@ class TestCancelPlan:
         assert DemandPlanCancellation.objects.filter(demand_plan=submitted_plan).count() == 1
 
     def test_cancel_all_items_auto_cancels_plan(self, submitted_plan, planner_user, material2):
-        item2 = DemandPlanItem.objects.create(demand_plan=submitted_plan, material=material2, qty=50, unit="吨")
+        item2 = DemandPlanItem.objects.create(
+            demand_plan=submitted_plan, material=material2, qty=50, unit="吨", line_no=2, need_date=date(2026, 12, 1)
+        )
         first_item = submitted_plan.items.first()
         cancel_plan(
             submitted_plan,
@@ -166,7 +177,9 @@ class TestCancelPlan:
             cancel_plan(submitted_plan, planner_user, CancellationReasonType.OTHER, "")
 
     def test_cancel_duplicate_item_rejected(self, submitted_plan, planner_user, material2):
-        DemandPlanItem.objects.create(demand_plan=submitted_plan, material=material2, qty=50, unit="吨")
+        DemandPlanItem.objects.create(
+            demand_plan=submitted_plan, material=material2, qty=50, unit="吨", line_no=2, need_date=date(2026, 12, 1)
+        )
         first_item = submitted_plan.items.first()
         cancel_plan(
             submitted_plan,
@@ -200,7 +213,9 @@ class TestResubmitPlan:
             entered_by=planner_user,
             origin_plan=submitted_plan,
         )
-        DemandPlanItem.objects.create(demand_plan=new_plan, material=material, qty=200, unit="米")
+        DemandPlanItem.objects.create(
+            demand_plan=new_plan, material=material, qty=200, unit="米", line_no=1, need_date=date(2026, 12, 1)
+        )
         resubmit_plan(
             new_plan,
             submitted_plan,
@@ -221,7 +236,9 @@ class TestResubmitPlan:
             submitted_by="王五",
             entered_by=planner_user,
         )
-        DemandPlanItem.objects.create(demand_plan=new_plan, material=material, qty=200, unit="米")
+        DemandPlanItem.objects.create(
+            demand_plan=new_plan, material=material, qty=200, unit="米", line_no=1, need_date=date(2026, 12, 1)
+        )
         with pytest.raises(ValidationError, match="origin_plan"):
             resubmit_plan(
                 new_plan,
@@ -280,7 +297,9 @@ class TestValidItems:
         assert get_valid_items().count() == 0
 
     def test_valid_items_excludes_cancelled_items(self, submitted_plan, planner_user, material2):
-        item2 = DemandPlanItem.objects.create(demand_plan=submitted_plan, material=material2, qty=50, unit="吨")
+        item2 = DemandPlanItem.objects.create(
+            demand_plan=submitted_plan, material=material2, qty=50, unit="吨", line_no=2, need_date=date(2026, 12, 1)
+        )
         cancel_plan(
             submitted_plan,
             planner_user,

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 import pytest
 from django.test import Client
 from django.urls import reverse
@@ -25,11 +27,7 @@ class TestCancelButtonVisibility:
             entered_by=planner_user,
         )
         DemandPlanItem.objects.create(
-            demand_plan=plan,
-            line_no=1,
-            material=material,
-            qty=10,
-            unit="米",
+            demand_plan=plan, line_no=1, material=material, qty=10, unit="米", need_date=date(2026, 12, 1)
         )
         submit_plan(plan, planner_user)
 
@@ -53,11 +51,7 @@ class TestCancelButtonVisibility:
             entered_by=info_admin_user,
         )
         DemandPlanItem.objects.create(
-            demand_plan=plan,
-            line_no=1,
-            material=material,
-            qty=10,
-            unit="米",
+            demand_plan=plan, line_no=1, material=material, qty=10, unit="米", need_date=date(2026, 12, 1)
         )
         submit_plan(plan, info_admin_user)
 
@@ -81,11 +75,7 @@ class TestCancelButtonVisibility:
             entered_by=planner_user,
         )
         DemandPlanItem.objects.create(
-            demand_plan=plan,
-            line_no=1,
-            material=material,
-            qty=10,
-            unit="米",
+            demand_plan=plan, line_no=1, material=material, qty=10, unit="米", need_date=date(2026, 12, 1)
         )
         submit_plan(plan, planner_user)
 
@@ -110,11 +100,7 @@ class TestCancelButtonVisibility:
             entered_by=planner_user,
         )
         DemandPlanItem.objects.create(
-            demand_plan=plan,
-            line_no=1,
-            material=material,
-            qty=10,
-            unit="米",
+            demand_plan=plan, line_no=1, material=material, qty=10, unit="米", need_date=date(2026, 12, 1)
         )
 
         client = Client()
@@ -140,11 +126,7 @@ class TestCancelButtonVisibility:
             entered_by=planner_user,
         )
         DemandPlanItem.objects.create(
-            demand_plan=plan,
-            line_no=1,
-            material=material,
-            qty=10,
-            unit="米",
+            demand_plan=plan, line_no=1, material=material, qty=10, unit="米", need_date=date(2026, 12, 1)
         )
         submit_plan(plan, planner_user)
         cancel_plan(plan, planner_user, CancellationReasonType.PLAN_ERROR, "测试作废")
@@ -174,18 +156,10 @@ class TestCancelFlow:
             entered_by=planner_user,
         )
         DemandPlanItem.objects.create(
-            demand_plan=plan,
-            line_no=1,
-            material=material,
-            qty=10,
-            unit="米",
+            demand_plan=plan, line_no=1, material=material, qty=10, unit="米", need_date=date(2026, 12, 1)
         )
         DemandPlanItem.objects.create(
-            demand_plan=plan,
-            line_no=2,
-            material=material2,
-            qty=20,
-            unit="吨",
+            demand_plan=plan, line_no=2, material=material2, qty=20, unit="吨", need_date=date(2026, 12, 1)
         )
         submit_plan(plan, planner_user)
 
@@ -211,11 +185,7 @@ class TestCancelFlow:
             entered_by=planner_user,
         )
         DemandPlanItem.objects.create(
-            demand_plan=plan,
-            line_no=1,
-            material=material,
-            qty=10,
-            unit="米",
+            demand_plan=plan, line_no=1, material=material, qty=10, unit="米", need_date=date(2026, 12, 1)
         )
         submit_plan(plan, planner_user)
 
@@ -249,18 +219,10 @@ class TestCancelFlow:
             entered_by=planner_user,
         )
         item1 = DemandPlanItem.objects.create(
-            demand_plan=plan,
-            line_no=1,
-            material=material,
-            qty=10,
-            unit="米",
+            demand_plan=plan, line_no=1, material=material, qty=10, unit="米", need_date=date(2026, 12, 1)
         )
         DemandPlanItem.objects.create(
-            demand_plan=plan,
-            line_no=2,
-            material=material2,
-            qty=20,
-            unit="吨",
+            demand_plan=plan, line_no=2, material=material2, qty=20, unit="吨", need_date=date(2026, 12, 1)
         )
         submit_plan(plan, planner_user)
 
@@ -296,11 +258,7 @@ class TestCancelFlow:
             entered_by=planner_user,
         )
         DemandPlanItem.objects.create(
-            demand_plan=plan,
-            line_no=1,
-            material=material,
-            qty=10,
-            unit="米",
+            demand_plan=plan, line_no=1, material=material, qty=10, unit="米", need_date=date(2026, 12, 1)
         )
         submit_plan(plan, planner_user)
 
@@ -332,11 +290,7 @@ class TestCancelFlow:
             entered_by=planner_user,
         )
         DemandPlanItem.objects.create(
-            demand_plan=plan,
-            line_no=1,
-            material=material,
-            qty=10,
-            unit="米",
+            demand_plan=plan, line_no=1, material=material, qty=10, unit="米", need_date=date(2026, 12, 1)
         )
         submit_plan(plan, planner_user)
 
@@ -370,11 +324,7 @@ class TestResubmitButtonVisibility:
             entered_by=planner_user,
         )
         DemandPlanItem.objects.create(
-            demand_plan=plan,
-            line_no=1,
-            material=material,
-            qty=10,
-            unit="米",
+            demand_plan=plan, line_no=1, material=material, qty=10, unit="米", need_date=date(2026, 12, 1)
         )
         submit_plan(plan, planner_user)
 
@@ -400,11 +350,7 @@ class TestResubmitButtonVisibility:
             entered_by=info_admin_user,
         )
         DemandPlanItem.objects.create(
-            demand_plan=plan,
-            line_no=1,
-            material=material,
-            qty=10,
-            unit="米",
+            demand_plan=plan, line_no=1, material=material, qty=10, unit="米", need_date=date(2026, 12, 1)
         )
         submit_plan(plan, info_admin_user)
 
@@ -428,11 +374,7 @@ class TestResubmitButtonVisibility:
             entered_by=planner_user,
         )
         DemandPlanItem.objects.create(
-            demand_plan=plan,
-            line_no=1,
-            material=material,
-            qty=10,
-            unit="米",
+            demand_plan=plan, line_no=1, material=material, qty=10, unit="米", need_date=date(2026, 12, 1)
         )
         submit_plan(plan, planner_user)
 
@@ -466,6 +408,7 @@ class TestResubmitFlow:
             material=material,
             qty=10,
             unit="米",
+            need_date=date(2026, 12, 1),
         )
         submit_plan(plan, planner_user)
 
@@ -500,6 +443,7 @@ class TestResubmitFlow:
             material=material,
             qty=10,
             unit="米",
+            need_date=date(2026, 12, 1),
         )
         submit_plan(plan, planner_user)
 
@@ -523,7 +467,7 @@ class TestResubmitFlow:
                 "material_id": [str(material.pk)],
                 "item_qty": ["10"],
                 "item_unit": ["米"],
-                "item_need_date": [""],
+                "item_need_date": ["2026-12-01"],
                 "item_is_pressure_pipe": ["false"],
                 "item_pressure_pipe_grade_id": [""],
                 "item_approval_status": ["pending"],
@@ -551,11 +495,7 @@ class TestResubmitFlow:
             entered_by=planner_user,
         )
         DemandPlanItem.objects.create(
-            demand_plan=plan,
-            line_no=1,
-            material=material,
-            qty=10,
-            unit="米",
+            demand_plan=plan, line_no=1, material=material, qty=10, unit="米", need_date=date(2026, 12, 1)
         )
         submit_plan(plan, planner_user)
 

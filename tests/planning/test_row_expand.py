@@ -69,7 +69,7 @@ class TestRowExpandFeature:
                 "material_id": [str(item.material.pk)],
                 "item_qty": ["10"],
                 "item_unit": ["米"],
-                "item_need_date": [""],
+                "item_need_date": ["2026-12-01"],
                 "item_is_pressure_pipe": ["false"],
                 "item_pressure_pipe_grade_id": [""],
                 "item_approval_status": ["pending"],

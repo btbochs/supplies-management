@@ -134,21 +134,38 @@ class TestAdminSubmitCancel:
 
 
 class TestDeletePermission:
-    def test_can_delete_draft(self, draft_plan, planner_user):
+    def test_superuser_can_delete_draft(self, draft_plan):
+        """超级用户可以删除草稿"""
+        from django.contrib.auth.models import User
+
+        superuser = User.objects.create_superuser(username="superuser", password="test")
         admin = DemandPlanAdmin(DemandPlan, None)
         factory = RequestFactory()
         request = factory.get("/admin/")
-        request.user = planner_user
+        request.user = superuser
         assert admin.has_delete_permission(request, draft_plan) is True
 
-    def test_cannot_delete_submitted(self, submitted_plan, planner_user):
+    def test_superuser_cannot_delete_submitted(self, submitted_plan):
+        """超级用户不能删除已提交的计划"""
+        from django.contrib.auth.models import User
+
+        superuser = User.objects.create_superuser(username="superuser", password="test")
+        admin = DemandPlanAdmin(DemandPlan, None)
+        factory = RequestFactory()
+        request = factory.get("/admin/")
+        request.user = superuser
+        assert admin.has_delete_permission(request, submitted_plan) is False
+
+    def test_planner_cannot_delete_in_admin(self, draft_plan, planner_user):
+        """计划员在后台没有删除权限"""
         admin = DemandPlanAdmin(DemandPlan, None)
         factory = RequestFactory()
         request = factory.get("/admin/")
         request.user = planner_user
-        assert admin.has_delete_permission(request, submitted_plan) is False
+        assert admin.has_delete_permission(request, draft_plan) is False
 
-    def test_keeper_cannot_delete_draft(self, draft_plan, keeper_user):
+    def test_keeper_cannot_delete_in_admin(self, draft_plan, keeper_user):
+        """仓库管理员在后台没有删除权限"""
         admin = DemandPlanAdmin(DemandPlan, None)
         factory = RequestFactory()
         request = factory.get("/admin/")

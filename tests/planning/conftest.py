@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 import pytest
 from django.contrib.auth.models import Group, User
 
@@ -106,6 +108,12 @@ def keeper_user(db):
 
 
 @pytest.fixture
+def superuser(db):
+    """超级用户，用于测试后台管理功能"""
+    return User.objects.create_superuser(username="test_superuser", password="test123", email="super@example.com")
+
+
+@pytest.fixture
 def draft_plan(project, team, drawing, planner_user, material):
     plan = DemandPlan.objects.create(
         project=project,
@@ -120,6 +128,7 @@ def draft_plan(project, team, drawing, planner_user, material):
         material=material,
         qty=10,
         unit="米",
+        need_date=date(2026, 12, 1),
     )
     return plan
 
@@ -139,6 +148,7 @@ def draft_plan_with_material(project, team, drawing, planner_user, material):
         material=material,
         qty=100,
         unit="米",
+        need_date=date(2026, 12, 1),
     )
     return plan
 
@@ -158,6 +168,7 @@ def submitted_plan(project, team, drawing, planner_user, material):
         material=material,
         qty=100,
         unit="米",
+        need_date=date(2026, 12, 1),
     )
     from apps.planning.services.demand_plan import submit_plan
 

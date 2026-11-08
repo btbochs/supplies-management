@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
 from django.db import models
 
 from apps.core.models import (
@@ -126,7 +127,7 @@ class DemandPlanItem(models.Model):
     """需求计划明细。"""
 
     demand_plan = models.ForeignKey(DemandPlan, on_delete=models.CASCADE, verbose_name="需求计划", related_name="items")
-    line_no = models.PositiveIntegerField("序号", null=True, blank=True)
+    line_no = models.PositiveIntegerField("序号", validators=[MinValueValidator(1)])
     material = models.ForeignKey(
         MaterialMaster,
         on_delete=models.PROTECT,
@@ -142,7 +143,7 @@ class DemandPlanItem(models.Model):
     )
     qty = models.DecimalField("数量", max_digits=12, decimal_places=4)
     unit = models.CharField("计量单位", max_length=50)
-    need_date = models.DateField("需用日期", null=True, blank=True)
+    need_date = models.DateField("需用日期")
     is_pressure_pipe = models.BooleanField("是否压力管道材料", default=False)
     pressure_pipe_grade = models.ForeignKey(
         DictPressurePipeGrade,

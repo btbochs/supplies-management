@@ -292,6 +292,13 @@ def _parse_items_from_post(request) -> tuple[list[dict], list[dict], list[str]]:
                 errors.append(f"{row_label}：数量必须大于 0")
                 row_has_error = True
 
+            if not need_date:
+                errors.append(f"{row_label}：需用日期不能为空")
+                row_has_error = True
+            elif not need_date_obj:
+                errors.append(f"{row_label}：需用日期格式无效")
+                row_has_error = True
+
             if not unit:
                 try:
                     mat = MaterialMaster.objects.get(pk=mid)
@@ -310,7 +317,7 @@ def _parse_items_from_post(request) -> tuple[list[dict], list[dict], list[str]]:
                         "material_id": mid,
                         "qty": qty,
                         "unit": unit,
-                        "need_date": need_date or None,
+                        "need_date": need_date_obj,
                         "is_pressure_pipe": is_pp_bool,
                         "pressure_pipe_grade_id": int(grade_id) if grade_id else None,
                         "approval_status": approval,

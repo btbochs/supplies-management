@@ -343,7 +343,7 @@ class TestSaveDraft:
                 "material_id": [str(material.pk), str(material2.pk)],
                 "item_qty": ["10", "20"],
                 "item_unit": ["米", "吨"],
-                "item_need_date": ["", ""],
+                "item_need_date": ["2026-12-01", "2026-12-15"],
                 "item_is_pressure_pipe": ["false", "false"],
                 "item_pressure_pipe_grade_id": ["", ""],
                 "item_approval_status": ["pending", "pending"],

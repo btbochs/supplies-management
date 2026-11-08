@@ -250,6 +250,7 @@ def create_resubmission_draft(old_plan: DemandPlan, user) -> DemandPlan:
         for item in old_plan.items.all():
             DemandPlanItem.objects.create(
                 demand_plan=new_plan,
+                line_no=item.line_no,
                 material=item.material,
                 qty=item.qty,
                 unit=item.unit,
