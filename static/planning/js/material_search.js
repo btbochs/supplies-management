@@ -323,6 +323,11 @@ function handleKeydown(event) {
  * @param {HTMLElement} row - 当前行元素
  */
 function initMaterialSearch(input, row) {
+    // 检查是否已经初始化过
+    if (input.dataset.searchInitialized === 'true') {
+        return;
+    }
+    
     // 创建下拉框（全局唯一）
     if (!dropdownElement) {
         dropdownElement = createDropdown();
@@ -343,6 +348,7 @@ function initMaterialSearch(input, row) {
 
     // 绑定输入事件（防抖 200ms）
     const debouncedSearch = debounce((query) => performSearch(query), 200);
+    
     input.addEventListener('input', (e) => {
         currentInputElement = input;
         currentRowElement = row;
@@ -351,6 +357,9 @@ function initMaterialSearch(input, row) {
 
     // 绑定键盘事件
     input.addEventListener('keydown', handleKeydown);
+    
+    // 标记已初始化
+    input.dataset.searchInitialized = 'true';
 }
 
 // 初始化全局事件监听（只执行一次）

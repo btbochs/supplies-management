@@ -22,27 +22,25 @@ function insertRowBelow(btn) {
     var tbody = row.closest('tbody');
     var template = document.getElementById('empty-row-template');
     var newRow = template.content.cloneNode(true).querySelector('tr');
+    
     var gradeOpts = getGradeOptions();
     var gradeSel = newRow.querySelector('.grade-select');
     if (gradeSel && gradeOpts) {
         gradeSel.innerHTML = gradeOpts;
     }
+    
     if (row.nextSibling) {
         tbody.insertBefore(newRow, row.nextSibling);
     } else {
         tbody.appendChild(newRow);
     }
+    
     renumberRows();
     
-    // 初始化新行的搜索和图标功能
-    if (typeof initMaterialSearch === 'function' && typeof initMaterialIcons === 'function') {
-        var searchInput = newRow.querySelector('input[name="material_search"]');
-        if (searchInput) {
-            initMaterialSearch(searchInput, newRow);
-        }
-        var container = document.getElementById('demand-plan-edit');
-        var canEdit = container && container.dataset.canEdit === 'true';
-        initMaterialIcons(newRow, canEdit);
+    // 初始化新行的搜索功能
+    var searchInput = newRow.querySelector('input[name="material_search"]');
+    if (searchInput && typeof initMaterialSearch === 'function') {
+        initMaterialSearch(searchInput, newRow);
     }
 }
 

@@ -360,9 +360,8 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'planning/js/demand_plan.js' %}"></script>
-<script src="{% static 'planning/js/material_search.js' %}"></script>
-<script src="{% static 'planning/js/material_icons.js' %}"></script>
+<script src="{% static 'planning/js/demand_plan.js' %}?v=20261108"></script>
+<script src="{% static 'planning/js/material_search.js' %}?v=20261108"></script>
 <script>
 // 错误提示10秒后淡出
 (function() {
@@ -378,17 +377,15 @@
     }
 })();
 
-// 初始化物资搜索和图标
+// 初始化物资搜索
 document.addEventListener('DOMContentLoaded', function() {
     const rows = document.querySelectorAll('.item-row');
-    const canEdit = {{ can_edit|yesno:"true,false" }};
     
     rows.forEach(function(row) {
         const materialInput = row.querySelector('input[name="material_search"]');
         if (materialInput) {
             initMaterialSearch(materialInput, row);
         }
-        initMaterialIcons(row, canEdit);
     });
 });
 </script>
