@@ -6,6 +6,7 @@ import pytest
 from django.contrib.auth.models import Group, User
 
 from apps.core.models import (
+    DictPressurePipeGrade,
     DrawingInfo,
     MaterialMaster,
     Project,
@@ -71,6 +72,15 @@ def material2(db):
         material_texture="HRB400",
         standard_reference=std,
         base_unit="吨",
+    )
+
+
+@pytest.fixture
+def pressure_pipe_grade(db):
+    return DictPressurePipeGrade.objects.create(
+        grade_code="GC1",
+        grade_name="GC1级",
+        default_required_documents="质量证明书、无损检测报告",
     )
 
 

@@ -146,3 +146,41 @@ class TestDemandPlanEditView:
         content = response.content.decode()
         assert "保存草稿" in content
         assert "返回列表" in content
+
+    def test_save_draft_preserves_pressure_pipe_grade(
+        self, planner_user, project, team, drawing, material, pressure_pipe_grade
+    ):
+        """验证保存草稿时压力管道等级被正确保存。"""
+        from apps.planning.models import DemandPlan
+
+        client = Client()
+        client.force_login(planner_user)
+        session = client.session
+        session["current_project_id"] = project.id
+        session.save()
+
+        url = reverse("planning:demand_plan_new")
+        data = {
+            "team_id": team.id,
+            "drawing_id": drawing.id,
+            "submitted_by": "张三",
+            "material_id": [str(material.id)],
+            "item_qty": ["10"],
+            "item_unit": ["米"],
+            "item_need_date": ["2024-12-01"],
+            "item_is_pressure_pipe": ["true"],
+            "item_pressure_pipe_grade_id": [str(pressure_pipe_grade.id)],
+            "item_required_documents_note": ["资料"],
+            "item_remark": ["备注"],
+        }
+
+        response = client.post(url, data)
+        assert response.status_code == 302  # 重定向到编辑页
+
+        plan = DemandPlan.objects.filter(project=project).order_by("-created_at").first()
+        assert plan is not None
+
+        item = plan.items.first()
+        assert item.is_pressure_pipe is True
+        assert item.pressure_pipe_grade_id == pressure_pipe_grade.id
+        assert item.pressure_pipe_grade.grade_code == pressure_pipe_grade.grade_code

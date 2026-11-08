@@ -213,7 +213,7 @@ def _parse_items_from_post(request) -> tuple[list[dict], list[dict], list[str]]:
                         "unit": unit,
                         "need_date": need_date or None,
                         "is_pressure_pipe": is_pp_bool,
-                        "pressure_pipe_grade_id": grade_id or None,
+                        "pressure_pipe_grade_id": int(grade_id) if grade_id else None,
                         "approval_status": approval,
                         "current_submission_no": sub_no,
                         "brand_or_special_requirement": brand,
