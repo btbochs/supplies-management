@@ -59,6 +59,14 @@ function insertRowBelow(btn) {
 
 function moveRowUp(btn) {
     var row = btn.closest('tr');
+    var tbody = row.closest('tbody');
+    var rows = Array.from(tbody.querySelectorAll('.item-row'));
+    var index = rows.indexOf(row);
+    
+    if (!window.RowOperations.canMoveUp(index)) {
+        return;
+    }
+    
     var expandRow = row.nextElementSibling;
     var prevRow = row.previousElementSibling;
     // 跳过展开行找到上一个 item-row
@@ -78,6 +86,14 @@ function moveRowUp(btn) {
 
 function moveRowDown(btn) {
     var row = btn.closest('tr');
+    var tbody = row.closest('tbody');
+    var rows = Array.from(tbody.querySelectorAll('.item-row'));
+    var index = rows.indexOf(row);
+    
+    if (!window.RowOperations.canMoveDown(index, rows.length)) {
+        return;
+    }
+    
     var expandRow = row.nextElementSibling;
     var nextRow = expandRow && expandRow.classList.contains('expand-row') ? expandRow.nextElementSibling : row.nextElementSibling;
     // 跳过展开行找到下一个 item-row
@@ -102,19 +118,30 @@ function moveRowDown(btn) {
 
 function deleteRow(btn) {
     var tbody = btn.closest('tbody');
-    var rows = tbody.querySelectorAll('.item-row');
-    if (rows.length <= 1) {
+    var rows = Array.from(tbody.querySelectorAll('.item-row'));
+    
+    if (!window.RowOperations.canDelete(rows)) {
         alert('至少保留一行');
         return;
     }
+    
     var row = btn.closest('tr');
+    var index = rows.indexOf(row);
     var expandRow = row.nextElementSibling;
+    
+    // 检查行是否为空
     var matId = row.querySelector('input[name="material_id"]');
     var qtyInput = row.querySelector('input[name="item_qty"]');
-    var hasContent = (matId && matId.value) || (qtyInput && qtyInput.value);
-    if (hasContent) {
+    var rowData = {
+        materialId: matId ? matId.value : '',
+        quantity: qtyInput ? qtyInput.value : ''
+    };
+    
+    // 如果行有内容，需要确认删除
+    if (!window.RowOperations.isRowEmpty(rowData)) {
         if (!confirm('确定删除此行？')) return;
     }
+    
     row.remove();
     if (expandRow && expandRow.classList.contains('expand-row')) {
         expandRow.remove();
@@ -146,10 +173,16 @@ function togglePressurePipe(radio) {
     var gradeSel = row.querySelector('.grade-select');
     var hidden = row.querySelector('.pp-hidden');
     var isYes = radio.value === 'true';
+    
     if (gradeSel) {
-        gradeSel.disabled = !isYes;
-        if (!isYes) {
-            gradeSel.value = '';
+        // 使用纯逻辑函数判断是否应该启用等级选择器
+        var shouldEnable = window.PressurePipe.shouldEnableGrade(isYes);
+        gradeSel.disabled = !shouldEnable;
+        
+        // 使用纯逻辑函数判断是否应该清空等级
+        var clearResult = window.PressurePipe.shouldClearGrade(isYes, gradeSel.value);
+        if (clearResult.shouldClear) {
+            gradeSel.value = clearResult.newGrade;
             // 清空所需资料
             var expandRow = row.nextElementSibling;
             if (expandRow && expandRow.classList.contains('expand-row')) {
@@ -212,8 +245,15 @@ function syncPressurePipeState() {
         });
         var gradeSel = row.querySelector('.grade-select');
         if (gradeSel) {
-            gradeSel.disabled = !isYes;
-            if (!isYes) gradeSel.value = '';
+            // 使用纯逻辑函数判断是否应该启用等级选择器
+            var shouldEnable = window.PressurePipe.shouldEnableGrade(isYes);
+            gradeSel.disabled = !shouldEnable;
+            
+            // 使用纯逻辑函数判断是否应该清空等级
+            var clearResult = window.PressurePipe.shouldClearGrade(isYes, gradeSel.value);
+            if (clearResult.shouldClear) {
+                gradeSel.value = clearResult.newGrade;
+            }
         }
     });
 }
