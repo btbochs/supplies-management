@@ -200,6 +200,25 @@ function onMaterialSelect(sel) {
     }
 }
 
+function syncPressurePipeState() {
+    var rows = document.querySelectorAll('#items-tbody .item-row');
+    rows.forEach(function (row) {
+        var hidden = row.querySelector('.pp-hidden');
+        if (!hidden) return;
+        var isYes = hidden.value === 'true';
+        var radios = row.querySelectorAll('input[type="radio"]');
+        radios.forEach(function (r) {
+            r.checked = (r.value === hidden.value);
+        });
+        var gradeSel = row.querySelector('.grade-select');
+        if (gradeSel) {
+            gradeSel.disabled = !isYes;
+            if (!isYes) gradeSel.value = '';
+        }
+    });
+}
+
 document.addEventListener('DOMContentLoaded', function () {
     renumberRows();
+    syncPressurePipeState();
 });
