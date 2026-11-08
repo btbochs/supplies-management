@@ -81,12 +81,25 @@ function closeAllPanels() {
 function applyFilters() {
     const params = new URLSearchParams();
     
-    // 收集所有筛选条件（所有字段现在都是下拉选择框）
+    // 收集所有筛选条件
     document.querySelectorAll('.filter-panel').forEach(panel => {
         const field = panel.dataset.filterPanel;
-        const select = panel.querySelector('select');
-        if (select && select.value) {
-            params.set(field, select.value);
+        // 对于提交时间面板，需要处理两个下拉框
+        if (field === 'submit_date') {
+            const monthSelect = panel.querySelector('select[name="submit_month"]');
+            const dateSelect = panel.querySelector('select[name="submit_date"]');
+            if (monthSelect && monthSelect.value) {
+                params.set('submit_month', monthSelect.value);
+            }
+            if (dateSelect && dateSelect.value) {
+                params.set('submit_date', dateSelect.value);
+            }
+        } else {
+            // 其他字段只有一个下拉框
+            const select = panel.querySelector('select');
+            if (select && select.value) {
+                params.set(field, select.value);
+            }
         }
     });
     
@@ -96,8 +109,11 @@ function applyFilters() {
 
 // 清除面板内的筛选条件
 function clearPanelFilters(panel) {
-    const select = panel.querySelector('select');
-    if (select) select.value = '';
+    // 清除面板中所有的 select 元素
+    const selects = panel.querySelectorAll('select');
+    selects.forEach(select => {
+        select.value = '';
+    });
 }
 
 // 显示当前激活的筛选条件
@@ -106,10 +122,20 @@ function showActiveFilters() {
     
     document.querySelectorAll('.filter-icon').forEach(icon => {
         const field = icon.dataset.field;
-        if (params.has(field) && params.get(field)) {
-            icon.classList.add('active');
+        // 对于提交时间，需要检查两个参数
+        if (field === 'submit_date') {
+            if ((params.has('submit_date') && params.get('submit_date')) || 
+                (params.has('submit_month') && params.get('submit_month'))) {
+                icon.classList.add('active');
+            } else {
+                icon.classList.remove('active');
+            }
         } else {
-            icon.classList.remove('active');
+            if (params.has(field) && params.get(field)) {
+                icon.classList.add('active');
+            } else {
+                icon.classList.remove('active');
+            }
         }
     });
 }

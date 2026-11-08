@@ -115,7 +115,7 @@
     {% endif %}
 </div>
 
-{% if status_filter or team_id_filter or drawing_id_filter or submitted_by_filter or entered_by_filter or group_no_filter or plan_no_filter or material_id_filter or submit_date_filter %}
+{% if status_filter or team_id_filter or drawing_id_filter or submitted_by_filter or entered_by_filter or group_no_filter or plan_no_filter or material_id_filter or submit_date_filter or submit_month_filter %}
 <div class="active-filters">
     {% if status_filter %}
     <span class="active-filter-tag">
@@ -163,6 +163,12 @@
     <span class="active-filter-tag">
         物资: {% for material in materials %}{% if material.id|stringformat:"s" == material_id_filter %}{{ material.material_code }} - {{ material.name }} {{ material.spec_model }}{% if material.standard_reference %} {{ material.standard_reference.standard_no }}{% endif %}{% endif %}{% endfor %}
         <span class="remove" onclick="removeFilter('material_id')">×</span>
+    </span>
+    {% endif %}
+    {% if submit_month_filter %}
+    <span class="active-filter-tag">
+        提交月份: {{ submit_month_filter }}
+        <span class="remove" onclick="removeFilter('submit_month')">×</span>
     </span>
     {% endif %}
     {% if submit_date_filter %}
@@ -299,8 +305,16 @@
                 </span>
                 <div class="filter-panel" data-filter-panel="submit_date">
                     <h4>筛选提交时间</h4>
+                    <label style="display: block; margin: 8px 0 4px 0; font-size: 12px; color: #666;">按年月：</label>
+                    <select name="submit_month">
+                        <option value="">全部月份</option>
+                        {% for month in submit_month_list %}
+                        <option value="{{ month|date:'Y-m' }}" {% if submit_month_filter == month|date:'Y-m' %}selected{% endif %}>{{ month|date:"Y年m月" }}</option>
+                        {% endfor %}
+                    </select>
+                    <label style="display: block; margin: 12px 0 4px 0; font-size: 12px; color: #666;">按具体日期：</label>
                     <select name="submit_date">
-                        <option value="">全部</option>
+                        <option value="">全部日期</option>
                         {% for date in submit_date_list %}
                         <option value="{{ date|date:'Y-m-d' }}" {% if submit_date_filter == date|date:'Y-m-d' %}selected{% endif %}>{{ date|date:"Y-m-d" }}</option>
                         {% endfor %}

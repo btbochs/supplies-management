@@ -417,6 +417,67 @@ class TestAdvancedFilters:
         assert f'value="{today.isoformat()}"' in content
         assert f'value="{yesterday.isoformat()}"' in content
 
+    def test_filter_by_submit_month(self, planner_user, project, team, drawing, material):
+        """测试按提交月份筛选"""
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        client = Client()
+        client.force_login(planner_user)
+        session = client.session
+        session["current_project_id"] = project.id
+        session.save()
+
+        # 创建两个不同月份的计划
+        today = timezone.now().date()
+        last_month = today - timedelta(days=40)  # 确保在上个月
+
+        plan1 = DemandPlan.objects.create(
+            project=project,
+            team=team,
+            drawing=drawing,
+            submitted_by="王五",
+            entered_by=planner_user,
+            status=DemandPlanStatus.SUBMITTED,
+            submit_date=timezone.make_aware(timezone.datetime.combine(today, timezone.datetime.min.time())),
+        )
+        plan2 = DemandPlan.objects.create(
+            project=project,
+            team=team,
+            drawing=drawing,
+            submitted_by="王五",
+            entered_by=planner_user,
+            status=DemandPlanStatus.SUBMITTED,
+            submit_date=timezone.make_aware(timezone.datetime.combine(last_month, timezone.datetime.min.time())),
+        )
+
+        # 按当前月份筛选
+        current_month = today.strftime("%Y-%m")
+        url = reverse("planning:demand_plan_list") + f"?submit_month={current_month}"
+        response = client.get(url)
+        assert response.status_code == 200
+        content = response.content.decode("utf-8")
+        # 检查 tbody 中的内容
+        tbody_start = content.find("<tbody>")
+        tbody_end = content.find("</tbody>")
+        tbody_content = content[tbody_start:tbody_end] if tbody_start != -1 and tbody_end != -1 else ""
+        assert plan1.plan_no in tbody_content
+        assert plan2.plan_no not in tbody_content
+
+        # 按上个月份筛选
+        last_month_str = last_month.strftime("%Y-%m")
+        url = reverse("planning:demand_plan_list") + f"?submit_month={last_month_str}"
+        response = client.get(url)
+        assert response.status_code == 200
+        content = response.content.decode("utf-8")
+        # 检查 tbody 中的内容
+        tbody_start = content.find("<tbody>")
+        tbody_end = content.find("</tbody>")
+        tbody_content = content[tbody_start:tbody_end] if tbody_start != -1 and tbody_end != -1 else ""
+        assert plan1.plan_no not in tbody_content
+        assert plan2.plan_no in tbody_content
+
     def test_filter_by_material(self, planner_user, project, team, drawing, material, material2):
         """测试按物资筛选"""
         client = Client()

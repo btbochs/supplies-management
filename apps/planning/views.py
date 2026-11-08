@@ -122,7 +122,9 @@ def demand_plan_list(request):
         plans = plans.filter(items__material_id=material_id_filter).distinct()
 
     # 提交日期筛选
+    # 提交时间筛选
     submit_date_filter = request.GET.get("submit_date")
+    submit_month_filter = request.GET.get("submit_month")
     if submit_date_filter:
         try:
             from datetime import datetime as dt
@@ -131,6 +133,13 @@ def demand_plan_list(request):
             plans = plans.filter(submit_date__date=submit_date_obj)
         except ValueError:
             pass  # 忽略无效的日期格式
+    elif submit_month_filter:
+        try:
+            # 格式：YYYY-MM
+            year, month = submit_month_filter.split("-")
+            plans = plans.filter(submit_date__year=int(year), submit_date__month=int(month))
+        except (ValueError, AttributeError):
+            pass  # 忽略无效的年月格式
 
     paginator = Paginator(plans, 50)
     page_number = request.GET.get("page", 1)
@@ -164,6 +173,7 @@ def demand_plan_list(request):
         .order_by("group_system_demand_no")
     )
     submit_date_list = all_plans.filter(submit_date__isnull=False).dates("submit_date", "day", order="DESC")
+    submit_month_list = all_plans.filter(submit_date__isnull=False).dates("submit_date", "month", order="DESC")
 
     return render(
         request,
@@ -179,6 +189,7 @@ def demand_plan_list(request):
             "plan_no_list": plan_no_list,
             "group_no_list": group_no_list,
             "submit_date_list": submit_date_list,
+            "submit_month_list": submit_month_list,
             # 当前筛选条件
             "status_filter": status_filter,
             "team_id_filter": team_id_filter,
@@ -189,6 +200,7 @@ def demand_plan_list(request):
             "plan_no_filter": plan_no_filter,
             "material_id_filter": material_id_filter,
             "submit_date_filter": submit_date_filter,
+            "submit_month_filter": submit_month_filter,
             "can_create": can_create,
         },
     )
