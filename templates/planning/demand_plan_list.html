@@ -3,6 +3,109 @@
 
 {% block title %}需求计划{% endblock %}
 
+{% block extra_css %}
+<style>
+    .filter-icon {
+        display: inline-block;
+        width: 16px;
+        height: 16px;
+        margin-left: 4px;
+        cursor: pointer;
+        vertical-align: middle;
+        opacity: 0.5;
+        transition: opacity 0.2s;
+    }
+    .filter-icon:hover,
+    .filter-icon.active {
+        opacity: 1;
+    }
+    .filter-icon svg {
+        width: 16px;
+        height: 16px;
+    }
+    
+    .filter-panel {
+        position: absolute;
+        background: white;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+        padding: 12px;
+        min-width: 200px;
+        z-index: 1000;
+        display: none;
+    }
+    .filter-panel h4 {
+        margin: 0 0 8px 0;
+        font-size: 14px;
+        font-weight: 600;
+    }
+    .filter-panel select,
+    .filter-panel input[type="text"] {
+        width: 100%;
+        padding: 6px 8px;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        margin-bottom: 8px;
+    }
+    .filter-panel-buttons {
+        display: flex;
+        gap: 8px;
+        margin-top: 8px;
+    }
+    .filter-panel-buttons button {
+        flex: 1;
+        padding: 6px 12px;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 13px;
+    }
+    .filter-apply {
+        background: var(--color-primary);
+        color: white;
+        border-color: var(--color-primary) !important;
+    }
+    .filter-clear {
+        background: white;
+    }
+    
+    th {
+        position: relative;
+    }
+    
+    .active-filters {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 16px;
+    }
+    .active-filter-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px 8px;
+        background: var(--color-primary);
+        color: white;
+        border-radius: 4px;
+        font-size: 13px;
+    }
+    .active-filter-tag .remove {
+        cursor: pointer;
+        font-weight: bold;
+        margin-left: 4px;
+    }
+    .clear-all-filters {
+        padding: 4px 12px;
+        background: #f5f5f5;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 13px;
+    }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="action-bar">
     <h2 style="margin: 0; font-size: var(--font-size-xl);">需求计划</h2>
@@ -12,27 +115,208 @@
     {% endif %}
 </div>
 
-<div class="filter-bar">
-    <label>状态筛选：</label>
-    <select onchange="window.location.href='?status=' + this.value">
-        <option value="">全部</option>
-        {% for value, label in statuses %}
-        <option value="{{ value }}" {% if status_filter == value %}selected{% endif %}>{{ label }}</option>
-        {% endfor %}
-    </select>
+{% if status_filter or team_id_filter or drawing_id_filter or submitted_by_filter or entered_by_filter or group_no_filter or plan_no_filter or material_id_filter %}
+<div class="active-filters">
+    {% if status_filter %}
+    <span class="active-filter-tag">
+        状态: {% for value, label in statuses %}{% if value == status_filter %}{{ label }}{% endif %}{% endfor %}
+        <span class="remove" onclick="removeFilter('status')">×</span>
+    </span>
+    {% endif %}
+    {% if team_id_filter %}
+    <span class="active-filter-tag">
+        班组: {% for team in teams %}{% if team.id|stringformat:"s" == team_id_filter %}{{ team.team_name }}{% endif %}{% endfor %}
+        <span class="remove" onclick="removeFilter('team_id')">×</span>
+    </span>
+    {% endif %}
+    {% if drawing_id_filter %}
+    <span class="active-filter-tag">
+        图号: {% for drawing in drawings %}{% if drawing.id|stringformat:"s" == drawing_id_filter %}{{ drawing.drawing_no }}{% endif %}{% endfor %}
+        <span class="remove" onclick="removeFilter('drawing_id')">×</span>
+    </span>
+    {% endif %}
+    {% if submitted_by_filter %}
+    <span class="active-filter-tag">
+        申报人: {{ submitted_by_filter }}
+        <span class="remove" onclick="removeFilter('submitted_by')">×</span>
+    </span>
+    {% endif %}
+    {% if entered_by_filter %}
+    <span class="active-filter-tag">
+        录入人: {% for user in entered_by_list %}{% if user.id|stringformat:"s" == entered_by_filter %}{{ user.username }}{% endif %}{% endfor %}
+        <span class="remove" onclick="removeFilter('entered_by')">×</span>
+    </span>
+    {% endif %}
+    {% if group_no_filter %}
+    <span class="active-filter-tag">
+        集团系统编号: {{ group_no_filter }}
+        <span class="remove" onclick="removeFilter('group_no')">×</span>
+    </span>
+    {% endif %}
+    {% if plan_no_filter %}
+    <span class="active-filter-tag">
+        计划编号: {{ plan_no_filter }}
+        <span class="remove" onclick="removeFilter('plan_no')">×</span>
+    </span>
+    {% endif %}
+    {% if material_id_filter %}
+    <span class="active-filter-tag">
+        物资: {% for material in materials %}{% if material.id|stringformat:"s" == material_id_filter %}{{ material.material_code }} - {{ material.name }}{% endif %}{% endfor %}
+        <span class="remove" onclick="removeFilter('material_id')">×</span>
+    </span>
+    {% endif %}
+    <button class="clear-all-filters" onclick="clearAllFilters()">清除所有筛选</button>
 </div>
+{% endif %}
 
 <table>
     <thead>
         <tr>
-            <th>计划编号</th>
-            <th>申报班组</th>
-            <th>图号</th>
-            <th>申报人</th>
-            <th>录入人</th>
-            <th>状态</th>
-            <th>提交时间</th>
-            <th>集团系统编号</th>
+            <th>
+                计划编号
+                <span class="filter-icon" data-field="plan_no">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+                </span>
+                <div class="filter-panel" data-filter-panel="plan_no">
+                    <h4>筛选计划编号</h4>
+                    <input type="text" name="plan_no" value="{{ plan_no_filter|default:'' }}" placeholder="输入编号...">
+                    <div class="filter-panel-buttons">
+                        <button class="filter-clear">清除</button>
+                        <button class="filter-apply">应用</button>
+                    </div>
+                </div>
+            </th>
+            <th>
+                申报班组
+                <span class="filter-icon" data-field="team_id">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+                </span>
+                <div class="filter-panel" data-filter-panel="team_id">
+                    <h4>筛选申报班组</h4>
+                    <select name="team_id">
+                        <option value="">全部</option>
+                        {% for team in teams %}
+                        <option value="{{ team.id }}" {% if team_id_filter == team.id|stringformat:"s" %}selected{% endif %}>{{ team.team_name }}</option>
+                        {% endfor %}
+                    </select>
+                    <div class="filter-panel-buttons">
+                        <button class="filter-clear">清除</button>
+                        <button class="filter-apply">应用</button>
+                    </div>
+                </div>
+            </th>
+            <th>
+                图号
+                <span class="filter-icon" data-field="drawing_id">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+                </span>
+                <div class="filter-panel" data-filter-panel="drawing_id">
+                    <h4>筛选图号</h4>
+                    <select name="drawing_id">
+                        <option value="">全部</option>
+                        {% for drawing in drawings %}
+                        <option value="{{ drawing.id }}" {% if drawing_id_filter == drawing.id|stringformat:"s" %}selected{% endif %}>{{ drawing.drawing_no }}</option>
+                        {% endfor %}
+                    </select>
+                    <div class="filter-panel-buttons">
+                        <button class="filter-clear">清除</button>
+                        <button class="filter-apply">应用</button>
+                    </div>
+                </div>
+            </th>
+            <th>
+                申报人
+                <span class="filter-icon" data-field="submitted_by">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+                </span>
+                <div class="filter-panel" data-filter-panel="submitted_by">
+                    <h4>筛选申报人</h4>
+                    <select name="submitted_by">
+                        <option value="">全部</option>
+                        {% for name in submitted_by_list %}
+                        <option value="{{ name }}" {% if submitted_by_filter == name %}selected{% endif %}>{{ name }}</option>
+                        {% endfor %}
+                    </select>
+                    <div class="filter-panel-buttons">
+                        <button class="filter-clear">清除</button>
+                        <button class="filter-apply">应用</button>
+                    </div>
+                </div>
+            </th>
+            <th>
+                录入人
+                <span class="filter-icon" data-field="entered_by">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+                </span>
+                <div class="filter-panel" data-filter-panel="entered_by">
+                    <h4>筛选录入人</h4>
+                    <select name="entered_by">
+                        <option value="">全部</option>
+                        {% for user in entered_by_list %}
+                        <option value="{{ user.id }}" {% if entered_by_filter == user.id|stringformat:"s" %}selected{% endif %}>{{ user.username }}</option>
+                        {% endfor %}
+                    </select>
+                    <div class="filter-panel-buttons">
+                        <button class="filter-clear">清除</button>
+                        <button class="filter-apply">应用</button>
+                    </div>
+                </div>
+            </th>
+            <th>
+                状态
+                <span class="filter-icon" data-field="status">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+                </span>
+                <div class="filter-panel" data-filter-panel="status">
+                    <h4>筛选状态</h4>
+                    <select name="status">
+                        <option value="">全部</option>
+                        {% for value, label in statuses %}
+                        <option value="{{ value }}" {% if status_filter == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                    <div class="filter-panel-buttons">
+                        <button class="filter-clear">清除</button>
+                        <button class="filter-apply">应用</button>
+                    </div>
+                </div>
+            </th>
+            <th>
+                提交时间
+            </th>
+            <th>
+                集团系统编号
+                <span class="filter-icon" data-field="group_no">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+                </span>
+                <div class="filter-panel" data-filter-panel="group_no">
+                    <h4>筛选集团系统编号</h4>
+                    <input type="text" name="group_no" value="{{ group_no_filter|default:'' }}" placeholder="输入编号...">
+                    <div class="filter-panel-buttons">
+                        <button class="filter-clear">清除</button>
+                        <button class="filter-apply">应用</button>
+                    </div>
+                </div>
+            </th>
+            <th>
+                物资
+                <span class="filter-icon" data-field="material_id">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+                </span>
+                <div class="filter-panel" data-filter-panel="material_id">
+                    <h4>筛选物资</h4>
+                    <select name="material_id">
+                        <option value="">全部</option>
+                        {% for material in materials %}
+                        <option value="{{ material.id }}" {% if material_id_filter == material.id|stringformat:"s" %}selected{% endif %}>{{ material.material_code }} - {{ material.name }}</option>
+                        {% endfor %}
+                    </select>
+                    <div class="filter-panel-buttons">
+                        <button class="filter-clear">清除</button>
+                        <button class="filter-apply">应用</button>
+                    </div>
+                </div>
+            </th>
             <th>操作</th>
         </tr>
     </thead>
@@ -58,8 +342,9 @@
                 <span class="status-badge" style="background: #fff3cd; color: #856404; margin-left: 4px;">部分作废</span>
                 {% endif %}
             </td>
-            <td>{{ plan.submit_date|default:"—" }}</td>
+            <td>{{ plan.submit_date|date:"Y-m-d H:i"|default:"—" }}</td>
             <td>{{ plan.group_system_demand_no|default:"—" }}</td>
+            <td></td>
             <td>
                 {% if plan.is_draft %}
                 <a href="{% url 'planning:demand_plan_edit' plan.pk %}" class="btn btn-sm">编辑</a>
@@ -70,7 +355,7 @@
         </tr>
         {% empty %}
         <tr>
-            <td colspan="9" style="text-align: center; color: var(--color-text-muted); padding: 40px;">
+            <td colspan="10" style="text-align: center; color: var(--color-text-muted); padding: 40px;">
                 暂无需求计划
             </td>
         </tr>
@@ -81,19 +366,36 @@
 {% if plans.has_other_pages %}
 <div class="pagination">
     {% if plans.has_previous %}
-    <a href="?page={{ plans.previous_page_number }}{% if status_filter %}&status={{ status_filter }}{% endif %}">&lt; 上一页</a>
+    <a href="?page={{ plans.previous_page_number }}{% for key, value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}">&lt; 上一页</a>
     {% endif %}
     {% for num in plans.paginator.page_range %}
     {% if num == plans.number %}
     <span class="current">{{ num }}</span>
     {% elif num > plans.number|add:"-5" and num < plans.number|add:"5" %}
-    <a href="?page={{ num }}{% if status_filter %}&status={{ status_filter }}{% endif %}">{{ num }}</a>
+    <a href="?page={{ num }}{% for key, value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}">{{ num }}</a>
     {% endif %}
     {% endfor %}
     {% if plans.has_next %}
-    <a href="?page={{ plans.next_page_number }}{% if status_filter %}&status={{ status_filter }}{% endif %}">下一页 &gt;</a>
+    <a href="?page={{ plans.next_page_number }}{% for key, value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}">下一页 &gt;</a>
     {% endif %}
     <span style="color: var(--color-text-muted); font-size: var(--font-size-sm);">共 {{ plans.paginator.count }} 条</span>
 </div>
 {% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'planning/js/list_filter.js' %}?v=20261108"></script>
+<script>
+// 移除单个筛选条件
+function removeFilter(field) {
+    const params = new URLSearchParams(window.location.search);
+    params.delete(field);
+    window.location.href = '?' + params.toString();
+}
+
+// 清除所有筛选条件
+function clearAllFilters() {
+    window.location.href = window.location.pathname;
+}
+</script>
 {% endblock %}

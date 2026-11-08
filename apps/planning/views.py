@@ -78,6 +78,8 @@ def project_select(request):
 
 @login_required
 def demand_plan_list(request):
+    from django.contrib.auth.models import User
+
     project = get_current_project(request)
     plans = (
         DemandPlan.objects.filter(project=project)
@@ -85,9 +87,39 @@ def demand_plan_list(request):
         .order_by("-created_at")
     )
 
+    # 多条件筛选
     status_filter = request.GET.get("status")
     if status_filter and status_filter in dict(DemandPlanStatus.choices):
         plans = plans.filter(status=status_filter)
+
+    team_id_filter = request.GET.get("team_id")
+    if team_id_filter:
+        plans = plans.filter(team_id=team_id_filter)
+
+    drawing_id_filter = request.GET.get("drawing_id")
+    if drawing_id_filter:
+        plans = plans.filter(drawing_id=drawing_id_filter)
+
+    submitted_by_filter = request.GET.get("submitted_by")
+    if submitted_by_filter:
+        plans = plans.filter(submitted_by=submitted_by_filter)
+
+    entered_by_filter = request.GET.get("entered_by")
+    if entered_by_filter:
+        plans = plans.filter(entered_by_id=entered_by_filter)
+
+    group_no_filter = request.GET.get("group_no")
+    if group_no_filter:
+        plans = plans.filter(group_system_demand_no__icontains=group_no_filter)
+
+    plan_no_filter = request.GET.get("plan_no")
+    if plan_no_filter:
+        plans = plans.filter(plan_no__icontains=plan_no_filter)
+
+    # 物资筛选（从明细中查找）
+    material_id_filter = request.GET.get("material_id")
+    if material_id_filter:
+        plans = plans.filter(items__material_id=material_id_filter).distinct()
 
     paginator = Paginator(plans, 50)
     page_number = request.GET.get("page", 1)
@@ -95,14 +127,43 @@ def demand_plan_list(request):
 
     can_create = _user_can_edit(request.user)
 
+    # 获取筛选选项
+    all_plans = DemandPlan.objects.filter(project=project)
+    teams = Team.objects.filter(project=project).order_by("team_name")
+    drawings = DrawingInfo.objects.filter(project=project).order_by("drawing_no")
+
+    # 获取所有申报人和录入人（去重）
+    submitted_by_list = all_plans.values_list("submitted_by", flat=True).distinct().order_by("submitted_by")
+    entered_by_list = User.objects.filter(entered_demand_plans__project=project).distinct().order_by("username")
+
+    # 获取所有物资（从明细中）
+    materials_in_project = (
+        MaterialMaster.objects.filter(demand_plan_items__demand_plan__project=project)
+        .distinct()
+        .order_by("material_code")
+    )
+
     return render(
         request,
         "planning/demand_plan_list.html",
         {
             "plans": page_obj,
-            "status_filter": status_filter,
-            "can_create": can_create,
             "statuses": DemandPlanStatus.choices,
+            "teams": teams,
+            "drawings": drawings,
+            "submitted_by_list": submitted_by_list,
+            "entered_by_list": entered_by_list,
+            "materials": materials_in_project,
+            # 当前筛选条件
+            "status_filter": status_filter,
+            "team_id_filter": team_id_filter,
+            "drawing_id_filter": drawing_id_filter,
+            "submitted_by_filter": submitted_by_filter,
+            "entered_by_filter": entered_by_filter,
+            "group_no_filter": group_no_filter,
+            "plan_no_filter": plan_no_filter,
+            "material_id_filter": material_id_filter,
+            "can_create": can_create,
         },
     )
 
