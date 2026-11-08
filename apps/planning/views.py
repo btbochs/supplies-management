@@ -139,6 +139,7 @@ def demand_plan_list(request):
     # 获取所有物资（从明细中）
     materials_in_project = (
         MaterialMaster.objects.filter(demand_plan_items__demand_plan__project=project)
+        .select_related("standard_reference")
         .distinct()
         .order_by("material_code")
     )

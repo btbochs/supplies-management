@@ -161,7 +161,7 @@
     {% endif %}
     {% if material_id_filter %}
     <span class="active-filter-tag">
-        物资: {% for material in materials %}{% if material.id|stringformat:"s" == material_id_filter %}{{ material.material_code }} - {{ material.name }}{% endif %}{% endfor %}
+        物资: {% for material in materials %}{% if material.id|stringformat:"s" == material_id_filter %}{{ material.material_code }} - {{ material.name }} {{ material.spec_model }}{% if material.standard_reference %} {{ material.standard_reference.standard_no }}{% endif %}{% endif %}{% endfor %}
         <span class="remove" onclick="removeFilter('material_id')">×</span>
     </span>
     {% endif %}
@@ -308,7 +308,7 @@
                     <select name="material_id">
                         <option value="">全部</option>
                         {% for material in materials %}
-                        <option value="{{ material.id }}" {% if material_id_filter == material.id|stringformat:"s" %}selected{% endif %}>{{ material.material_code }} - {{ material.name }}</option>
+                        <option value="{{ material.id }}" {% if material_id_filter == material.id|stringformat:"s" %}selected{% endif %}>{{ material.material_code }} - {{ material.name }} {{ material.spec_model }}{% if material.standard_reference %} {{ material.standard_reference.standard_no }}{% endif %}</option>
                         {% endfor %}
                     </select>
                     <div class="filter-panel-buttons">

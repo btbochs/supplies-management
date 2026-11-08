@@ -44,12 +44,24 @@ function toggleFilterPanel(field, iconElement) {
     } else {
         closeAllPanels();
         
+        // 物资筛选面板需要更宽
+        const panelWidth = field === 'material_id' ? 450 : 280;
+        
         // 定位面板到图标下方
         const rect = iconElement.getBoundingClientRect();
-        const panelWidth = 250;
         
         panel.style.position = 'fixed';
-        panel.style.left = (rect.left - panelWidth + rect.width) + 'px';
+        // 计算左边界，确保面板不超出屏幕左侧
+        let leftPos = rect.left;
+        // 如果面板右边缘超出视口右边缘，则向左调整
+        if (leftPos + panelWidth > window.innerWidth) {
+            leftPos = window.innerWidth - panelWidth - 10;
+        }
+        // 确保不超出左边缘
+        if (leftPos < 10) {
+            leftPos = 10;
+        }
+        panel.style.left = leftPos + 'px';
         panel.style.top = (rect.bottom + 5) + 'px';
         panel.style.width = panelWidth + 'px';
         panel.style.display = 'block';
