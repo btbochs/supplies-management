@@ -33,6 +33,17 @@ function insertRowBelow(btn) {
         tbody.appendChild(newRow);
     }
     renumberRows();
+    
+    // 初始化新行的搜索和图标功能
+    if (typeof initMaterialSearch === 'function' && typeof initMaterialIcons === 'function') {
+        var searchInput = newRow.querySelector('input[name="material_search"]');
+        if (searchInput) {
+            initMaterialSearch(searchInput, newRow);
+        }
+        var container = document.getElementById('demand-plan-edit');
+        var canEdit = container && container.dataset.canEdit === 'true';
+        initMaterialIcons(newRow, canEdit);
+    }
 }
 
 function moveRowUp(btn) {

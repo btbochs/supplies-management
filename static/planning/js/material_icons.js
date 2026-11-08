@@ -188,19 +188,15 @@ function updateMaterialIcons(row, canEdit) {
  * @param {boolean} canEdit - 是否有编辑权限
  */
 function initMaterialIcons(row, canEdit) {
-    const selectElement = row.querySelector('select[name="material_id"]');
-    if (!selectElement) return;
+    // 查找搜索输入框（新模板使用 input[name="material_search"]）
+    const searchInput = row.querySelector('input[name="material_search"]');
+    if (!searchInput) return;
 
     // 创建图标容器
     const icons = createMaterialIcons(row, canEdit);
     
-    // 插入到 select 后面
-    selectElement.parentNode.insertBefore(icons, selectElement.nextSibling);
-
-    // 监听 select 变化，更新图标状态
-    selectElement.addEventListener('change', () => {
-        updateMaterialIcons(row, canEdit);
-    });
+    // 插入到搜索输入框后面
+    searchInput.parentNode.insertBefore(icons, searchInput.nextSibling);
 
     // 初始更新状态
     updateMaterialIcons(row, canEdit);

@@ -149,6 +149,7 @@
 {% endblock %}
 
 {% block content %}
+<div id="demand-plan-edit" data-can-edit="{{ can_edit|yesno:'true,false' }}">
 <div class="action-bar">
     <h2 style="margin: 0; font-size: var(--font-size-xl);">
         {% if is_new %}新建需求计划{% else %}编辑需求计划{% endif %}
@@ -342,6 +343,7 @@
     </div>
     {% endif %}
 </form>
+</div>
 
 <!-- 等级选项模板（JS 复制用） -->
 <template id="grade-options-template">

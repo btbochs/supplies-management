@@ -14,8 +14,8 @@ let searchTimeout = null;
 let searchResults = [];
 let selectedIndex = -1;
 let dropdownElement = null;
-let inputElement = null;
-let currentRow = null;
+let currentInputElement = null;
+let currentRowElement = null;
 
 /**
  * 防抖函数
@@ -206,20 +206,27 @@ function selectItem(index) {
     const item = searchResults[index];
     
     // 更新输入框显示
-    if (inputElement) {
+    if (currentInputElement) {
         const displayText = `${item.code} - ${item.name} ${item.spec} ${item.texture} ${item.standard}`;
-        inputElement.value = displayText;
+        currentInputElement.value = displayText;
         
         // 存储选中的物资 ID
-        const hiddenInput = currentRow.querySelector('input[name="material_id"]');
+        const hiddenInput = currentRowElement.querySelector('input[name="material_id"]');
         if (hiddenInput) {
             hiddenInput.value = item.id;
         }
         
         // 自动填充单位
-        const unitInput = currentRow.querySelector('input[name="item_unit"]');
+        const unitInput = currentRowElement.querySelector('input[name="item_unit"]');
         if (unitInput && item.unit) {
             unitInput.value = item.unit;
+        }
+        
+        // 更新图标状态
+        if (typeof updateMaterialIcons === 'function') {
+            var container = document.getElementById('demand-plan-edit');
+            var canEdit = container && container.dataset.canEdit === 'true';
+            updateMaterialIcons(currentRowElement, canEdit);
         }
     }
 
@@ -316,49 +323,62 @@ function handleKeydown(event) {
  * @param {HTMLElement} row - 当前行元素
  */
 function initMaterialSearch(input, row) {
-    inputElement = input;
-    currentRow = row;
-
-    // 创建下拉框
+    // 创建下拉框（全局唯一）
     if (!dropdownElement) {
         dropdownElement = createDropdown();
         document.body.appendChild(dropdownElement);
     }
 
-    // 定位下拉框
-    const rect = input.getBoundingClientRect();
-    dropdownElement.style.left = rect.left + window.scrollX + 'px';
-    dropdownElement.style.top = (rect.bottom + window.scrollY) + 'px';
-    dropdownElement.style.width = Math.max(rect.width, 600) + 'px';
+    // 绑定焦点事件，设置当前输入框和行
+    input.addEventListener('focus', () => {
+        currentInputElement = input;
+        currentRowElement = row;
+        
+        // 定位下拉框
+        const rect = input.getBoundingClientRect();
+        dropdownElement.style.left = rect.left + window.scrollX + 'px';
+        dropdownElement.style.top = (rect.bottom + window.scrollY) + 'px';
+        dropdownElement.style.width = Math.max(rect.width, 600) + 'px';
+    });
 
     // 绑定输入事件（防抖 200ms）
     const debouncedSearch = debounce((query) => performSearch(query), 200);
     input.addEventListener('input', (e) => {
+        currentInputElement = input;
+        currentRowElement = row;
         debouncedSearch(e.target.value);
     });
 
     // 绑定键盘事件
     input.addEventListener('keydown', handleKeydown);
+}
 
-    // 点击外部关闭下拉框
+// 初始化全局事件监听（只执行一次）
+if (typeof document !== 'undefined') {
     document.addEventListener('click', (e) => {
-        if (!input.contains(e.target) && !dropdownElement.contains(e.target)) {
+        if (dropdownElement && 
+            currentInputElement && 
+            !currentInputElement.contains(e.target) && 
+            !dropdownElement.contains(e.target)) {
             hideDropdown();
         }
     });
 
-    // 窗口滚动或调整大小时重新定位
     window.addEventListener('scroll', () => {
-        if (dropdownElement.style.display === 'block') {
-            const rect = input.getBoundingClientRect();
+        if (dropdownElement && 
+            dropdownElement.style.display === 'block' && 
+            currentInputElement) {
+            const rect = currentInputElement.getBoundingClientRect();
             dropdownElement.style.left = rect.left + window.scrollX + 'px';
             dropdownElement.style.top = (rect.bottom + window.scrollY) + 'px';
         }
     });
 
     window.addEventListener('resize', () => {
-        if (dropdownElement.style.display === 'block') {
-            const rect = input.getBoundingClientRect();
+        if (dropdownElement && 
+            dropdownElement.style.display === 'block' && 
+            currentInputElement) {
+            const rect = currentInputElement.getBoundingClientRect();
             dropdownElement.style.left = rect.left + window.scrollX + 'px';
             dropdownElement.style.top = (rect.bottom + window.scrollY) + 'px';
         }
