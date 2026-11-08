@@ -496,7 +496,7 @@ def material_search_api(request):
 
         q_filter &= keyword_filter
 
-    materials = materials.filter(q_filter)[:20]
+    materials = materials.filter(q_filter)[:50]
 
     results = []
     for m in materials:

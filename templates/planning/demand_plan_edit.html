@@ -34,7 +34,7 @@
     }
     .col-line-no { width: 50px; text-align: center; }
     .col-expand { width: 40px; text-align: center; }
-    .col-material { min-width: 520px; }
+    .col-material { width: 33%; min-width: 300px; max-width: 400px; }
     .col-qty { width: 100px; text-align: right; }
     .col-unit { width: 70px; text-align: center; }
     .col-need-date { width: 160px; }
@@ -346,7 +346,7 @@
                         <input type="text" name="material_search" class="material-search-input" 
                                value="{{ item.material.material_code }} - {{ item.material.name }} {{ item.material.spec_model }} {{ item.material.material_texture }}{% if item.material.standard_reference %} {{ item.material.standard_reference.standard_no }}{% endif %}"
                                placeholder="输入关键词搜索物资..." 
-                               style="width: 100%; min-width: 400px; padding: 4px;">
+                               style="width: 100%; padding: 4px;">
                     </td>
                     <td class="col-qty"><input type="number" name="item_qty" class="qty-input" value="{{ item.qty }}" step="0.0001" min="0"></td>
                     <td class="col-unit"><input type="text" name="item_unit" value="{{ item.unit }}" readonly style="width: 50px; text-align: center;"></td>

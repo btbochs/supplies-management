@@ -195,14 +195,14 @@ class TestMaterialSearchAPI:
         assert len(data) == 0
 
     def test_limit_results(self, planner_user, db):
-        """限制返回结果数量为 20 条。"""
+        """限制返回结果数量为 50 条。"""
         std = StandardReference.objects.create(
             standard_family_code="GB 8163",
             standard_no="GB/T 8163-2018",
             standard_name="输送流体用无缝钢管",
         )
-        # 创建 25 个物资
-        for i in range(25):
+        # 创建 60 个物资
+        for i in range(60):
             MaterialMaster.objects.create(
                 name=f"测试物资{i}",
                 spec_model=f"规格{i}",
@@ -217,7 +217,7 @@ class TestMaterialSearchAPI:
         response = client.get(reverse("planning:material_search_api") + "?q=测试")
         assert response.status_code == 200
         data = response.json()
-        assert len(data) == 20  # 最多返回 20 条
+        assert len(data) == 50  # 最多返回 50 条
 
     def test_require_login(self, db):
         """未登录时返回 302 重定向。"""
