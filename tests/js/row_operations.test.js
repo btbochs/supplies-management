@@ -13,7 +13,8 @@ const {
     wouldLeaveOnlyOneEmptyRow,
     getNewOrderAfterMoveUp,
     getNewOrderAfterMoveDown,
-    generateLineNumbers
+    generateLineNumbers,
+    getNewRowIndexAfterAppend
 } = require('../../static/planning/js/row_operations.js');
 
 // canMoveUp 测试
@@ -181,4 +182,32 @@ test('generateLineNumbers: 生成 0 个序号', () => {
 
 test('generateLineNumbers: 生成 5 个序号', () => {
     assert.deepStrictEqual(generateLineNumbers(5), [1, 2, 3, 4, 5]);
+});
+
+// getNewRowIndexAfterAppend 测试
+test('getNewRowIndexAfterAppend: 空表时追加新行返回索引 0', () => {
+    assert.strictEqual(getNewRowIndexAfterAppend(0), 0);
+});
+
+test('getNewRowIndexAfterAppend: 已有 1 行时追加新行返回索引 1', () => {
+    assert.strictEqual(getNewRowIndexAfterAppend(1), 1);
+});
+
+test('getNewRowIndexAfterAppend: 已有 3 行时追加新行返回索引 3', () => {
+    assert.strictEqual(getNewRowIndexAfterAppend(3), 3);
+});
+
+test('getNewRowIndexAfterAppend: 已有 5 行时追加新行返回索引 5', () => {
+    assert.strictEqual(getNewRowIndexAfterAppend(5), 5);
+});
+
+test('getNewRowIndexAfterAppend: 新行是空行（不带物资和数量）', () => {
+    // 这个函数只返回位置，不关心行是否为空
+    // 空行的创建由 DOM 操作层负责
+    const currentRowCount = 2;
+    const newRowIndex = getNewRowIndexAfterAppend(currentRowCount);
+    assert.strictEqual(newRowIndex, 2);
+    
+    // 验证新行位置正确
+    assert.strictEqual(newRowIndex, currentRowCount);
 });

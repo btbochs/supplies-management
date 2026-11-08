@@ -108,6 +108,16 @@
         return numbers;
     }
 
+    /**
+     * 计算在表格末尾追加空行时新行的位置
+     * @param {number} currentRowCount - 当前行数
+     * @returns {number} 新行的索引（从 0 开始）
+     */
+    function getNewRowIndexAfterAppend(currentRowCount) {
+        // 新行总是追加到末尾，索引等于当前行数
+        return currentRowCount;
+    }
+
     // 导出函数
     const rowOperations = {
         canMoveUp,
@@ -117,7 +127,8 @@
         wouldLeaveOnlyOneEmptyRow,
         getNewOrderAfterMoveUp,
         getNewOrderAfterMoveDown,
-        generateLineNumbers
+        generateLineNumbers,
+        getNewRowIndexAfterAppend
     };
 
     // Node.js 环境
