@@ -37,6 +37,7 @@
         white-space: nowrap;
     }
     .col-line-no { width: 50px; text-align: center; }
+    .col-expand { width: 40px; text-align: center; }
     .col-material { width: 520px; min-width: 520px; }
     .col-qty { width: 100px; text-align: right; }
     .col-unit { width: 70px; text-align: center; }
@@ -46,6 +47,63 @@
     .col-approval-status { width: 100px; }
     .col-submission-no { width: 120px; }
     .col-remark { width: 150px; }
+
+    .btn-expand {
+        background: none;
+        border: none;
+        cursor: pointer;
+        font-size: 14px;
+        color: var(--color-text-muted);
+        padding: 2px 6px;
+        border-radius: var(--radius-sm);
+        line-height: 1;
+    }
+    .btn-expand:hover {
+        background: var(--color-bg-muted);
+        color: var(--color-text);
+    }
+    .expand-row td {
+        background: var(--color-bg-secondary);
+        border-top: none;
+    }
+    .expand-content {
+        padding: 12px 16px;
+    }
+    .expand-section {
+        display: flex;
+        gap: 24px;
+        flex-wrap: wrap;
+    }
+    .expand-field {
+        flex: 1;
+        min-width: 200px;
+    }
+    .expand-field label {
+        display: block;
+        font-size: var(--font-size-sm);
+        color: var(--color-text-muted);
+        margin-bottom: 4px;
+        font-weight: 500;
+    }
+    .expand-field .readonly-text {
+        padding: 6px 8px;
+        font-size: var(--font-size-table);
+        color: var(--color-text);
+        background: var(--color-bg);
+        border-radius: var(--radius-sm);
+        min-height: 30px;
+        line-height: 1.4;
+        white-space: pre-wrap;
+    }
+    .spec-snapshot-readonly {
+        padding: 6px 8px;
+        font-size: var(--font-size-table);
+        color: var(--color-text-muted);
+        background: var(--color-bg-muted);
+        border-radius: var(--radius-sm);
+        min-height: 30px;
+        line-height: 1.4;
+    }
 
     .material-cell {
         white-space: normal;
@@ -137,6 +195,7 @@
         <table class="detail-table">
             <thead>
                 <tr>
+                    <th class="col-expand"></th>
                     <th class="col-line-no">序号</th>
                     <th class="col-material">物资</th>
                     <th class="col-qty">数量</th>
@@ -151,11 +210,14 @@
             </thead>
             <tbody>
                 {% for item in items %}
-                <tr>
+                <tr class="item-row">
+                    <td class="col-expand">
+                        <button type="button" class="btn-expand" onclick="toggleRowExpand(this)" title="展开详情">▸</button>
+                    </td>
                     <td class="col-line-no">{{ item.line_no|default:"" }}</td>
                     <td class="col-material material-cell">
                         <span class="material-code">{{ item.material.material_code }}</span>
-                        {{ item.material.name }} {{ item.material.spec_model }} {{ item.material.material_texture }} {{ item.material.standard_reference.standard_no }}
+                        {{ item.material.name }} {{ item.material.spec_model }} {{ item.material.texture }} {{ item.material.standard_reference.standard_no }}
                     </td>
                     <td class="col-qty text-right">{{ item.qty }}</td>
                     <td class="col-unit">{{ item.unit }}</td>
@@ -166,9 +228,27 @@
                     <td class="col-submission-no">{{ item.current_submission_no|default:"—" }}</td>
                     <td class="col-remark">{{ item.brand_or_special_requirement|default:"—" }}</td>
                 </tr>
+                <tr class="expand-row" style="display: none;">
+                    <td colspan="11" class="expand-content">
+                        <div class="expand-section">
+                            <div class="expand-field">
+                                <label>所需资料</label>
+                                <div class="readonly-text">{{ item.required_documents_note|default:"（无）" }}</div>
+                            </div>
+                            <div class="expand-field">
+                                <label>其他备注</label>
+                                <div class="readonly-text">{{ item.remark|default:"（无）" }}</div>
+                            </div>
+                            <div class="expand-field">
+                                <label>规格快照</label>
+                                <div class="spec-snapshot-readonly">{{ item.spec_text_snapshot|default:"（未生成）" }}</div>
+                            </div>
+                        </div>
+                    </td>
+                </tr>
                 {% empty %}
                 <tr>
-                    <td colspan="10" style="text-align: center; color: var(--color-text-muted); padding: 40px;">
+                    <td colspan="11" style="text-align: center; color: var(--color-text-muted); padding: 40px;">
                         暂无明细
                     </td>
                 </tr>
@@ -182,4 +262,43 @@
         创建时间：{{ plan.created_at|date:"Y-m-d H:i" }} | 更新时间：{{ plan.updated_at|date:"Y-m-d H:i" }}
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function toggleRowExpand(btn) {
+    var row = btn.closest('tr');
+    var expandRow = row.nextElementSibling;
+    if (expandRow && expandRow.classList.contains('expand-row')) {
+        var isHidden = expandRow.style.display === 'none';
+        expandRow.style.display = isHidden ? 'table-row' : 'none';
+        btn.textContent = isHidden ? '▾' : '▸';
+        btn.title = isHidden ? '收起详情' : '展开详情';
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    var rows = document.querySelectorAll('.item-row');
+    rows.forEach(function(row) {
+        var expandRow = row.nextElementSibling;
+        if (expandRow && expandRow.classList.contains('expand-row')) {
+            var readonlyTexts = expandRow.querySelectorAll('.readonly-text');
+            var hasContent = false;
+            readonlyTexts.forEach(function(el) {
+                if (el.textContent.trim() && el.textContent.trim() !== '（无）') {
+                    hasContent = true;
+                }
+            });
+            if (hasContent) {
+                expandRow.style.display = 'table-row';
+                var btn = row.querySelector('.btn-expand');
+                if (btn) {
+                    btn.textContent = '▾';
+                    btn.title = '收起详情';
+                }
+            }
+        }
+    });
+});
+</script>
 {% endblock %}

@@ -469,6 +469,23 @@ document.addEventListener('DOMContentLoaded', function() {
         if (materialInput) {
             initMaterialSearch(materialInput, row);
         }
+        
+        // 有内容的展开行自动展开
+        var expandRow = row.nextElementSibling;
+        if (expandRow && expandRow.classList.contains('expand-row')) {
+            var docsTextarea = expandRow.querySelector('textarea[name="item_required_documents_note"]');
+            var remarkTextarea = expandRow.querySelector('textarea[name="item_remark"]');
+            var hasDocs = docsTextarea && docsTextarea.value.trim();
+            var hasRemark = remarkTextarea && remarkTextarea.value.trim();
+            if (hasDocs || hasRemark) {
+                expandRow.style.display = 'table-row';
+                var btn = row.querySelector('.btn-expand');
+                if (btn) {
+                    btn.textContent = '▾';
+                    btn.title = '收起详情';
+                }
+            }
+        }
     });
 });
 </script>
