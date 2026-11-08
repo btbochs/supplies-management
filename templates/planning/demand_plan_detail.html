@@ -123,8 +123,8 @@
     <span class="status-badge status-badge-{{ plan.status }}">{{ plan.get_status_display }}</span>
     <div class="action-bar-spacer"></div>
     {% if can_edit and plan.is_submitted and not is_keeper %}
-    <a href="#" class="btn btn-danger" onclick="event.preventDefault(); alert('作废功能待实现');">作废</a>
-    <a href="#" class="btn" onclick="event.preventDefault(); alert('重报功能待实现');">重报</a>
+    <a href="{% url 'planning:demand_plan_cancel' plan.pk %}" class="btn btn-danger">作废</a>
+    <a href="{% url 'planning:demand_plan_resubmit' plan.pk %}" class="btn">重报</a>
     {% endif %}
     <a href="{% url 'planning:demand_plan_list' %}" class="btn">返回列表</a>
 </div>

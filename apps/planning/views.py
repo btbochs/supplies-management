@@ -504,3 +504,74 @@ def material_search_api(request):
         )
 
     return JsonResponse(results, safe=False)
+
+
+@require_http_methods(["GET", "POST"])
+@login_required
+def demand_plan_cancel(request, pk):
+    """作废需求计划。"""
+    from apps.planning.models import CancellationReasonType
+    from apps.planning.services.demand_plan import cancel_plan
+
+    if not _user_can_edit(request.user):
+        return HttpResponseForbidden("权限不足：只有计划员和信息管理员可以作废需求计划")
+
+    plan = get_object_or_404(DemandPlan, pk=pk)
+
+    if plan.status != DemandPlanStatus.SUBMITTED:
+        messages.error(request, "只有已提交的需求计划才能作废")
+        return redirect("planning:demand_plan_detail", pk=pk)
+
+    if request.method == "POST":
+        reason_type = request.POST.get("reason_type", "")
+        reason_desc = request.POST.get("reason_desc", "").strip()
+        cancel_type = request.POST.get("cancel_type", "entire")
+        item_ids = request.POST.getlist("item_ids")
+
+        try:
+            if cancel_type == "partial" and item_ids:
+                item_ids = [int(id) for id in item_ids]
+                cancel_plan(plan, request.user, reason_type, reason_desc, item_ids)
+                messages.success(request, "已作废选中的明细")
+            else:
+                cancel_plan(plan, request.user, reason_type, reason_desc)
+                messages.success(request, "已作废整个需求计划")
+            return redirect("planning:demand_plan_detail", pk=pk)
+        except DjangoValidationError as e:
+            for msg in e.messages if hasattr(e, "messages") else [str(e)]:
+                messages.error(request, msg)
+
+    items = plan.items.select_related("material").order_by("line_no")
+
+    return render(
+        request,
+        "planning/demand_plan_cancel.html",
+        {
+            "plan": plan,
+            "items": items,
+            "reason_types": [
+                (CancellationReasonType.PLAN_ERROR, "计划错误"),
+                (CancellationReasonType.DESIGN_CHANGE, "设计变更"),
+                (CancellationReasonType.OTHER, "其他"),
+            ],
+        },
+    )
+
+
+@login_required
+def demand_plan_resubmit(request, pk):
+    """重报需求计划：创建新草稿。"""
+    if not _user_can_edit(request.user):
+        return HttpResponseForbidden("权限不足：只有计划员和信息管理员可以重报需求计划")
+
+    plan = get_object_or_404(DemandPlan, pk=pk)
+
+    if plan.status != DemandPlanStatus.SUBMITTED:
+        messages.error(request, "只有已提交的需求计划才能重报")
+        return redirect("planning:demand_plan_detail", pk=pk)
+
+    from apps.planning.services.demand_plan import create_resubmission_draft
+
+    new_plan = create_resubmission_draft(plan, request.user)
+    messages.success(request, f"已创建重报草稿 {new_plan.plan_no}，请编辑后提交")
+    return redirect("planning:demand_plan_edit", pk=new_plan.pk)

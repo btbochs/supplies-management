@@ -1,0 +1,150 @@
+{% extends "core/base.html" %}
+{% load static %}
+
+{% block title %}作废需求计划 {{ plan.plan_no }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .cancel-form {
+        max-width: 800px;
+        margin: 0 auto;
+    }
+    .cancel-form h2 {
+        margin-bottom: 24px;
+        color: var(--color-danger);
+    }
+    .form-section {
+        margin-bottom: 24px;
+    }
+    .form-section label {
+        display: block;
+        margin-bottom: 8px;
+        font-weight: 500;
+    }
+    .form-section select,
+    .form-section textarea {
+        width: 100%;
+        padding: 8px 12px;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-sm);
+        font-family: inherit;
+        font-size: var(--font-size-base);
+    }
+    .form-section textarea {
+        min-height: 100px;
+        resize: vertical;
+    }
+    .cancel-type-group {
+        margin-bottom: 16px;
+    }
+    .cancel-type-group label {
+        display: inline-block;
+        margin-right: 24px;
+        font-weight: normal;
+        cursor: pointer;
+    }
+    .cancel-type-group input[type="radio"] {
+        margin-right: 6px;
+    }
+    .items-list {
+        margin: 16px 0;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-sm);
+        padding: 12px;
+        background: var(--color-bg-secondary);
+    }
+    .items-list h3 {
+        margin: 0 0 12px 0;
+        font-size: var(--font-size-base);
+        color: var(--color-text-muted);
+    }
+    .item-checkbox {
+        display: flex;
+        align-items: center;
+        padding: 8px 0;
+        border-bottom: 1px solid var(--color-border-light);
+    }
+    .item-checkbox:last-child {
+        border-bottom: none;
+    }
+    .item-checkbox input[type="checkbox"] {
+        margin-right: 12px;
+    }
+    .item-checkbox label {
+        flex: 1;
+        margin: 0;
+        font-weight: normal;
+        cursor: pointer;
+    }
+    .action-buttons {
+        display: flex;
+        gap: 12px;
+        margin-top: 24px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="cancel-form">
+    <h2>作废需求计划 {{ plan.plan_no }}</h2>
+
+    <form method="post">
+        {% csrf_token %}
+
+        <div class="form-section">
+            <label>作废类型 <span style="color: var(--color-danger);">*</span></label>
+            <div class="cancel-type-group">
+                <label>
+                    <input type="radio" name="cancel_type" value="entire" checked onchange="togglePartialItems()">
+                    整份作废
+                </label>
+                <label>
+                    <input type="radio" name="cancel_type" value="partial" onchange="togglePartialItems()">
+                    部分作废（选择明细）
+                </label>
+            </div>
+        </div>
+
+        <div class="items-list" id="partial-items" style="display: none;">
+            <h3>选择要作废的明细</h3>
+            {% for item in items %}
+            <div class="item-checkbox">
+                <input type="checkbox" name="item_ids" value="{{ item.pk }}" id="item_{{ item.pk }}">
+                <label for="item_{{ item.pk }}">
+                    {{ item.line_no }}. {{ item.material.name }} {{ item.material.spec_model }} - 
+                    {{ item.qty }} {{ item.unit }}
+                </label>
+            </div>
+            {% endfor %}
+        </div>
+
+        <div class="form-section">
+            <label for="reason_type">原因类型 <span style="color: var(--color-danger);">*</span></label>
+            <select name="reason_type" id="reason_type" required>
+                <option value="">请选择</option>
+                {% for value, label in reason_types %}
+                <option value="{{ value }}">{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="form-section">
+            <label for="reason_desc">原因说明 <span style="color: var(--color-danger);">*</span></label>
+            <textarea name="reason_desc" id="reason_desc" required placeholder="请详细说明作废原因..."></textarea>
+        </div>
+
+        <div class="action-buttons">
+            <button type="submit" class="btn btn-danger">确认作废</button>
+            <a href="{% url 'planning:demand_plan_detail' plan.pk %}" class="btn">取消</a>
+        </div>
+    </form>
+</div>
+
+<script>
+function togglePartialItems() {
+    var partialRadio = document.querySelector('input[name="cancel_type"][value="partial"]');
+    var itemsList = document.getElementById('partial-items');
+    itemsList.style.display = partialRadio.checked ? 'block' : 'none';
+}
+</script>
+{% endblock %}
