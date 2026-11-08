@@ -104,6 +104,31 @@
         min-height: 30px;
         line-height: 1.4;
     }
+    .item-row-cancelled {
+        background: #f5f5f5;
+        color: var(--color-text-muted);
+    }
+    .item-row-cancelled td {
+        text-decoration: line-through;
+        text-decoration-color: var(--color-text-light);
+    }
+    .item-row-cancelled .col-expand,
+    .item-row-cancelled .col-line-no,
+    .item-row-cancelled .col-approval-status,
+    .item-row-cancelled .col-submission-no {
+        text-decoration: none;
+    }
+    .cancelled-badge {
+        display: inline-block;
+        padding: 1px 6px;
+        font-size: 11px;
+        background: #f8d7da;
+        color: var(--color-danger);
+        border-radius: 3px;
+        text-decoration: none;
+        font-weight: 500;
+        margin-left: 6px;
+    }
 
     .material-cell {
         white-space: normal;
@@ -210,7 +235,7 @@
             </thead>
             <tbody>
                 {% for item in items %}
-                <tr class="item-row">
+                <tr class="item-row {% if item.pk in cancelled_item_ids %}item-row-cancelled{% endif %}">
                     <td class="col-expand">
                         <button type="button" class="btn-expand" onclick="toggleRowExpand(this)" title="展开详情">▸</button>
                     </td>
@@ -218,6 +243,7 @@
                     <td class="col-material material-cell">
                         <span class="material-code">{{ item.material.material_code }}</span>
                         {{ item.material.name }} {{ item.material.spec_model }} {{ item.material.texture }} {{ item.material.standard_reference.standard_no }}
+                        {% if item.pk in cancelled_item_ids %}<span class="cancelled-badge">已作废</span>{% endif %}
                     </td>
                     <td class="col-qty text-right">{{ item.qty }}</td>
                     <td class="col-unit">{{ item.unit }}</td>

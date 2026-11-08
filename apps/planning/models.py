@@ -114,6 +114,13 @@ class DemandPlan(models.Model):
     def is_cancelled(self) -> bool:
         return self.status == DemandPlanStatus.CANCELLED
 
+    @property
+    def has_partial_cancellation(self) -> bool:
+        """是否有部分明细被作废（计划仍为已提交状态）。"""
+        if self.status != DemandPlanStatus.SUBMITTED:
+            return False
+        return self.cancellations.filter(demand_plan_item__isnull=False).exists()
+
 
 class DemandPlanItem(models.Model):
     """需求计划明细。"""

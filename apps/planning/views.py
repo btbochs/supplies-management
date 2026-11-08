@@ -433,8 +433,16 @@ def demand_plan_edit(request, pk):
 
 @login_required
 def demand_plan_detail(request, pk):
+    from apps.planning.models import DemandPlanCancellation
+
     plan = get_object_or_404(DemandPlan, pk=pk)
     items = plan.items.select_related("material", "pressure_pipe_grade").order_by("line_no")
+
+    cancelled_item_ids = set(
+        DemandPlanCancellation.objects.filter(demand_plan=plan, demand_plan_item__isnull=False).values_list(
+            "demand_plan_item_id", flat=True
+        )
+    )
 
     can_edit = _user_can_edit(request.user)
     is_keeper = _user_is_keeper(request.user)
@@ -445,6 +453,7 @@ def demand_plan_detail(request, pk):
         {
             "plan": plan,
             "items": items,
+            "cancelled_item_ids": cancelled_item_ids,
             "can_edit": can_edit,
             "is_keeper": is_keeper,
         },

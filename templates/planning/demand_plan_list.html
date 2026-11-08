@@ -54,6 +54,9 @@
                 <span class="status-badge status-badge-{{ plan.status }}">
                     {{ plan.get_status_display }}
                 </span>
+                {% if plan.has_partial_cancellation %}
+                <span class="status-badge" style="background: #fff3cd; color: #856404; margin-left: 4px;">部分作废</span>
+                {% endif %}
             </td>
             <td>{{ plan.submit_date|default:"—" }}</td>
             <td>{{ plan.group_system_demand_no|default:"—" }}</td>
