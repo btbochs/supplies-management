@@ -33,6 +33,7 @@
         white-space: nowrap;
     }
     .col-line-no { width: 50px; text-align: center; }
+    .col-expand { width: 40px; text-align: center; }
     .col-material { min-width: 520px; }
     .col-qty { width: 100px; text-align: right; }
     .col-unit { width: 70px; text-align: center; }
@@ -144,6 +145,66 @@
     }
     .error-summary li {
         margin-bottom: 2px;
+    }
+    .btn-expand {
+        background: none;
+        border: none;
+        cursor: pointer;
+        font-size: 14px;
+        color: var(--color-text-muted);
+        padding: 2px 6px;
+        border-radius: var(--radius-sm);
+        line-height: 1;
+    }
+    .btn-expand:hover {
+        background: var(--color-bg-muted);
+        color: var(--color-text);
+    }
+    .expand-row td {
+        background: var(--color-bg-secondary);
+        border-top: none;
+    }
+    .expand-content {
+        padding: 12px 16px;
+    }
+    .expand-section {
+        display: flex;
+        gap: 24px;
+        flex-wrap: wrap;
+    }
+    .expand-field {
+        flex: 1;
+        min-width: 200px;
+    }
+    .expand-field label {
+        display: block;
+        font-size: var(--font-size-sm);
+        color: var(--color-text-muted);
+        margin-bottom: 4px;
+        font-weight: 500;
+    }
+    .expand-field textarea {
+        width: 100%;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-sm);
+        padding: 6px 8px;
+        font-size: var(--font-size-table);
+        font-family: inherit;
+        resize: vertical;
+    }
+    .expand-field textarea:focus {
+        outline: none;
+        border-color: var(--color-primary);
+        box-shadow: 0 0 0 2px rgba(26, 84, 144, 0.15);
+    }
+    .spec-snapshot-readonly {
+        padding: 6px 8px;
+        font-size: var(--font-size-table);
+        color: var(--color-text-muted);
+        background: var(--color-bg-muted);
+        border-radius: var(--radius-sm);
+        min-height: 30px;
+        line-height: 1.4;
     }
 </style>
 {% endblock %}
@@ -258,6 +319,7 @@
         <table class="detail-table" id="items-table">
             <thead>
                 <tr>
+                    <th class="col-expand"></th>
                     <th class="col-line-no">序号</th>
                     <th class="col-material">物资</th>
                     <th class="col-qty">数量</th>
@@ -275,6 +337,9 @@
                 {% if items %}
                 {% for item in items %}
                 <tr class="item-row" data-item-id="{{ item.pk }}">
+                    <td class="col-expand">
+                        <button type="button" class="btn-expand" onclick="toggleRowExpand(this)" title="展开详情">▸</button>
+                    </td>
                     <td class="col-line-no">{{ item.line_no|default:"" }}</td>
                     <td class="col-material material-cell">
                         <input type="hidden" name="material_id" value="{{ item.material.pk }}">
@@ -326,6 +391,24 @@
                         <button type="button" class="btn-icon" title="上移" onclick="moveRowUp(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="18 15 12 9 6 15"/></svg></button>
                         <button type="button" class="btn-icon" title="下移" onclick="moveRowDown(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></button>
                         <button type="button" class="btn-icon" title="删除" onclick="deleteRow(this)" style="color: var(--color-danger);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+                    </td>
+                </tr>
+                <tr class="expand-row" style="display: none;">
+                    <td colspan="12" class="expand-content">
+                        <div class="expand-section">
+                            <div class="expand-field">
+                                <label>所需资料</label>
+                                <textarea name="item_required_documents_note" rows="3" placeholder="该等级需要的资料清单，如：质量证明书、无损检测报告、监检报告">{{ item.required_documents_note }}</textarea>
+                            </div>
+                            <div class="expand-field">
+                                <label>其他备注</label>
+                                <textarea name="item_remark" rows="3" placeholder="其他详细说明，如交货要求、包装要求、特殊工艺要求等">{{ item.remark }}</textarea>
+                            </div>
+                            <div class="expand-field">
+                                <label>规格快照</label>
+                                <div class="spec-snapshot-readonly">{{ item.spec_text_snapshot|default:"（提交后自动生成）" }}</div>
+                            </div>
+                        </div>
                     </td>
                 </tr>
                 {% endfor %}

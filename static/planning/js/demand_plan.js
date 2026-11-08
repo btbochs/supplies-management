@@ -19,9 +19,13 @@ function getGradeOptions() {
 
 function insertRowBelow(btn) {
     var row = btn.closest('tr');
+    var expandRow = row.nextElementSibling;
     var tbody = row.closest('tbody');
     var template = document.getElementById('empty-row-template');
-    var newRow = template.content.cloneNode(true).querySelector('tr');
+    var fragment = template.content.cloneNode(true);
+    var newRows = fragment.querySelectorAll('tr');
+    var newRow = newRows[0];
+    var newExpandRow = newRows[1];
     
     var gradeOpts = getGradeOptions();
     var gradeSel = newRow.querySelector('.grade-select');
@@ -29,10 +33,19 @@ function insertRowBelow(btn) {
         gradeSel.innerHTML = gradeOpts;
     }
     
-    if (row.nextSibling) {
-        tbody.insertBefore(newRow, row.nextSibling);
-    } else {
+    if (expandRow && expandRow.nextSibling) {
+        tbody.insertBefore(newRow, expandRow.nextSibling);
+        tbody.insertBefore(newExpandRow, newRow.nextSibling);
+    } else if (expandRow) {
         tbody.appendChild(newRow);
+        tbody.appendChild(newExpandRow);
+    } else {
+        if (row.nextSibling) {
+            tbody.insertBefore(newRow, row.nextSibling);
+        } else {
+            tbody.appendChild(newRow);
+        }
+        tbody.appendChild(newExpandRow);
     }
     
     renumberRows();
@@ -46,18 +59,43 @@ function insertRowBelow(btn) {
 
 function moveRowUp(btn) {
     var row = btn.closest('tr');
-    var prev = row.previousElementSibling;
-    if (prev) {
-        row.parentNode.insertBefore(row, prev);
+    var expandRow = row.nextElementSibling;
+    var prevRow = row.previousElementSibling;
+    // 跳过展开行找到上一个 item-row
+    while (prevRow && prevRow.classList.contains('expand-row')) {
+        prevRow = prevRow.previousElementSibling;
+    }
+    if (prevRow) {
+        var prevExpandRow = prevRow.nextElementSibling;
+        // 在 prevRow 之前插入当前行和展开行
+        row.parentNode.insertBefore(row, prevRow);
+        if (expandRow && expandRow.classList.contains('expand-row')) {
+            row.parentNode.insertBefore(expandRow, row.nextSibling);
+        }
         renumberRows();
     }
 }
 
 function moveRowDown(btn) {
     var row = btn.closest('tr');
-    var next = row.nextElementSibling;
-    if (next) {
-        row.parentNode.insertBefore(next, row);
+    var expandRow = row.nextElementSibling;
+    var nextRow = expandRow && expandRow.classList.contains('expand-row') ? expandRow.nextElementSibling : row.nextElementSibling;
+    // 跳过展开行找到下一个 item-row
+    while (nextRow && nextRow.classList.contains('expand-row')) {
+        nextRow = nextRow.nextElementSibling;
+    }
+    if (nextRow) {
+        var nextExpandRow = nextRow.nextElementSibling;
+        // 在 nextExpandRow 之后（或 nextRow 之后）插入当前行和展开行
+        var insertBefore = (nextExpandRow && nextExpandRow.classList.contains('expand-row')) ? nextExpandRow.nextSibling : nextRow.nextSibling;
+        if (insertBefore) {
+            row.parentNode.insertBefore(row, insertBefore);
+        } else {
+            row.parentNode.appendChild(row);
+        }
+        if (expandRow && expandRow.classList.contains('expand-row')) {
+            row.parentNode.insertBefore(expandRow, row.nextSibling);
+        }
         renumberRows();
     }
 }
@@ -70,6 +108,7 @@ function deleteRow(btn) {
         return;
     }
     var row = btn.closest('tr');
+    var expandRow = row.nextElementSibling;
     var matId = row.querySelector('input[name="material_id"]');
     var qtyInput = row.querySelector('input[name="item_qty"]');
     var hasContent = (matId && matId.value) || (qtyInput && qtyInput.value);
@@ -77,6 +116,9 @@ function deleteRow(btn) {
         if (!confirm('确定删除此行？')) return;
     }
     row.remove();
+    if (expandRow && expandRow.classList.contains('expand-row')) {
+        expandRow.remove();
+    }
     renumberRows();
 }
 
@@ -109,6 +151,17 @@ function togglePressurePipe(radio) {
         if (!isYes) gradeSel.value = '';
     }
     if (hidden) hidden.value = isYes ? 'true' : 'false';
+}
+
+function toggleRowExpand(btn) {
+    var row = btn.closest('tr');
+    var expandRow = row.nextElementSibling;
+    if (expandRow && expandRow.classList.contains('expand-row')) {
+        var isHidden = expandRow.style.display === 'none';
+        expandRow.style.display = isHidden ? 'table-row' : 'none';
+        btn.textContent = isHidden ? '▾' : '▸';
+        btn.title = isHidden ? '收起详情' : '展开详情';
+    }
 }
 
 function onMaterialSelect(sel) {

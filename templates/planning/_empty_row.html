@@ -1,4 +1,7 @@
 <tr class="item-row empty-row">
+    <td class="col-expand">
+        <button type="button" class="btn-expand" onclick="toggleRowExpand(this)" title="展开详情">▸</button>
+    </td>
     <td class="col-line-no"></td>
     <td class="col-material">
         <input type="hidden" name="material_id" value="">
@@ -45,5 +48,23 @@
         <button type="button" class="btn-icon" title="上移" onclick="moveRowUp(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="18 15 12 9 6 15"/></svg></button>
         <button type="button" class="btn-icon" title="下移" onclick="moveRowDown(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></button>
         <button type="button" class="btn-icon" title="删除" onclick="deleteRow(this)" style="color: var(--color-danger);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+    </td>
+</tr>
+<tr class="expand-row" style="display: none;">
+    <td colspan="12" class="expand-content">
+        <div class="expand-section">
+            <div class="expand-field">
+                <label>所需资料</label>
+                <textarea name="item_required_documents_note" rows="3" placeholder="该等级需要的资料清单，如：质量证明书、无损检测报告、监检报告"></textarea>
+            </div>
+            <div class="expand-field">
+                <label>其他备注</label>
+                <textarea name="item_remark" rows="3" placeholder="其他详细说明，如交货要求、包装要求、特殊工艺要求等"></textarea>
+            </div>
+            <div class="expand-field">
+                <label>规格快照</label>
+                <div class="spec-snapshot-readonly">（提交后自动生成）</div>
+            </div>
+        </div>
     </td>
 </tr>
