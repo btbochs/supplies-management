@@ -146,6 +146,9 @@
 <div class="action-bar">
     <h2 style="margin: 0; font-size: var(--font-size-xl);">查看需求计划</h2>
     <span class="status-badge status-badge-{{ plan.status }}">{{ plan.get_status_display }}</span>
+    {% if plan.has_partial_cancellation %}
+    <span class="status-badge" style="background: #fff3cd; color: #856404; margin-left: 8px;">部分作废</span>
+    {% endif %}
     <div class="action-bar-spacer"></div>
     {% if can_edit and plan.is_submitted and not is_keeper %}
     <a href="{% url 'planning:demand_plan_cancel' plan.pk %}" class="btn btn-danger">作废</a>
