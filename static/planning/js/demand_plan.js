@@ -56,6 +56,7 @@ function insertRowBelow(btn) {
     }
     
     renumberRows();
+    updateDeleteButtons();
     
     // 初始化新行的搜索功能
     var searchInput = newRow.querySelector('input[name="material_search"]');
@@ -86,6 +87,7 @@ function moveRowUp(btn) {
         tbody.insertBefore(expandRow, row.nextSibling);
     }
     renumberRows();
+    updateDeleteButtons();
 }
 
 function moveRowDown(btn) {
@@ -117,6 +119,7 @@ function moveRowDown(btn) {
         tbody.insertBefore(expandRow, row.nextSibling);
     }
     renumberRows();
+    updateDeleteButtons();
 }
 
 function deleteRow(btn) {
@@ -137,7 +140,6 @@ function deleteRow(btn) {
     
     // 检查是否可以删除
     if (!window.RowOperations.canDelete(rows, index)) {
-        alert('至少保留一行空行');
         return;
     }
     
@@ -177,6 +179,33 @@ function deleteRow(btn) {
         }
     }
     renumberRows();
+    updateDeleteButtons();
+}
+
+function updateDeleteButtons() {
+    var tbody = document.querySelector('#items-tbody');
+    if (!tbody) return;
+    
+    var rows = Array.from(tbody.querySelectorAll('.item-row'));
+    
+    rows.forEach(function(row, index) {
+        // 检查行是否为空
+        var matId = row.querySelector('input[name="material_id"]');
+        var qtyInput = row.querySelector('input[name="item_qty"]');
+        var rowData = {
+            materialId: matId ? matId.value : '',
+            quantity: qtyInput ? qtyInput.value : ''
+        };
+        
+        // 根据 canDelete 的结果设置按钮状态
+        var canDelete = window.RowOperations.canDelete(rows, index);
+        var deleteBtn = row.querySelector('.delete-row-btn');
+        if (deleteBtn) {
+            deleteBtn.disabled = !canDelete;
+            deleteBtn.style.opacity = canDelete ? '1' : '0.3';
+            deleteBtn.style.cursor = canDelete ? 'pointer' : 'not-allowed';
+        }
+    });
 }
 
 function renumberRows() {
@@ -290,5 +319,6 @@ function syncPressurePipeState() {
 
 document.addEventListener('DOMContentLoaded', function () {
     renumberRows();
+    updateDeleteButtons();
     syncPressurePipeState();
 });
