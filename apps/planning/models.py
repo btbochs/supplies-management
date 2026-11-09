@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
 from django.db import models
 
 from apps.core.models import (
@@ -114,11 +115,19 @@ class DemandPlan(models.Model):
     def is_cancelled(self) -> bool:
         return self.status == DemandPlanStatus.CANCELLED
 
+    @property
+    def has_partial_cancellation(self) -> bool:
+        """是否有部分明细被作废（计划仍为已提交状态）。"""
+        if self.status != DemandPlanStatus.SUBMITTED:
+            return False
+        return self.cancellations.filter(demand_plan_item__isnull=False).exists()
+
 
 class DemandPlanItem(models.Model):
     """需求计划明细。"""
 
     demand_plan = models.ForeignKey(DemandPlan, on_delete=models.CASCADE, verbose_name="需求计划", related_name="items")
+    line_no = models.PositiveIntegerField("序号", validators=[MinValueValidator(1)])
     material = models.ForeignKey(
         MaterialMaster,
         on_delete=models.PROTECT,
@@ -134,7 +143,7 @@ class DemandPlanItem(models.Model):
     )
     qty = models.DecimalField("数量", max_digits=12, decimal_places=4)
     unit = models.CharField("计量单位", max_length=50)
-    need_date = models.DateField("需用日期", null=True, blank=True)
+    need_date = models.DateField("需用日期")
     is_pressure_pipe = models.BooleanField("是否压力管道材料", default=False)
     pressure_pipe_grade = models.ForeignKey(
         DictPressurePipeGrade,
@@ -175,11 +184,19 @@ class DemandPlanItem(models.Model):
     class Meta:
         verbose_name = "需求计划明细"
         verbose_name_plural = "需求计划明细"
+        ordering = ["line_no"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["demand_plan", "line_no"],
+                name="unique_line_no_per_plan",
+            )
+        ]
 
     def __str__(self) -> str:
         return f"{self.demand_plan.plan_no} - {self.material.material_code}"
 
     BUSINESS_LOCKED_FIELDS = [
+        "line_no",
         "material_id",
         "spec_text_snapshot",
         "qty",

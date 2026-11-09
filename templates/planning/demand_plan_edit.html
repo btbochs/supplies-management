@@ -1,0 +1,503 @@
+{% extends "core/base.html" %}
+{% load static %}
+
+{% block title %}{% if is_new %}新建需求计划{% else %}编辑需求计划 {{ plan.plan_no }}{% endif %}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .detail-table-container {
+        overflow-x: auto;
+        max-height: calc(100vh - 350px);
+        overflow-y: auto;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+    }
+    .detail-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: var(--font-size-table);
+        table-layout: fixed;
+    }
+    .detail-table th,
+    .detail-table td {
+        border: 1px solid var(--color-border);
+        padding: 4px 6px;
+        vertical-align: middle;
+    }
+    .detail-table th {
+        background: var(--color-bg-secondary);
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+    .col-line-no { width: 50px; text-align: center; }
+    .col-expand { width: 40px; text-align: center; }
+    .col-material { width: 33%; min-width: 300px; max-width: 400px; }
+    .col-qty { width: 100px; text-align: right; }
+    .col-unit { width: 70px; text-align: center; }
+    .col-need-date { width: 160px; }
+    .col-pressure { width: 80px; text-align: center; }
+    .col-grade { width: 120px; }
+    .col-approval-status { width: 110px; }
+    .col-submission-no { width: 130px; }
+    .col-remark { width: 150px; }
+    .col-actions { width: 120px; text-align: center; }
+
+    .material-cell {
+        white-space: normal;
+        word-break: break-all;
+        line-height: 1.4;
+    }
+    .material-code {
+        color: var(--color-text-muted);
+        font-size: var(--font-size-sm);
+    }
+    .material-info {
+        display: flex;
+        align-items: flex-start;
+        gap: 4px;
+    }
+    .material-text {
+        flex: 1;
+    }
+    .material-input {
+        width: 100%;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-sm);
+        padding: 3px 6px;
+        font-size: var(--font-size-table);
+        font-family: inherit;
+    }
+    .material-input:focus {
+        outline: none;
+        border-color: var(--color-primary);
+    }
+    input[type="number"],
+    input[type="text"],
+    input[type="date"],
+    select,
+    textarea {
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-sm);
+        padding: 3px 6px;
+        font-size: var(--font-size-table);
+        font-family: inherit;
+    }
+    input:focus, select:focus, textarea:focus {
+        outline: none;
+        border-color: var(--color-primary);
+    }
+    input:read-only {
+        background: var(--color-bg-muted);
+        color: var(--color-text-muted);
+        border: none;
+    }
+    .qty-input {
+        width: 80px;
+        text-align: right;
+    }
+    .date-wrapper {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+    .date-input {
+        width: 110px;
+    }
+    .btn-today {
+        padding: 2px 6px;
+        font-size: 11px;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-sm);
+        background: var(--color-bg);
+        cursor: pointer;
+        white-space: nowrap;
+    }
+    .btn-today:hover {
+        background: var(--color-bg-muted);
+    }
+    .pressure-toggle {
+        display: flex;
+        gap: 8px;
+        justify-content: center;
+    }
+    .pressure-toggle label {
+        cursor: pointer;
+        font-size: var(--font-size-sm);
+    }
+    .error-summary {
+        background: #f8d7da;
+        border: 1px solid #f5c6cb;
+        border-radius: var(--radius-md);
+        padding: var(--spacing-md);
+        margin-bottom: var(--spacing-md);
+        color: var(--color-danger);
+    }
+    .error-summary h3 {
+        margin: 0 0 8px;
+        font-size: var(--font-size-base);
+    }
+    .error-summary ul {
+        margin: 0;
+        padding-left: 20px;
+    }
+    .error-summary li {
+        margin-bottom: 2px;
+    }
+    .btn-expand {
+        background: none;
+        border: none;
+        cursor: pointer;
+        font-size: 14px;
+        color: var(--color-text-muted);
+        padding: 2px 6px;
+        border-radius: var(--radius-sm);
+        line-height: 1;
+    }
+    .btn-expand:hover {
+        background: var(--color-bg-muted);
+        color: var(--color-text);
+    }
+    .expand-row td {
+        background: var(--color-bg-secondary);
+        border-top: none;
+    }
+    .expand-content {
+        padding: 12px 16px;
+    }
+    .expand-section {
+        display: flex;
+        gap: 24px;
+        flex-wrap: wrap;
+    }
+    .expand-field {
+        flex: 1;
+        min-width: 200px;
+    }
+    .expand-field label {
+        display: block;
+        font-size: var(--font-size-sm);
+        color: var(--color-text-muted);
+        margin-bottom: 4px;
+        font-weight: 500;
+    }
+    .expand-field textarea {
+        width: 100%;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-sm);
+        padding: 6px 8px;
+        font-size: var(--font-size-table);
+        font-family: inherit;
+        resize: vertical;
+    }
+    .expand-field textarea:focus {
+        outline: none;
+        border-color: var(--color-primary);
+        box-shadow: 0 0 0 2px rgba(26, 84, 144, 0.15);
+    }
+    .spec-snapshot-readonly {
+        padding: 6px 8px;
+        font-size: var(--font-size-table);
+        color: var(--color-text-muted);
+        background: var(--color-bg-muted);
+        border-radius: var(--radius-sm);
+        min-height: 30px;
+        line-height: 1.4;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div id="demand-plan-edit" data-can-edit="{{ can_edit|yesno:'true,false' }}">
+<div class="action-bar">
+    <h2 style="margin: 0; font-size: var(--font-size-xl);">
+        {% if is_new %}新建需求计划{% else %}编辑需求计划{% endif %}
+    </h2>
+    {% if not is_new %}
+    <span class="status-badge status-badge-{{ plan.status }}">{{ plan.get_status_display }}</span>
+    {% endif %}
+    <div class="action-bar-spacer"></div>
+    <button type="submit" form="plan-form" class="btn btn-primary" name="action" value="save_draft">保存草稿</button>
+    <button type="submit" form="plan-form" class="btn btn-success" name="action" value="submit">提交</button>
+    <a href="{% url 'planning:demand_plan_list' %}" class="btn">返回列表</a>
+</div>
+
+{% if form_errors %}
+<div class="error-summary">
+    <h3>以下错误需要修正：</h3>
+    <ul>
+        {% for err in form_errors %}
+        <li>{{ err }}</li>
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}
+
+<form id="plan-form" method="post">
+    {% csrf_token %}
+
+    <!-- 表头区 -->
+    <div class="header-grid">
+        <!-- 行1 -->
+        <div class="form-group">
+            <label>计划编号</label>
+            <div class="form-control-plaintext">{% if is_new %}(保存后自动生成){% else %}{{ plan.plan_no }}{% endif %}</div>
+        </div>
+        <div class="form-group">
+            <label>项目</label>
+            <div class="form-control-plaintext">{{ current_project.project_name|default:"(未选择项目)" }}</div>
+        </div>
+        <div class="form-group">
+            <label>申报班组 <span style="color: var(--color-danger);">*</span></label>
+            <select name="team_id" class="form-control" required>
+                <option value="">请选择</option>
+                {% for t in teams %}
+                <option value="{{ t.pk }}" {% if post_data.team_id == t.pk|stringformat:"s" %}selected{% elif not is_new and plan.team_id == t.pk %}selected{% endif %}>{{ t.team_name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label>图号 <span style="color: var(--color-danger);">*</span></label>
+            <select name="drawing_id" class="form-control" required>
+                <option value="">请选择</option>
+                {% for d in drawings %}
+                <option value="{{ d.pk }}" {% if post_data.drawing_id == d.pk|stringformat:"s" %}selected{% elif not is_new and plan.drawing_id == d.pk %}selected{% endif %}>{{ d.drawing_no }} - {{ d.purpose }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <!-- 行2 -->
+        <div class="form-group">
+            <label>申报人 <span style="color: var(--color-danger);">*</span></label>
+            <input type="text" name="submitted_by" class="form-control" placeholder="班组人员姓名" required
+                   value="{% if post_data.submitted_by %}{{ post_data.submitted_by }}{% elif not is_new %}{{ plan.submitted_by }}{% endif %}">
+        </div>
+        <div class="form-group">
+            <label>录入人</label>
+            <div class="form-control-plaintext">{{ user.username }}</div>
+        </div>
+        <div class="form-group">
+            <label>状态</label>
+            <div class="form-control-plaintext">
+                {% if is_new %}
+                <span class="status-badge status-badge-draft">草稿</span>
+                {% else %}
+                <span class="status-badge status-badge-{{ plan.status }}">{{ plan.get_status_display }}</span>
+                {% endif %}
+            </div>
+        </div>
+        <div class="form-group">
+            <label>提交时间</label>
+            <div class="form-control-plaintext">{{ plan.submit_date|date:"Y-m-d H:i"|default:"—" }}</div>
+        </div>
+
+        <!-- 行3 -->
+        <div class="form-group">
+            <label>集团系统需求编号</label>
+            <input type="text" name="group_system_demand_no" class="form-control"
+                   value="{% if post_data.group_system_demand_no %}{{ post_data.group_system_demand_no }}{% elif not is_new %}{{ plan.group_system_demand_no }}{% endif %}">
+        </div>
+        <div class="form-group">
+            <label>重报原计划</label>
+            <div class="form-control-plaintext">
+                {% if not is_new and plan.origin_plan %}
+                <a href="{% url 'planning:demand_plan_detail' plan.origin_plan.pk %}">{{ plan.origin_plan.plan_no }}</a>
+                {% else %}—{% endif %}
+            </div>
+        </div>
+        <div class="form-group" style="grid-column: span 2;">
+            <label>备注</label>
+            <textarea name="remark" class="form-control" rows="2">{% if post_data.remark %}{{ post_data.remark }}{% elif not is_new %}{{ plan.remark }}{% endif %}</textarea>
+        </div>
+    </div>
+
+    <!-- 明细表格 -->
+    <h3 style="margin: 16px 0 8px; font-size: var(--font-size-base);">明细</h3>
+    <div class="detail-table-container">
+        <table class="detail-table" id="items-table">
+            <thead>
+                <tr>
+                    <th class="col-expand"></th>
+                    <th class="col-line-no">序号</th>
+                    <th class="col-material">物资</th>
+                    <th class="col-qty">数量</th>
+                    <th class="col-unit">单位</th>
+                    <th class="col-need-date">需用日期</th>
+                    <th class="col-pressure">压力管道</th>
+                    <th class="col-grade">等级</th>
+                    <th class="col-approval-status">报审状态</th>
+                    <th class="col-submission-no">报审表编号</th>
+                    <th class="col-remark">备注</th>
+                    <th class="col-actions">操作</th>
+                </tr>
+            </thead>
+            <tbody id="items-tbody">
+                {% if items %}
+                {% for item in items %}
+                <tr class="item-row" data-item-id="{{ item.pk }}">
+                    <td class="col-expand">
+                        <button type="button" class="btn-expand" onclick="toggleRowExpand(this)" title="展开详情">▸</button>
+                    </td>
+                    <td class="col-line-no">{{ item.line_no|default:"" }}</td>
+                    <td class="col-material material-cell">
+                        <input type="hidden" name="material_id" value="{{ item.material.pk }}">
+                        <input type="text" name="material_search" class="material-search-input" 
+                               value="{{ item.material.material_code }} - {{ item.material.name }} {{ item.material.spec_model }} {{ item.material.material_texture }}{% if item.material.standard_reference %} {{ item.material.standard_reference.standard_no }}{% endif %}"
+                               placeholder="输入关键词搜索物资..." 
+                               style="width: 100%; padding: 4px;">
+                    </td>
+                    <td class="col-qty"><input type="number" name="item_qty" class="qty-input" value="{{ item.qty }}" step="0.0001" min="0"></td>
+                    <td class="col-unit"><input type="text" name="item_unit" value="{{ item.unit }}" readonly style="width: 50px; text-align: center;"></td>
+                    <td class="col-need-date">
+                        <div class="date-wrapper">
+                            <input type="date" name="item_need_date" class="date-input" value="{{ item.need_date|date:'Y-m-d' }}" required>
+                            <button type="button" class="btn-today" onclick="setToday(this)">今天</button>
+                        </div>
+                    </td>
+                    <td class="col-pressure">
+                        <div class="pressure-toggle">
+                            <label><input type="radio" name="item_is_pressure_pipe__{{ forloop.counter0 }}" value="false" {% if not item.is_pressure_pipe %}checked{% endif %} onchange="togglePressurePipe(this)"> 否</label>
+                            <label><input type="radio" name="item_is_pressure_pipe__{{ forloop.counter0 }}" value="true" {% if item.is_pressure_pipe %}checked{% endif %} onchange="togglePressurePipe(this)"> 是</label>
+                        </div>
+                        <input type="hidden" name="item_is_pressure_pipe" value="{% if item.is_pressure_pipe %}true{% else %}false{% endif %}" class="pp-hidden">
+                    </td>
+                    <td class="col-grade">
+                        <select name="item_pressure_pipe_grade_id" class="grade-select" {% if not item.is_pressure_pipe %}disabled{% endif %} onchange="onGradeChange(this)">
+                            <option value="">—</option>
+                            {% for g in grades %}
+                            <option value="{{ g.pk }}" data-docs="{{ g.default_required_documents }}" {% if item.pressure_pipe_grade_id == g.pk %}selected{% endif %}>{{ g.grade_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td class="col-approval-status">
+                        <select name="item_approval_status">
+                            <option value="pending" {% if item.approval_status == 'pending' %}selected{% endif %}>未报审</option>
+                            <option value="in_progress" {% if item.approval_status == 'in_progress' %}selected{% endif %}>报审流转中</option>
+                            <option value="rejected" {% if item.approval_status == 'rejected' %}selected{% endif %}>退回</option>
+                            <option value="completed" {% if item.approval_status == 'completed' %}selected{% endif %}>已报审闭环</option>
+                            <option value="not_required" {% if item.approval_status == 'not_required' %}selected{% endif %}>不需要</option>
+                        </select>
+                    </td>
+                    <td class="col-submission-no">
+                        <input type="text" name="item_current_submission_no" value="{{ item.current_submission_no }}" style="width: 110px;">
+                    </td>
+                    <td class="col-remark">
+                        <input type="text" name="item_brand_or_special_requirement" value="{{ item.brand_or_special_requirement }}" style="width: 130px;">
+                    </td>
+                    <td class="col-actions">
+                        <button type="button" class="btn-icon" title="在下方插入" onclick="insertRowBelow(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+                        <button type="button" class="btn-icon move-up-btn" title="上移" onclick="moveRowUp(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="18 15 12 9 6 15"/></svg></button>
+                        <button type="button" class="btn-icon move-down-btn" title="下移" onclick="moveRowDown(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></button>
+                        <button type="button" class="btn-icon delete-row-btn" title="删除" onclick="deleteRow(this)" style="color: var(--color-danger);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+                    </td>
+                </tr>
+                <tr class="expand-row" style="display: none;">
+                    <td colspan="12" class="expand-content">
+                        <div class="expand-section">
+                            <div class="expand-field">
+                                <label>所需资料</label>
+                                <textarea name="item_required_documents_note" rows="3" placeholder="该等级需要的资料清单，如：质量证明书、无损检测报告、监检报告">{{ item.required_documents_note }}</textarea>
+                            </div>
+                            <div class="expand-field">
+                                <label>其他备注</label>
+                                <textarea name="item_remark" rows="3" placeholder="其他详细说明，如交货要求、包装要求、特殊工艺要求等">{{ item.remark }}</textarea>
+                            </div>
+                            <div class="expand-field">
+                                <label>规格快照</label>
+                                <div class="spec-snapshot-readonly">{{ item.spec_text_snapshot|default:"（提交后自动生成）" }}</div>
+                            </div>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+                {% else %}
+                {% include "planning/_empty_row.html" %}
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- 底部时间信息 -->
+    {% if not is_new %}
+    <div class="page-footer">
+        创建时间：{{ plan.created_at|date:"Y-m-d H:i" }} | 更新时间：{{ plan.updated_at|date:"Y-m-d H:i" }}
+    </div>
+    {% endif %}
+</form>
+</div>
+
+<!-- 等级选项模板（JS 复制用） -->
+<template id="grade-options-template">
+    <option value="">—</option>
+    {% for g in grades %}
+    <option value="{{ g.pk }}" data-docs="{{ g.default_required_documents }}">{{ g.grade_name }}</option>
+    {% endfor %}
+</template>
+
+<!-- 空行模板（JS 插入时使用） -->
+<template id="empty-row-template">
+    {% include "planning/_empty_row.html" %}
+</template>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'planning/js/row_operations.js' %}?v=20261108"></script>
+<script src="{% static 'planning/js/pressure_pipe.js' %}?v=20261108"></script>
+<script src="{% static 'planning/js/demand_plan.js' %}?v=20261112"></script>
+<script src="{% static 'planning/js/material_search.js' %}?v=20261108"></script>
+<script>
+// 错误提示10秒后淡出
+(function() {
+    var errorBox = document.querySelector('.error-summary');
+    if (errorBox) {
+        setTimeout(function() {
+            errorBox.style.transition = 'opacity 1s';
+            errorBox.style.opacity = '0';
+            setTimeout(function() {
+                errorBox.style.display = 'none';
+            }, 1000);
+        }, 10000);
+    }
+})();
+
+// 表单提交前临时启用所有 disabled 字段，确保提交完整
+document.getElementById('plan-form').addEventListener('submit', function(e) {
+    var disabledSelects = this.querySelectorAll('select:disabled');
+    disabledSelects.forEach(function(sel) {
+        sel.disabled = false;
+        sel.dataset.wasDisabled = 'true';
+    });
+});
+
+// 初始化物资搜索
+document.addEventListener('DOMContentLoaded', function() {
+    const rows = document.querySelectorAll('.item-row');
+    
+    rows.forEach(function(row) {
+        const materialInput = row.querySelector('input[name="material_search"]');
+        if (materialInput) {
+            initMaterialSearch(materialInput, row);
+        }
+        
+        // 有内容的展开行自动展开
+        var expandRow = row.nextElementSibling;
+        if (expandRow && expandRow.classList.contains('expand-row')) {
+            var docsTextarea = expandRow.querySelector('textarea[name="item_required_documents_note"]');
+            var remarkTextarea = expandRow.querySelector('textarea[name="item_remark"]');
+            var hasDocs = docsTextarea && docsTextarea.value.trim();
+            var hasRemark = remarkTextarea && remarkTextarea.value.trim();
+            if (hasDocs || hasRemark) {
+                expandRow.style.display = 'table-row';
+                var btn = row.querySelector('.btn-expand');
+                if (btn) {
+                    btn.textContent = '▾';
+                    btn.title = '收起详情';
+                }
+            }
+        }
+    });
+});
+</script>
+{% endblock %}

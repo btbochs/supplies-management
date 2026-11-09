@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 import pytest
 from django.contrib.auth.models import Group, User
 
 from apps.core.models import (
+    DictPressurePipeGrade,
     DrawingInfo,
     MaterialMaster,
     Project,
@@ -75,6 +78,15 @@ def material2(db):
 
 
 @pytest.fixture
+def pressure_pipe_grade(db):
+    return DictPressurePipeGrade.objects.create(
+        grade_code="GC1",
+        grade_name="GC1级",
+        default_required_documents="质量证明书、无损检测报告",
+    )
+
+
+@pytest.fixture
 def planner_user(db):
     user = User.objects.create_user(username="test_planner_t3a", password="test123", is_staff=True)
     user.groups.add(Group.objects.get(name="计划员"))
@@ -96,6 +108,12 @@ def keeper_user(db):
 
 
 @pytest.fixture
+def superuser(db):
+    """超级用户，用于测试后台管理功能"""
+    return User.objects.create_superuser(username="test_superuser", password="test123", email="super@example.com")
+
+
+@pytest.fixture
 def draft_plan(project, team, drawing, planner_user, material):
     plan = DemandPlan.objects.create(
         project=project,
@@ -106,9 +124,11 @@ def draft_plan(project, team, drawing, planner_user, material):
     )
     DemandPlanItem.objects.create(
         demand_plan=plan,
+        line_no=1,
         material=material,
         qty=10,
         unit="米",
+        need_date=date(2026, 12, 1),
     )
     return plan
 
@@ -124,9 +144,11 @@ def draft_plan_with_material(project, team, drawing, planner_user, material):
     )
     DemandPlanItem.objects.create(
         demand_plan=plan,
+        line_no=1,
         material=material,
         qty=100,
         unit="米",
+        need_date=date(2026, 12, 1),
     )
     return plan
 
@@ -142,9 +164,11 @@ def submitted_plan(project, team, drawing, planner_user, material):
     )
     DemandPlanItem.objects.create(
         demand_plan=plan,
+        line_no=1,
         material=material,
         qty=100,
         unit="米",
+        need_date=date(2026, 12, 1),
     )
     from apps.planning.services.demand_plan import submit_plan
 

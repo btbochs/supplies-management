@@ -81,7 +81,9 @@ class TestAcceptance2_SubmitValidation:
         from django.db import IntegrityError, transaction
 
         with pytest.raises(IntegrityError), transaction.atomic():
-            DemandPlanItem.objects.create(demand_plan=plan, material=None, qty=10, unit="米")
+            DemandPlanItem.objects.create(
+                demand_plan=plan, material=None, qty=10, unit="米", line_no=1, need_date=date(2026, 12, 1)
+            )
 
     def test_submit_past_need_date_allowed(self, project, team, drawing, planner_user, material):
         """需用日期填成过去的日期可以提交"""
@@ -89,7 +91,7 @@ class TestAcceptance2_SubmitValidation:
             project=project, team=team, drawing=drawing, submitted_by="X", entered_by=planner_user
         )
         DemandPlanItem.objects.create(
-            demand_plan=plan, material=material, qty=10, unit="米", need_date=date(2020, 1, 1)
+            demand_plan=plan, material=material, qty=10, unit="米", need_date=date(2020, 1, 1), line_no=1
         )
         submit_plan(plan, planner_user)
         plan.refresh_from_db()
@@ -108,7 +110,9 @@ class TestAcceptance3_ResubmitAndCancel:
             submitted_by="王五",
             entered_by=planner_user,
         )
-        DemandPlanItem.objects.create(demand_plan=new_plan, material=material, qty=200, unit="米")
+        DemandPlanItem.objects.create(
+            demand_plan=new_plan, material=material, qty=200, unit="米", line_no=1, need_date=date(2026, 12, 1)
+        )
         with pytest.raises(ValidationError, match="origin_plan"):
             resubmit_plan(new_plan, submitted_plan, planner_user, CancellationReasonType.DESIGN_CHANGE, "变更")
 
@@ -127,7 +131,9 @@ class TestAcceptance4_ProjectIsolation:
         plan = DemandPlan.objects.create(
             project=project, team=team2, drawing=drawing, submitted_by="X", entered_by=planner_user
         )
-        DemandPlanItem.objects.create(demand_plan=plan, material=material, qty=10, unit="米")
+        DemandPlanItem.objects.create(
+            demand_plan=plan, material=material, qty=10, unit="米", line_no=1, need_date=date(2026, 12, 1)
+        )
         with pytest.raises(ValidationError, match="班组必须属于当前项目"):
             submit_plan(plan, planner_user)
 
@@ -136,7 +142,9 @@ class TestAcceptance4_ProjectIsolation:
         plan = DemandPlan.objects.create(
             project=project, team=team, drawing=drawing2, submitted_by="X", entered_by=planner_user
         )
-        DemandPlanItem.objects.create(demand_plan=plan, material=material, qty=10, unit="米")
+        DemandPlanItem.objects.create(
+            demand_plan=plan, material=material, qty=10, unit="米", line_no=1, need_date=date(2026, 12, 1)
+        )
         with pytest.raises(ValidationError, match="图号必须属于当前项目"):
             submit_plan(plan, planner_user)
 
@@ -158,7 +166,9 @@ class TestAcceptance5_ResubmitAssociation:
             entered_by=planner_user,
             origin_plan=submitted_plan,
         )
-        DemandPlanItem.objects.create(demand_plan=new_plan, material=material, qty=200, unit="米")
+        DemandPlanItem.objects.create(
+            demand_plan=new_plan, material=material, qty=200, unit="米", line_no=1, need_date=date(2026, 12, 1)
+        )
         resubmit_plan(
             new_plan,
             submitted_plan,
@@ -186,7 +196,9 @@ class TestAcceptance6_CancelItemStillViewable:
 
     def test_cancelled_item_still_viewable(self, submitted_plan, planner_user, material2):
         """取消某一项后，该项仍可查询（通过 items.all()）"""
-        item2 = DemandPlanItem.objects.create(demand_plan=submitted_plan, material=material2, qty=50, unit="吨")
+        item2 = DemandPlanItem.objects.create(
+            demand_plan=submitted_plan, material=material2, qty=50, unit="吨", line_no=2, need_date=date(2026, 12, 1)
+        )
         cancel_plan(
             submitted_plan,
             planner_user,
@@ -224,7 +236,9 @@ class TestAcceptance7_DefaultApprovalStatus:
         plan = DemandPlan.objects.create(
             project=project, team=team, drawing=drawing, submitted_by="X", entered_by=planner_user
         )
-        item = DemandPlanItem.objects.create(demand_plan=plan, material=material, qty=10, unit="米")
+        item = DemandPlanItem.objects.create(
+            demand_plan=plan, material=material, qty=10, unit="米", line_no=1, need_date=date(2026, 12, 1)
+        )
         assert item.approval_status == ApprovalStatus.PENDING
         assert item.get_approval_status_display() == "未报审"
 
@@ -233,7 +247,9 @@ class TestAcceptance8_PartialCancelKeepsPlanSubmitted:
     """部分作废时 plan 保持已提交；全部明细作废后自动变为已作废"""
 
     def test_partial_cancel_keeps_plan_submitted(self, submitted_plan, planner_user, material2):
-        DemandPlanItem.objects.create(demand_plan=submitted_plan, material=material2, qty=50, unit="吨")
+        DemandPlanItem.objects.create(
+            demand_plan=submitted_plan, material=material2, qty=50, unit="吨", line_no=2, need_date=date(2026, 12, 1)
+        )
         first_item = submitted_plan.items.first()
         cancel_plan(
             submitted_plan,
@@ -246,7 +262,9 @@ class TestAcceptance8_PartialCancelKeepsPlanSubmitted:
         assert submitted_plan.status == DemandPlanStatus.SUBMITTED
 
     def test_all_items_cancelled_auto_cancels_plan(self, submitted_plan, planner_user, material2):
-        item2 = DemandPlanItem.objects.create(demand_plan=submitted_plan, material=material2, qty=50, unit="吨")
+        item2 = DemandPlanItem.objects.create(
+            demand_plan=submitted_plan, material=material2, qty=50, unit="吨", line_no=2, need_date=date(2026, 12, 1)
+        )
         first_item = submitted_plan.items.first()
         cancel_plan(
             submitted_plan,
@@ -270,7 +288,9 @@ class TestAcceptance9_DuplicateCancelRejected:
     """同一条明细不能重复作废"""
 
     def test_duplicate_cancel_rejected(self, submitted_plan, planner_user, material2):
-        DemandPlanItem.objects.create(demand_plan=submitted_plan, material=material2, qty=50, unit="吨")
+        DemandPlanItem.objects.create(
+            demand_plan=submitted_plan, material=material2, qty=50, unit="吨", line_no=2, need_date=date(2026, 12, 1)
+        )
         first_item = submitted_plan.items.first()
         cancel_plan(
             submitted_plan,
@@ -299,4 +319,6 @@ class TestAcceptance10_MaterialRequired:
             project=project, team=team, drawing=drawing, submitted_by="X", entered_by=planner_user
         )
         with pytest.raises(IntegrityError), transaction.atomic():
-            DemandPlanItem.objects.create(demand_plan=plan, material=None, qty=10, unit="米")
+            DemandPlanItem.objects.create(
+                demand_plan=plan, material=None, qty=10, unit="米", line_no=1, need_date=date(2026, 12, 1)
+            )

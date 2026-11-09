@@ -275,6 +275,9 @@ class BatchCancelForm(forms.Form):
 
 
 def _user_can_operate(user) -> bool:
+    """检查用户是否可以执行后台操作（计划员、信息管理员或超级用户）"""
+    if user.is_superuser:
+        return True
     groups = user.groups.values_list("name", flat=True)
     return PLANNER in groups or INFO_ADMIN in groups
 
@@ -288,6 +291,7 @@ class DemandPlanAdmin(admin.ModelAdmin):
     readonly_fields = ("plan_no", "status", "submit_date", "created_at", "updated_at")
     inlines = [DemandPlanItemInline]
     change_form_template = "admin/planning/demandplan/change_form.html"
+    change_list_template = "admin/planning/demandplan/change_list.html"
 
     fieldsets = (
         (
@@ -597,9 +601,24 @@ class DemandPlanAdmin(admin.ModelAdmin):
         return HttpResponseRedirect(reverse("admin:planning_demandplan_changelist"))
 
     def has_delete_permission(self, request, obj=None):
-        if obj and obj.status == DemandPlanStatus.DRAFT:
-            return _user_can_operate(request.user)
-        return False
+        # 只有超级用户才能删除
+        return request.user.is_superuser and (obj is None or obj.status == DemandPlanStatus.DRAFT)
+
+    def has_module_permission(self, request):
+        # 只有超级用户才能在后台看到需求计划菜单
+        return request.user.is_superuser
+
+    def has_view_permission(self, request, obj=None):
+        # 只有超级用户才能查看
+        return request.user.is_superuser
+
+    def has_add_permission(self, request):
+        # 只有超级用户才能添加
+        return request.user.is_superuser
+
+    def has_change_permission(self, request, obj=None):
+        # 只有超级用户才能修改
+        return request.user.is_superuser
 
 
 @admin.register(DemandPlanCancellation)
@@ -623,3 +642,11 @@ class DemandPlanCancellationAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+    def has_module_permission(self, request):
+        # 只有超级用户才能在后台看到需求计划菜单
+        return request.user.is_superuser
+
+    def has_view_permission(self, request, obj=None):
+        # 只有超级用户才能查看
+        return request.user.is_superuser
