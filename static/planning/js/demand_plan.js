@@ -188,17 +188,19 @@ function updateDeleteButtons() {
     
     var rows = Array.from(tbody.querySelectorAll('.item-row'));
     
-    rows.forEach(function(row, index) {
-        // 检查行是否为空
+    // 构造 rowData 数组供 canDelete 使用
+    var rowsData = rows.map(function(row) {
         var matId = row.querySelector('input[name="material_id"]');
         var qtyInput = row.querySelector('input[name="item_qty"]');
-        var rowData = {
+        return {
             materialId: matId ? matId.value : '',
             quantity: qtyInput ? qtyInput.value : ''
         };
-        
+    });
+    
+    rows.forEach(function(row, index) {
         // 根据 canDelete 的结果设置按钮状态
-        var canDelete = window.RowOperations.canDelete(rows, index);
+        var canDelete = window.RowOperations.canDelete(rowsData, index);
         var deleteBtn = row.querySelector('.delete-row-btn');
         if (deleteBtn) {
             deleteBtn.disabled = !canDelete;
