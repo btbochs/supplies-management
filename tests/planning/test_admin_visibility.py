@@ -30,40 +30,42 @@ class TestAdminVisibility:
         self.superuser = User.objects.create_superuser(username="test_superuser", password="testpass")
 
     def test_planner_cannot_see_planning_in_admin(self):
-        """测试计划员在后台看不到需求计划菜单"""
+        """测试计划员在后台看不到需求计划应用菜单"""
         client = Client()
         client.login(username="test_planner", password="testpass")
 
         response = client.get(reverse("admin:index"))
         content = response.content.decode()
 
-        # 检查是否包含 planning 应用
-        assert "需求计划" not in content
+        # 检查是否包含 planning 应用的管理链接（不是跳转链接）
+        # 跳转链接会出现在特殊的提示框中，而应用菜单会在 app-list 中
         assert "/admin/planning/" not in content
+        # 检查应用列表中不包含 planning
+        assert 'class="app-planning"' not in content
 
     def test_info_admin_cannot_see_planning_in_admin(self):
-        """测试信息管理员在后台看不到需求计划菜单"""
+        """测试信息管理员在后台看不到需求计划应用菜单"""
         client = Client()
         client.login(username="test_info_admin", password="testpass")
 
         response = client.get(reverse("admin:index"))
         content = response.content.decode()
 
-        # 检查是否包含 planning 应用
-        assert "需求计划" not in content
+        # 检查是否包含 planning 应用的管理链接
         assert "/admin/planning/" not in content
+        assert 'class="app-planning"' not in content
 
     def test_keeper_cannot_see_planning_in_admin(self):
-        """测试仓库管理员在后台看不到需求计划菜单"""
+        """测试仓库管理员在后台看不到需求计划应用菜单"""
         client = Client()
         client.login(username="test_keeper", password="testpass")
 
         response = client.get(reverse("admin:index"))
         content = response.content.decode()
 
-        # 检查是否包含 planning 应用
-        assert "需求计划" not in content
+        # 检查是否包含 planning 应用的管理链接
         assert "/admin/planning/" not in content
+        assert 'class="app-planning"' not in content
 
     def test_superuser_can_see_planning_in_admin(self):
         """测试超级用户在后台可以看到需求计划菜单"""
