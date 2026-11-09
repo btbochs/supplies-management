@@ -21,6 +21,12 @@ function insertRowBelow(btn) {
     var row = btn.closest('tr');
     var expandRow = row.nextElementSibling;
     var tbody = row.closest('tbody');
+    var rows = Array.from(tbody.querySelectorAll('.item-row'));
+    var currentIndex = rows.indexOf(row);
+    
+    // 使用纯逻辑函数计算新行位置
+    var newRowIndex = window.RowOperations.getNewRowIndexAfterAppend(rows.length);
+    
     var template = document.getElementById('empty-row-template');
     var fragment = template.content.cloneNode(true);
     var newRows = fragment.querySelectorAll('tr');
@@ -33,6 +39,7 @@ function insertRowBelow(btn) {
         gradeSel.innerHTML = gradeOpts;
     }
     
+    // 在指定位置插入新行（总是在当前行的展开行之后）
     if (expandRow && expandRow.nextSibling) {
         tbody.insertBefore(newRow, expandRow.nextSibling);
         tbody.insertBefore(newExpandRow, newRow.nextSibling);
@@ -63,25 +70,22 @@ function moveRowUp(btn) {
     var rows = Array.from(tbody.querySelectorAll('.item-row'));
     var index = rows.indexOf(row);
     
-    if (!window.RowOperations.canMoveUp(index)) {
-        return;
+    // 使用纯逻辑函数计算新顺序
+    var newOrder = window.RowOperations.getNewOrderAfterMoveUp(index);
+    if (!newOrder) {
+        return; // 不能上移（第一行）
     }
     
+    var [currentIndex, newIndex] = newOrder;
+    var targetRow = rows[newIndex];
+    
+    // DOM 操作：在目标行之前插入当前行
     var expandRow = row.nextElementSibling;
-    var prevRow = row.previousElementSibling;
-    // 跳过展开行找到上一个 item-row
-    while (prevRow && prevRow.classList.contains('expand-row')) {
-        prevRow = prevRow.previousElementSibling;
+    tbody.insertBefore(row, targetRow);
+    if (expandRow && expandRow.classList.contains('expand-row')) {
+        tbody.insertBefore(expandRow, row.nextSibling);
     }
-    if (prevRow) {
-        var prevExpandRow = prevRow.nextElementSibling;
-        // 在 prevRow 之前插入当前行和展开行
-        row.parentNode.insertBefore(row, prevRow);
-        if (expandRow && expandRow.classList.contains('expand-row')) {
-            row.parentNode.insertBefore(expandRow, row.nextSibling);
-        }
-        renumberRows();
-    }
+    renumberRows();
 }
 
 function moveRowDown(btn) {
@@ -90,40 +94,34 @@ function moveRowDown(btn) {
     var rows = Array.from(tbody.querySelectorAll('.item-row'));
     var index = rows.indexOf(row);
     
-    if (!window.RowOperations.canMoveDown(index, rows.length)) {
-        return;
+    // 使用纯逻辑函数计算新顺序
+    var newOrder = window.RowOperations.getNewOrderAfterMoveDown(index, rows.length);
+    if (!newOrder) {
+        return; // 不能下移（最后一行）
     }
     
+    var [currentIndex, newIndex] = newOrder;
+    var targetRow = rows[newIndex];
+    var targetExpandRow = targetRow.nextElementSibling;
+    
+    // DOM 操作：在目标行的展开行之后插入当前行
     var expandRow = row.nextElementSibling;
-    var nextRow = expandRow && expandRow.classList.contains('expand-row') ? expandRow.nextElementSibling : row.nextElementSibling;
-    // 跳过展开行找到下一个 item-row
-    while (nextRow && nextRow.classList.contains('expand-row')) {
-        nextRow = nextRow.nextElementSibling;
+    var insertBefore = (targetExpandRow && targetExpandRow.classList.contains('expand-row')) ? targetExpandRow.nextSibling : targetRow.nextSibling;
+    
+    if (insertBefore) {
+        tbody.insertBefore(row, insertBefore);
+    } else {
+        tbody.appendChild(row);
     }
-    if (nextRow) {
-        var nextExpandRow = nextRow.nextElementSibling;
-        // 在 nextExpandRow 之后（或 nextRow 之后）插入当前行和展开行
-        var insertBefore = (nextExpandRow && nextExpandRow.classList.contains('expand-row')) ? nextExpandRow.nextSibling : nextRow.nextSibling;
-        if (insertBefore) {
-            row.parentNode.insertBefore(row, insertBefore);
-        } else {
-            row.parentNode.appendChild(row);
-        }
-        if (expandRow && expandRow.classList.contains('expand-row')) {
-            row.parentNode.insertBefore(expandRow, row.nextSibling);
-        }
-        renumberRows();
+    if (expandRow && expandRow.classList.contains('expand-row')) {
+        tbody.insertBefore(expandRow, row.nextSibling);
     }
+    renumberRows();
 }
 
 function deleteRow(btn) {
     var tbody = btn.closest('tbody');
     var rows = Array.from(tbody.querySelectorAll('.item-row'));
-    
-    if (!window.RowOperations.canDelete(rows)) {
-        alert('至少保留一行');
-        return;
-    }
     
     var row = btn.closest('tr');
     var index = rows.indexOf(row);
@@ -137,14 +135,46 @@ function deleteRow(btn) {
         quantity: qtyInput ? qtyInput.value : ''
     };
     
+    // 检查是否可以删除
+    if (!window.RowOperations.canDelete(rows, index)) {
+        alert('至少保留一行空行');
+        return;
+    }
+    
     // 如果行有内容，需要确认删除
     if (!window.RowOperations.isRowEmpty(rowData)) {
         if (!confirm('确定删除此行？')) return;
     }
     
-    row.remove();
-    if (expandRow && expandRow.classList.contains('expand-row')) {
-        expandRow.remove();
+    // 如果只剩一行且有内容，清空该行而不是删除
+    if (rows.length === 1) {
+        // 清空所有输入字段
+        var inputs = row.querySelectorAll('input[type="text"], input[type="number"], input[type="date"], input[type="hidden"], select, textarea');
+        inputs.forEach(function(input) {
+            if (input.type === 'checkbox' || input.type === 'radio') {
+                input.checked = false;
+            } else {
+                input.value = '';
+            }
+        });
+        // 重置压力管道为"否"
+        var pressureRadio = row.querySelector('input[type="radio"][value="false"]');
+        if (pressureRadio) {
+            pressureRadio.checked = true;
+        }
+        // 清空展开行的字段
+        if (expandRow && expandRow.classList.contains('expand-row')) {
+            var expandInputs = expandRow.querySelectorAll('textarea');
+            expandInputs.forEach(function(input) {
+                input.value = '';
+            });
+        }
+    } else {
+        // 多行时直接删除
+        row.remove();
+        if (expandRow && expandRow.classList.contains('expand-row')) {
+            expandRow.remove();
+        }
     }
     renumberRows();
 }

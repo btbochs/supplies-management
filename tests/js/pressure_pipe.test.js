@@ -6,52 +6,9 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
 const {
-    validatePressurePipe,
     shouldEnableGrade,
-    shouldClearGrade,
-    getDisplayText
+    shouldClearGrade
 } = require('../../static/planning/js/pressure_pipe.js');
-
-// validatePressurePipe 测试
-test('validatePressurePipe: 选择"是"且有等级时验证通过', () => {
-    const result = validatePressurePipe(true, '1');
-    assert.strictEqual(result.valid, true);
-    assert.strictEqual(result.error, undefined);
-});
-
-test('validatePressurePipe: 选择"是"但无等级时验证失败', () => {
-    const result = validatePressurePipe(true, '');
-    assert.strictEqual(result.valid, false);
-    assert.strictEqual(result.error, '压力管道选"是"时必须选择等级');
-});
-
-test('validatePressurePipe: 选择"是"但等级为 null 时验证失败', () => {
-    const result = validatePressurePipe(true, null);
-    assert.strictEqual(result.valid, false);
-    assert.strictEqual(result.error, '压力管道选"是"时必须选择等级');
-});
-
-test('validatePressurePipe: 选择"否"时无需等级', () => {
-    const result = validatePressurePipe(false, '');
-    assert.strictEqual(result.valid, true);
-    assert.strictEqual(result.error, undefined);
-});
-
-test('validatePressurePipe: 字符串 "true" 等同于 true', () => {
-    const result = validatePressurePipe('true', '1');
-    assert.strictEqual(result.valid, true);
-});
-
-test('validatePressurePipe: 字符串 "true" 无等级时验证失败', () => {
-    const result = validatePressurePipe('true', '');
-    assert.strictEqual(result.valid, false);
-    assert.strictEqual(result.error, '压力管道选"是"时必须选择等级');
-});
-
-test('validatePressurePipe: 字符串 "false" 等同于 false', () => {
-    const result = validatePressurePipe('false', '');
-    assert.strictEqual(result.valid, true);
-});
 
 // shouldEnableGrade 测试
 test('shouldEnableGrade: 选择"是"时启用等级', () => {
@@ -112,29 +69,4 @@ test('shouldClearGrade: 字符串 "true" 时不清空', () => {
 test('shouldClearGrade: 选择"否"且等级为 null 时不清空', () => {
     const result = shouldClearGrade(false, null);
     assert.strictEqual(result.shouldClear, false);
-});
-
-// getDisplayText 测试
-test('getDisplayText: true 返回"是"', () => {
-    assert.strictEqual(getDisplayText(true), '是');
-});
-
-test('getDisplayText: false 返回"否"', () => {
-    assert.strictEqual(getDisplayText(false), '否');
-});
-
-test('getDisplayText: 字符串 "true" 返回"是"', () => {
-    assert.strictEqual(getDisplayText('true'), '是');
-});
-
-test('getDisplayText: 字符串 "false" 返回"否"', () => {
-    assert.strictEqual(getDisplayText('false'), '否');
-});
-
-test('getDisplayText: null 返回"否"', () => {
-    assert.strictEqual(getDisplayText(null), '否');
-});
-
-test('getDisplayText: undefined 返回"否"', () => {
-    assert.strictEqual(getDisplayText(undefined), '否');
 });

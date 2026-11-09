@@ -41,32 +41,18 @@
     /**
      * 检查是否可以删除行
      * @param {Array<Object>} rows - 所有行的数据数组
+     * @param {number} deleteIndex - 要删除的行索引
      * @returns {boolean} 是否可以删除
      */
-    function canDelete(rows) {
-        // 至少保留一行
-        return rows.length > 1;
-    }
-
-    /**
-     * 检查删除后是否只剩一行空行
-     * @param {Array<Object>} rows - 所有行的数据数组
-     * @param {number} deleteIndex - 要删除的行索引
-     * @returns {boolean} 删除后是否只剩一行空行
-     */
-    function wouldLeaveOnlyOneEmptyRow(rows, deleteIndex) {
-        if (rows.length <= 1) {
+    function canDelete(rows, deleteIndex) {
+        // 多行时，任何行都可以删除
+        if (rows.length > 1) {
             return true;
         }
-        
-        // 模拟删除后的行数组
-        const remainingRows = rows.filter((_, idx) => idx !== deleteIndex);
-        
-        // 如果只剩一行且为空，则返回 true
-        if (remainingRows.length === 1 && isRowEmpty(remainingRows[0])) {
-            return true;
+        // 只剩一行时，如果该行有内容则允许删除（清空），如果是空行则不允许删除
+        if (rows.length === 1) {
+            return !isRowEmpty(rows[deleteIndex]);
         }
-        
         return false;
     }
 
@@ -96,19 +82,6 @@
     }
 
     /**
-     * 生成重新编号的序号数组
-     * @param {number} count - 行数
-     * @returns {Array<number>} 从 1 开始的序号数组
-     */
-    function generateLineNumbers(count) {
-        const numbers = [];
-        for (let i = 0; i < count; i++) {
-            numbers.push(i + 1);
-        }
-        return numbers;
-    }
-
-    /**
      * 计算在表格末尾追加空行时新行的位置
      * @param {number} currentRowCount - 当前行数
      * @returns {number} 新行的索引（从 0 开始）
@@ -124,10 +97,8 @@
         canMoveDown,
         isRowEmpty,
         canDelete,
-        wouldLeaveOnlyOneEmptyRow,
         getNewOrderAfterMoveUp,
         getNewOrderAfterMoveDown,
-        generateLineNumbers,
         getNewRowIndexAfterAppend
     };
 

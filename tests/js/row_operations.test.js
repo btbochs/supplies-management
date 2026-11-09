@@ -10,10 +10,8 @@ const {
     canMoveDown,
     isRowEmpty,
     canDelete,
-    wouldLeaveOnlyOneEmptyRow,
     getNewOrderAfterMoveUp,
     getNewOrderAfterMoveDown,
-    generateLineNumbers,
     getNewRowIndexAfterAppend
 } = require('../../static/planning/js/row_operations.js');
 
@@ -90,51 +88,28 @@ test('canDelete: 多行时可以删除', () => {
         { materialId: '2', quantity: '20' },
         { materialId: '', quantity: '' }
     ];
-    assert.strictEqual(canDelete(rows), true);
+    assert.strictEqual(canDelete(rows, 0), true);
+    assert.strictEqual(canDelete(rows, 1), true);
+    assert.strictEqual(canDelete(rows, 2), true);
 });
 
-test('canDelete: 只有一行时不能删除', () => {
-    const rows = [{ materialId: '1', quantity: '10' }];
-    assert.strictEqual(canDelete(rows), false);
-});
-
-test('canDelete: 两行时可以删除', () => {
-    const rows = [
-        { materialId: '1', quantity: '10' },
-        { materialId: '', quantity: '' }
-    ];
-    assert.strictEqual(canDelete(rows), true);
-});
-
-// wouldLeaveOnlyOneEmptyRow 测试
-test('wouldLeaveOnlyOneEmptyRow: 删除后只剩一行空行', () => {
-    const rows = [
-        { materialId: '1', quantity: '10' },
-        { materialId: '', quantity: '' }
-    ];
-    assert.strictEqual(wouldLeaveOnlyOneEmptyRow(rows, 0), true);
-});
-
-test('wouldLeaveOnlyOneEmptyRow: 删除后还有多行', () => {
-    const rows = [
-        { materialId: '1', quantity: '10' },
-        { materialId: '2', quantity: '20' },
-        { materialId: '', quantity: '' }
-    ];
-    assert.strictEqual(wouldLeaveOnlyOneEmptyRow(rows, 0), false);
-});
-
-test('wouldLeaveOnlyOneEmptyRow: 删除后剩一行但有内容', () => {
-    const rows = [
-        { materialId: '1', quantity: '10' },
-        { materialId: '', quantity: '' }
-    ];
-    assert.strictEqual(wouldLeaveOnlyOneEmptyRow(rows, 1), false);
-});
-
-test('wouldLeaveOnlyOneEmptyRow: 只有一行时返回 true', () => {
+test('canDelete: 只有一行空行时不能删除', () => {
     const rows = [{ materialId: '', quantity: '' }];
-    assert.strictEqual(wouldLeaveOnlyOneEmptyRow(rows, 0), true);
+    assert.strictEqual(canDelete(rows, 0), false);
+});
+
+test('canDelete: 只有一行有内容时可以删除（会清空该行）', () => {
+    const rows = [{ materialId: '1', quantity: '10' }];
+    assert.strictEqual(canDelete(rows, 0), true);
+});
+
+test('canDelete: 两行时可以删除任意行', () => {
+    const rows = [
+        { materialId: '1', quantity: '10' },
+        { materialId: '', quantity: '' }
+    ];
+    assert.strictEqual(canDelete(rows, 0), true);
+    assert.strictEqual(canDelete(rows, 1), true);
 });
 
 // getNewOrderAfterMoveUp 测试
@@ -165,23 +140,6 @@ test('getNewOrderAfterMoveDown: 第二行下移到第三行', () => {
 
 test('getNewOrderAfterMoveDown: 只有一行时不能下移', () => {
     assert.strictEqual(getNewOrderAfterMoveDown(0, 1), null);
-});
-
-// generateLineNumbers 测试
-test('generateLineNumbers: 生成 3 个序号', () => {
-    assert.deepStrictEqual(generateLineNumbers(3), [1, 2, 3]);
-});
-
-test('generateLineNumbers: 生成 1 个序号', () => {
-    assert.deepStrictEqual(generateLineNumbers(1), [1]);
-});
-
-test('generateLineNumbers: 生成 0 个序号', () => {
-    assert.deepStrictEqual(generateLineNumbers(0), []);
-});
-
-test('generateLineNumbers: 生成 5 个序号', () => {
-    assert.deepStrictEqual(generateLineNumbers(5), [1, 2, 3, 4, 5]);
 });
 
 // getNewRowIndexAfterAppend 测试
