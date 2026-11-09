@@ -130,6 +130,16 @@ function deleteRow(btn) {
     var index = rows.indexOf(row);
     var expandRow = row.nextElementSibling;
     
+    // 构造 rowsData 数组供 canDelete 使用
+    var rowsData = rows.map(function(r) {
+        var matId = r.querySelector('input[name="material_id"]');
+        var qtyInput = r.querySelector('input[name="item_qty"]');
+        return {
+            materialId: matId ? matId.value : '',
+            quantity: qtyInput ? qtyInput.value : ''
+        };
+    });
+    
     // 检查行是否为空
     var matId = row.querySelector('input[name="material_id"]');
     var qtyInput = row.querySelector('input[name="item_qty"]');
@@ -139,7 +149,7 @@ function deleteRow(btn) {
     };
     
     // 检查是否可以删除
-    if (!window.RowOperations.canDelete(rows, index)) {
+    if (!window.RowOperations.canDelete(rowsData, index)) {
         return;
     }
     
