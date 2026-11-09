@@ -82,13 +82,13 @@
     }
 
     /**
-     * 计算在表格末尾追加空行时新行的位置
-     * @param {number} currentRowCount - 当前行数
+     * 计算在当前行下方插入新行时新行的位置
+     * @param {number} currentIndex - 当前行索引（从 0 开始）
      * @returns {number} 新行的索引（从 0 开始）
      */
-    function getNewRowIndexAfterAppend(currentRowCount) {
-        // 新行总是追加到末尾，索引等于当前行数
-        return currentRowCount;
+    function getNewRowIndexAfterInsertBelow(currentIndex) {
+        // 新行在当前行下方，索引等于当前行索引加 1
+        return currentIndex + 1;
     }
 
     // 导出函数
@@ -99,7 +99,7 @@
         canDelete,
         getNewOrderAfterMoveUp,
         getNewOrderAfterMoveDown,
-        getNewRowIndexAfterAppend
+        getNewRowIndexAfterInsertBelow
     };
 
     // Node.js 环境

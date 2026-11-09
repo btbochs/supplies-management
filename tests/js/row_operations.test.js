@@ -12,7 +12,7 @@ const {
     canDelete,
     getNewOrderAfterMoveUp,
     getNewOrderAfterMoveDown,
-    getNewRowIndexAfterAppend
+    getNewRowIndexAfterInsertBelow
 } = require('../../static/planning/js/row_operations.js');
 
 // canMoveUp 测试
@@ -142,30 +142,30 @@ test('getNewOrderAfterMoveDown: 只有一行时不能下移', () => {
     assert.strictEqual(getNewOrderAfterMoveDown(0, 1), null);
 });
 
-// getNewRowIndexAfterAppend 测试
-test('getNewRowIndexAfterAppend: 空表时追加新行返回索引 0', () => {
-    assert.strictEqual(getNewRowIndexAfterAppend(0), 0);
+// getNewRowIndexAfterInsertBelow 测试
+test('getNewRowIndexAfterInsertBelow: 当前是第一行时，新行索引为 1', () => {
+    assert.strictEqual(getNewRowIndexAfterInsertBelow(0), 1);
 });
 
-test('getNewRowIndexAfterAppend: 已有 1 行时追加新行返回索引 1', () => {
-    assert.strictEqual(getNewRowIndexAfterAppend(1), 1);
+test('getNewRowIndexAfterInsertBelow: 当前是第二行时，新行索引为 2', () => {
+    assert.strictEqual(getNewRowIndexAfterInsertBelow(1), 2);
 });
 
-test('getNewRowIndexAfterAppend: 已有 3 行时追加新行返回索引 3', () => {
-    assert.strictEqual(getNewRowIndexAfterAppend(3), 3);
+test('getNewRowIndexAfterInsertBelow: 当前是中间行（索引 2）时，新行索引为 3', () => {
+    assert.strictEqual(getNewRowIndexAfterInsertBelow(2), 3);
 });
 
-test('getNewRowIndexAfterAppend: 已有 5 行时追加新行返回索引 5', () => {
-    assert.strictEqual(getNewRowIndexAfterAppend(5), 5);
+test('getNewRowIndexAfterInsertBelow: 当前是最后一行（索引 4）时，新行索引为 5', () => {
+    assert.strictEqual(getNewRowIndexAfterInsertBelow(4), 5);
 });
 
-test('getNewRowIndexAfterAppend: 新行是空行（不带物资和数量）', () => {
+test('getNewRowIndexAfterInsertBelow: 新行是空行（不带物资和数量）', () => {
     // 这个函数只返回位置，不关心行是否为空
     // 空行的创建由 DOM 操作层负责
-    const currentRowCount = 2;
-    const newRowIndex = getNewRowIndexAfterAppend(currentRowCount);
-    assert.strictEqual(newRowIndex, 2);
+    const currentIndex = 2;
+    const newRowIndex = getNewRowIndexAfterInsertBelow(currentIndex);
+    assert.strictEqual(newRowIndex, 3);
     
-    // 验证新行位置正确
-    assert.strictEqual(newRowIndex, currentRowCount);
+    // 验证新行位置在当前行的下方
+    assert.strictEqual(newRowIndex, currentIndex + 1);
 });

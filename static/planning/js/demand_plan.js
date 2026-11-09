@@ -25,7 +25,7 @@ function insertRowBelow(btn) {
     var currentIndex = rows.indexOf(row);
     
     // 使用纯逻辑函数计算新行位置
-    var newRowIndex = window.RowOperations.getNewRowIndexAfterAppend(rows.length);
+    var newRowIndex = window.RowOperations.getNewRowIndexAfterInsertBelow(currentIndex);
     
     var template = document.getElementById('empty-row-template');
     var fragment = template.content.cloneNode(true);
