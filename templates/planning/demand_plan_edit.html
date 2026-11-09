@@ -388,8 +388,8 @@
                     </td>
                     <td class="col-actions">
                         <button type="button" class="btn-icon" title="在下方插入" onclick="insertRowBelow(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
-                        <button type="button" class="btn-icon" title="上移" onclick="moveRowUp(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="18 15 12 9 6 15"/></svg></button>
-                        <button type="button" class="btn-icon" title="下移" onclick="moveRowDown(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></button>
+                        <button type="button" class="btn-icon move-up-btn" title="上移" onclick="moveRowUp(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="18 15 12 9 6 15"/></svg></button>
+                        <button type="button" class="btn-icon move-down-btn" title="下移" onclick="moveRowDown(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></button>
                         <button type="button" class="btn-icon delete-row-btn" title="删除" onclick="deleteRow(this)" style="color: var(--color-danger);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
                     </td>
                 </tr>
@@ -445,7 +445,7 @@
 {% block extra_js %}
 <script src="{% static 'planning/js/row_operations.js' %}?v=20261108"></script>
 <script src="{% static 'planning/js/pressure_pipe.js' %}?v=20261108"></script>
-<script src="{% static 'planning/js/demand_plan.js' %}?v=20261111"></script>
+<script src="{% static 'planning/js/demand_plan.js' %}?v=20261112"></script>
 <script src="{% static 'planning/js/material_search.js' %}?v=20261108"></script>
 <script>
 // 错误提示10秒后淡出

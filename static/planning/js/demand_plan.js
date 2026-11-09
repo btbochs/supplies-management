@@ -57,6 +57,7 @@ function insertRowBelow(btn) {
     
     renumberRows();
     updateDeleteButtons();
+    updateMoveButtons();
     
     // 初始化新行的搜索功能
     var searchInput = newRow.querySelector('input[name="material_search"]');
@@ -88,6 +89,7 @@ function moveRowUp(btn) {
     }
     renumberRows();
     updateDeleteButtons();
+    updateMoveButtons();
 }
 
 function moveRowDown(btn) {
@@ -120,6 +122,7 @@ function moveRowDown(btn) {
     }
     renumberRows();
     updateDeleteButtons();
+    updateMoveButtons();
 }
 
 function deleteRow(btn) {
@@ -190,6 +193,7 @@ function deleteRow(btn) {
     }
     renumberRows();
     updateDeleteButtons();
+    updateMoveButtons();
 }
 
 function updateDeleteButtons() {
@@ -216,6 +220,34 @@ function updateDeleteButtons() {
             deleteBtn.disabled = !canDelete;
             deleteBtn.style.opacity = canDelete ? '1' : '0.3';
             deleteBtn.style.cursor = canDelete ? 'pointer' : 'not-allowed';
+        }
+    });
+}
+
+function updateMoveButtons() {
+    var tbody = document.querySelector('#items-tbody');
+    if (!tbody) return;
+    
+    var rows = Array.from(tbody.querySelectorAll('.item-row'));
+    var rowCount = rows.length;
+    
+    rows.forEach(function(row, index) {
+        var canMoveUp = window.RowOperations.canMoveUp(index);
+        var canMoveDown = window.RowOperations.canMoveDown(index, rowCount);
+        
+        var moveUpBtn = row.querySelector('.move-up-btn');
+        var moveDownBtn = row.querySelector('.move-down-btn');
+        
+        if (moveUpBtn) {
+            moveUpBtn.disabled = !canMoveUp;
+            moveUpBtn.style.opacity = canMoveUp ? '1' : '0.3';
+            moveUpBtn.style.cursor = canMoveUp ? 'pointer' : 'not-allowed';
+        }
+        
+        if (moveDownBtn) {
+            moveDownBtn.disabled = !canMoveDown;
+            moveDownBtn.style.opacity = canMoveDown ? '1' : '0.3';
+            moveDownBtn.style.cursor = canMoveDown ? 'pointer' : 'not-allowed';
         }
     });
 }
@@ -332,5 +364,6 @@ function syncPressurePipeState() {
 document.addEventListener('DOMContentLoaded', function () {
     renumberRows();
     updateDeleteButtons();
+    updateMoveButtons();
     syncPressurePipeState();
 });
