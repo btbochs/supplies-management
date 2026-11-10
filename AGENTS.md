@@ -159,7 +159,6 @@ uv sync                              # 安装依赖
 uv run python manage.py migrate      # 应用迁移
 uv run python manage.py runserver    # 本地开发
 uv run pytest                        # 运行测试
-uv run pytest -m "not slow"          # 日常快速测试（跳过标记为 slow 的慢测试）
 node --test                          # 前端纯函数的单元测试（*.test.js）
 uv run ruff check . && uv run ruff format .
 uv run python manage.py check_inventory   # 库存对账
