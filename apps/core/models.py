@@ -356,3 +356,21 @@ class DictPressurePipeGrade(models.Model):
 
     def __str__(self) -> str:
         return f"{self.grade_code} {self.grade_name}"
+
+
+class SystemSetting(models.Model):
+    """
+    系统设置（键值存储）。
+
+    设置项在代码里声明类型和默认值，计划员可以在后台修改值，不能新增或删除设置项。
+    """
+
+    key = models.CharField("设置项", max_length=100, unique=True)
+    value = models.CharField("值", max_length=500)
+
+    class Meta:
+        verbose_name = "系统设置"
+        verbose_name_plural = "系统设置"
+
+    def __str__(self) -> str:
+        return f"{self.key} = {self.value}"

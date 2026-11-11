@@ -16,6 +16,7 @@ from apps.core.models import (
     Project,
     StandardReference,
     Supplier,
+    SystemSetting,
     Team,
 )
 from apps.core.services.material import _check_duplicate
@@ -139,3 +140,15 @@ class DrawingInfoAdmin(admin.ModelAdmin):
 class DictPressurePipeGradeAdmin(admin.ModelAdmin):
     list_display = ("grade_code", "grade_name")
     search_fields = ("grade_code", "grade_name")
+
+
+@admin.register(SystemSetting)
+class SystemSettingAdmin(admin.ModelAdmin):
+    list_display = ("key", "value")
+    search_fields = ("key",)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
