@@ -14,7 +14,7 @@ class TestAttachmentModel:
         assert AttachmentType.CONTRACT.value == "contract"
         assert AttachmentType.CHANGE_EVIDENCE.value == "change_evidence"
         assert AttachmentType.OTHER.value == "other"
-        assert len(AttachmentType.choices) == 9
+        assert len(AttachmentType.choices) == 14
 
     def test_create_attachment(self, t10_project, t10_planner, attachment_root):
         ct = ContentType.objects.get_for_model(t10_project)

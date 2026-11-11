@@ -17,6 +17,11 @@ class AttachmentType(models.TextChoices):
     REQUISITION_SCAN = "requisition_scan", "领料单扫描件"
     INVOICE = "invoice", "发票"
     WECHAT_RECORD = "wechat_record", "微信聊天记录"
+    DELIVERY_ORDER_SCAN = "delivery_order_scan", "送货单扫描件"
+    ARRIVAL_PHOTO = "arrival_photo", "到货照片"
+    RETURN_RECEIPT_SCAN = "return_receipt_scan", "退料单扫描件"
+    TRANSFER_RECEIPT_SCAN = "transfer_receipt_scan", "调拨单扫描件"
+    INVENTORY_COUNT_SCAN = "inventory_count_scan", "盘点表扫描件"
     OTHER = "other", "其他"
 
 
