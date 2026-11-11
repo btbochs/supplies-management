@@ -795,7 +795,7 @@
 | id | PK | |
 | related_table | varchar | |
 | related_id | int | |
-| attachment_type | enum | 合同 / 厂家资质 / 质保书 / 监检报告 / 变更依据 / 领料单扫描件 / 发票 / 微信聊天记录 / 其他 |
+| attachment_type | enum | 合同 / 厂家资质 / 质保书 / 监检报告 / 变更依据 / 送货单扫描件 / 到货照片 / 领料单扫描件 / 退料单扫描件 / 调拨单扫描件 / 盘点表扫描件 / 发票 / 微信聊天记录 / 其他 |
 | file_name | varchar | |
 | file_url | varchar | |
 | upload_by | varchar | |
