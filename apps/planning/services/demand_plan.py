@@ -92,6 +92,7 @@ def cancel_plan(
     reason_type: str,
     reason_desc: str,
     item_ids: list[int] | None = None,
+    group_id=None,
 ) -> None:
     """
     作废需求计划。
@@ -100,6 +101,7 @@ def cancel_plan(
     - item_ids 不为空：部分作废指定明细，plan.status 保持"已提交"
     - 当所有明细都被作废后，plan.status 自动变为"已作废"
     - 同一条明细不能重复作废
+    - group_id: 可选，用于关联作废记录和附件
     """
     if plan.status not in (DemandPlanStatus.SUBMITTED, DemandPlanStatus.DRAFT):
         raise ValidationError("只有已提交或草稿状态的需求计划才能作废")
@@ -115,6 +117,7 @@ def cancel_plan(
                 reason_type=reason_type,
                 reason_desc=reason_desc,
                 recorded_by=user,
+                group_id=group_id,
             )
             if plan.status == DemandPlanStatus.SUBMITTED:
                 plan.status = DemandPlanStatus.CANCELLED
@@ -134,6 +137,7 @@ def cancel_plan(
                     reason_type=reason_type,
                     reason_desc=reason_desc,
                     recorded_by=user,
+                    group_id=group_id,
                 )
 
             if plan.status == DemandPlanStatus.SUBMITTED:

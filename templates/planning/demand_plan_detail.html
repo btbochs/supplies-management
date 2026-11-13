@@ -1,9 +1,11 @@
 {% extends "core/base.html" %}
 {% load static %}
+{% load attachment_tags %}
 
 {% block title %}查看需求计划 {{ plan.plan_no }}{% endblock %}
 
 {% block extra_css %}
+<link rel="stylesheet" href="{% static 'attachments/css/attachment_panel.css' %}">
 <style>
     .readonly-page {
         background: var(--color-bg-muted);
@@ -149,7 +151,10 @@
     {% if plan.has_partial_cancellation %}
     <span class="status-badge" style="background: #fff3cd; color: #856404; margin-left: 8px;">部分作废</span>
     {% endif %}
-    <div class="action-bar-spacer"></div>
+    {% attachment_count plan as att_count %}
+    <button type="button" class="btn" onclick="openAttachmentDrawer()">
+        附件{% if att_count > 0 %}<span class="attachment-badge">{{ att_count }}</span>{% endif %}
+    </button>
     {% if can_edit and plan.is_submitted and not is_keeper %}
     <a href="{% url 'planning:demand_plan_cancel' plan.pk %}" class="btn btn-danger">作废</a>
     <a href="{% url 'planning:demand_plan_resubmit' plan.pk %}" class="btn">重报</a>
@@ -291,6 +296,8 @@
         创建时间：{{ plan.created_at|date:"Y-m-d H:i" }} | 更新时间：{{ plan.updated_at|date:"Y-m-d H:i" }}
     </div>
 </div>
+
+{% attachment_panel plan %}
 {% endblock %}
 
 {% block extra_js %}

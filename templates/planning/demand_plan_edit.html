@@ -1,9 +1,11 @@
 {% extends "core/base.html" %}
 {% load static %}
+{% load attachment_tags %}
 
 {% block title %}{% if is_new %}新建需求计划{% else %}编辑需求计划 {{ plan.plan_no }}{% endif %}{% endblock %}
 
 {% block extra_css %}
+<link rel="stylesheet" href="{% static 'attachments/css/attachment_panel.css' %}">
 <style>
     .detail-table-container {
         overflow-x: auto;
@@ -217,6 +219,10 @@
     </h2>
     {% if not is_new %}
     <span class="status-badge status-badge-{{ plan.status }}">{{ plan.get_status_display }}</span>
+    {% attachment_count plan as att_count %}
+    <button type="button" class="btn" onclick="openAttachmentDrawer()" {% if is_new %}disabled title="请先保存草稿后再上传附件"{% endif %}>
+        附件{% if att_count > 0 %}<span class="attachment-badge">{{ att_count }}</span>{% endif %}
+    </button>
     {% endif %}
     <div class="action-bar-spacer"></div>
     <button type="submit" form="plan-form" class="btn btn-primary" name="action" value="save_draft">保存草稿</button>
@@ -440,6 +446,10 @@
 <template id="empty-row-template">
     {% include "planning/_empty_row.html" %}
 </template>
+
+{% if not is_new %}
+{% attachment_panel plan %}
+{% endif %}
 {% endblock %}
 
 {% block extra_js %}

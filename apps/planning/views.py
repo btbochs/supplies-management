@@ -625,6 +625,13 @@ def material_search_api(request):
 @login_required
 def demand_plan_cancel(request, pk):
     """作废需求计划。"""
+    import uuid
+
+    from django.conf import settings
+
+    from apps.attachments.models import AttachmentType
+    from apps.attachments.services.attachment import upload_attachment
+    from apps.core.services.system_settings import get_setting
     from apps.planning.models import CancellationReasonType
     from apps.planning.services.demand_plan import cancel_plan
 
@@ -637,24 +644,78 @@ def demand_plan_cancel(request, pk):
         messages.error(request, "只有已提交的需求计划才能作废")
         return redirect("planning:demand_plan_detail", pk=pk)
 
+    require_evidence = get_setting("require_evidence_for_cancellation")
+    max_file_size = getattr(settings, "ATTACHMENT_MAX_SIZE", 20 * 1024 * 1024)
+
     if request.method == "POST":
         reason_type = request.POST.get("reason_type", "")
         reason_desc = request.POST.get("reason_desc", "").strip()
         cancel_type = request.POST.get("cancel_type", "entire")
         item_ids = request.POST.getlist("item_ids")
+        evidence_files = request.FILES.getlist("evidence_files")
 
-        try:
-            if cancel_type == "partial" and item_ids:
-                item_ids = [int(id) for id in item_ids]
-                cancel_plan(plan, request.user, reason_type, reason_desc, item_ids)
-                messages.success(request, "已作废选中的明细")
+        # 校验依据附件
+        if require_evidence and not evidence_files:
+            messages.error(request, "请上传作废依据附件")
+        elif evidence_files:
+            # 验证所有文件
+            errors = []
+            for f in evidence_files:
+                if f.size > max_file_size:
+                    errors.append(f"{f.name}: 文件大小超过限制")
+
+            if errors:
+                for err in errors:
+                    messages.error(request, err)
             else:
-                cancel_plan(plan, request.user, reason_type, reason_desc)
-                messages.success(request, "已作废整个需求计划")
-            return redirect("planning:demand_plan_detail", pk=pk)
-        except DjangoValidationError as e:
-            for msg in e.messages if hasattr(e, "messages") else [str(e)]:
-                messages.error(request, msg)
+                try:
+                    # 生成 group_id
+                    group_id = uuid.uuid4()
+
+                    # 先上传所有附件（事务内）
+                    with transaction.atomic():
+                        # 上传附件
+                        for f in evidence_files:
+                            upload_attachment(
+                                obj=plan,
+                                user=request.user,
+                                file_content=f.read(),
+                                filename=f.name,
+                                attachment_type=AttachmentType.CHANGE_EVIDENCE,
+                                remark="作废依据",
+                                project=plan.project,
+                                group_id=group_id,
+                            )
+
+                        # 创建作废记录
+                        if cancel_type == "partial" and item_ids:
+                            item_ids = [int(id) for id in item_ids]
+                            cancel_plan(plan, request.user, reason_type, reason_desc, item_ids, group_id)
+                            messages.success(request, "已作废选中的明细")
+                        else:
+                            cancel_plan(plan, request.user, reason_type, reason_desc, group_id=group_id)
+                            messages.success(request, "已作废整个需求计划")
+
+                        return redirect("planning:demand_plan_detail", pk=pk)
+                except DjangoValidationError as e:
+                    for msg in e.messages if hasattr(e, "messages") else [str(e)]:
+                        messages.error(request, msg)
+                except Exception as e:
+                    messages.error(request, f"作废失败：{str(e)}")
+        else:
+            # 没有附件且不要求附件
+            try:
+                if cancel_type == "partial" and item_ids:
+                    item_ids = [int(id) for id in item_ids]
+                    cancel_plan(plan, request.user, reason_type, reason_desc, item_ids)
+                    messages.success(request, "已作废选中的明细")
+                else:
+                    cancel_plan(plan, request.user, reason_type, reason_desc)
+                    messages.success(request, "已作废整个需求计划")
+                return redirect("planning:demand_plan_detail", pk=pk)
+            except DjangoValidationError as e:
+                for msg in e.messages if hasattr(e, "messages") else [str(e)]:
+                    messages.error(request, msg)
 
     items = plan.items.select_related("material").order_by("line_no")
 
@@ -669,6 +730,8 @@ def demand_plan_cancel(request, pk):
                 (CancellationReasonType.DESIGN_CHANGE, "设计变更"),
                 (CancellationReasonType.OTHER, "其他"),
             ],
+            "require_evidence": require_evidence,
+            "max_file_size": max_file_size,
         },
     )
 

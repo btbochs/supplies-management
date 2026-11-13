@@ -88,7 +88,7 @@
 <div class="cancel-form">
     <h2>作废需求计划 {{ plan.plan_no }}</h2>
 
-    <form method="post">
+    <form method="post" enctype="multipart/form-data">
         {% csrf_token %}
 
         <div class="form-section">
@@ -133,18 +133,93 @@
             <textarea name="reason_desc" id="reason_desc" required placeholder="请详细说明作废原因..."></textarea>
         </div>
 
+        <div class="form-section">
+            <label for="evidence_files">
+                依据附件{% if require_evidence %} <span style="color: var(--color-danger);">*</span>{% endif %}
+            </label>
+            <input type="file" name="evidence_files" id="evidence_files" multiple>
+            {% if require_evidence %}
+            <p style="color: var(--color-text-muted); font-size: var(--font-size-sm); margin-top: 4px;">
+                请上传作废依据（如设计变更单、会议纪要等），支持 PDF、图片、Office 文档格式
+            </p>
+            {% endif %}
+            <div id="evidence-preview" style="margin-top: 12px;"></div>
+        </div>
+
         <div class="action-buttons">
-            <button type="submit" class="btn btn-danger">确认作废</button>
+            <button type="submit" class="btn btn-danger" id="submit-btn">确认作废</button>
             <a href="{% url 'planning:demand_plan_detail' plan.pk %}" class="btn">取消</a>
         </div>
     </form>
 </div>
 
+<script src="{% static 'attachments/js/attachment_panel.js' %}"></script>
 <script>
 function togglePartialItems() {
     var partialRadio = document.querySelector('input[name="cancel_type"][value="partial"]');
     var itemsList = document.getElementById('partial-items');
     itemsList.style.display = partialRadio.checked ? 'block' : 'none';
 }
+
+// 文件选择后的预检
+document.getElementById('evidence_files').addEventListener('change', function(e) {
+    const files = Array.from(e.target.files);
+    const preview = document.getElementById('evidence-preview');
+    const submitBtn = document.getElementById('submit-btn');
+    
+    if (files.length === 0) {
+        preview.innerHTML = '';
+        submitBtn.disabled = false;
+        return;
+    }
+    
+    // 允许的扩展名和大小限制（与后端一致）
+    const ALLOWED_EXTENSIONS = ['pdf', 'jpg', 'jpeg', 'png', 'gif', 'doc', 'docx', 'xls', 'xlsx', 
+                                'delivery_order_scan', 'arrival_photo', 'return_receipt_scan', 
+                                'transfer_receipt_scan', 'inventory_count_scan'];
+    const MAX_FILE_SIZE = {{ max_file_size|default:"20971520" }}; // 20MB
+    
+    const result = window.AttachmentPanel.validateCancelFiles(files, ALLOWED_EXTENSIONS, MAX_FILE_SIZE);
+    
+    let html = '<div style="font-size: 14px;">';
+    if (result.valid.length > 0) {
+        html += '<div style="color: var(--color-success); margin-bottom: 8px;">';
+        html += '✓ ' + result.valid.length + ' 个文件合格';
+        html += '</div>';
+    }
+    if (result.invalid.length > 0) {
+        html += '<div style="color: var(--color-danger);">';
+        html += '✗ ' + result.invalid.length + ' 个文件不合格：';
+        html += '<ul style="margin: 4px 0 0 20px; padding: 0;">';
+        result.invalid.forEach(function(item) {
+            html += '<li>' + item.name + ': ' + item.reason + '</li>';
+        });
+        html += '</ul>';
+        html += '<p style="margin-top: 8px;">请先移除不合格文件后再提交</p>';
+        html += '</div>';
+    }
+    html += '</div>';
+    
+    preview.innerHTML = html;
+    submitBtn.disabled = !result.allValid;
+    
+    if (!result.allValid) {
+        submitBtn.title = '请先移除不合格的文件';
+    } else {
+        submitBtn.title = '';
+    }
+});
+
+// 表单提交前的验证
+document.querySelector('form').addEventListener('submit', function(e) {
+    const requireEvidence = {{ require_evidence|yesno:"true,false" }};
+    const evidenceFiles = document.getElementById('evidence_files').files;
+    
+    if (requireEvidence && evidenceFiles.length === 0) {
+        e.preventDefault();
+        alert('请上传作废依据附件');
+        return false;
+    }
+});
 </script>
 {% endblock %}
