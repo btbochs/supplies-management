@@ -219,11 +219,11 @@
     </h2>
     {% if not is_new %}
     <span class="status-badge status-badge-{{ plan.status }}">{{ plan.get_status_display }}</span>
+    {% endif %}
     {% attachment_count plan as att_count %}
-    <button type="button" class="btn" onclick="openAttachmentDrawer()" {% if is_new %}disabled title="请先保存草稿后再上传附件"{% endif %}>
+    <button type="button" class="btn attachment-btn" onclick="openAttachmentDrawer()" {% if is_new %}disabled title="请先保存草稿后再上传附件"{% endif %}>
         附件{% if att_count > 0 %}<span class="attachment-badge">{{ att_count }}</span>{% endif %}
     </button>
-    {% endif %}
     <div class="action-bar-spacer"></div>
     <button type="submit" form="plan-form" class="btn btn-primary" name="action" value="save_draft">保存草稿</button>
     <button type="submit" form="plan-form" class="btn btn-success" name="action" value="submit">提交</button>
@@ -447,9 +447,7 @@
     {% include "planning/_empty_row.html" %}
 </template>
 
-{% if not is_new %}
 {% attachment_panel plan %}
-{% endif %}
 {% endblock %}
 
 {% block extra_js %}

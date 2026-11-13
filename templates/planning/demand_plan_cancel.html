@@ -173,10 +173,8 @@ document.getElementById('evidence_files').addEventListener('change', function(e)
         return;
     }
     
-    // 允许的扩展名和大小限制（与后端一致）
-    const ALLOWED_EXTENSIONS = ['pdf', 'jpg', 'jpeg', 'png', 'gif', 'doc', 'docx', 'xls', 'xlsx', 
-                                'delivery_order_scan', 'arrival_photo', 'return_receipt_scan', 
-                                'transfer_receipt_scan', 'inventory_count_scan'];
+    // 允许的文件扩展名和大小限制（与后端一致）
+    const ALLOWED_EXTENSIONS = ['pdf', 'jpg', 'jpeg', 'png', 'gif', 'doc', 'docx', 'xls', 'xlsx'];
     const MAX_FILE_SIZE = {{ max_file_size|default:"20971520" }}; // 20MB
     
     const result = window.AttachmentPanel.validateCancelFiles(files, ALLOWED_EXTENSIONS, MAX_FILE_SIZE);

@@ -6,13 +6,15 @@
 <!-- 附件抽屉 -->
 <div class="attachment-drawer" id="attachment-drawer">
   <div class="attachment-drawer-header">
-    <h3>附件管理</h3>
-    <button class="attachment-drawer-close" onclick="closeAttachmentDrawer()">&times;</button>
+    <h3>附件</h3>
+    <button class="attachment-drawer-close" onclick="closeAttachmentDrawer()" type="button">&times;</button>
   </div>
-  
+
   <div class="attachment-drawer-body">
+    <div id="attachment-status" class="attachment-status" style="display:none;"></div>
+
     {% if can_upload %}
-    <div class="attachment-upload-form">
+    <div class="attachment-upload-form" id="attachment-upload-form">
       <div class="form-group">
         <label for="attachment-type">附件类型</label>
         <select id="attachment-type">
@@ -21,57 +23,58 @@
           {% endfor %}
         </select>
       </div>
-      
+
       <div class="form-group">
-        <label for="attachment-file">选择文件</label>
+        <label for="attachment-file">选择文件（可多选）</label>
         <input type="file" id="attachment-file" multiple>
       </div>
-      
+
       <div class="form-group">
         <label for="attachment-remark">备注</label>
         <input type="text" id="attachment-remark" placeholder="可选">
       </div>
-      
+
       <button type="button" class="btn btn-primary" id="attachment-upload-btn">
         上传附件
       </button>
     </div>
     {% endif %}
-    
-    <div class="attachment-list" id="attachment-list">
-      <!-- 附件列表将通过 JS 动态加载 -->
-      <div class="attachment-empty">加载中...</div>
+
+    <div id="attachment-list">
+      <div class="attachment-empty">加载中…</div>
     </div>
   </div>
 </div>
 
 <script src="{% static 'attachments/js/attachment_panel.js' %}"></script>
 <script>
-  // 打开附件抽屉
   function openAttachmentDrawer() {
     document.getElementById('attachment-drawer').classList.add('open');
     document.getElementById('attachment-overlay').classList.add('open');
   }
-  
-  // 关闭附件抽屉
+
   function closeAttachmentDrawer() {
     document.getElementById('attachment-drawer').classList.remove('open');
     document.getElementById('attachment-overlay').classList.remove('open');
   }
-  
-  // 初始化附件面板
+
   document.addEventListener('DOMContentLoaded', function() {
-    const config = {
+    var config = {
       objectPk: {{ object_pk|default:"null" }},
+      contentTypePk: {{ content_type_id|default:"null" }},
       canUpload: {{ can_upload|yesno:"true,false" }},
       uploadUrl: '{% url "attachments:upload" %}',
-      listUrl: '{% url "attachments:list" %}?content_type={{ content_type_id }}&object_id={{ object_pk }}',
-      deleteUrl: '{% url "attachments:delete" pk=0 %}',
+      listUrl: '{% url "attachments:list" %}?content_type_id={{ content_type_id }}&object_id={{ object_pk }}',
       allowedTypes: {{ allowed_types_json|safe }}
     };
-    
+
     if (config.objectPk) {
-      initAttachmentPanel(config);
+      AttachmentPanel.initAttachmentPanel(config);
+    } else {
+      var listEl = document.getElementById('attachment-list');
+      if (listEl) {
+        listEl.innerHTML = '<div class="attachment-empty">请先保存草稿后再上传附件</div>';
+      }
     }
   });
 </script>

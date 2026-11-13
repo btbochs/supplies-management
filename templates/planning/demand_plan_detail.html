@@ -152,7 +152,7 @@
     <span class="status-badge" style="background: #fff3cd; color: #856404; margin-left: 8px;">部分作废</span>
     {% endif %}
     {% attachment_count plan as att_count %}
-    <button type="button" class="btn" onclick="openAttachmentDrawer()">
+    <button type="button" class="btn attachment-btn" onclick="openAttachmentDrawer()">
         附件{% if att_count > 0 %}<span class="attachment-badge">{{ att_count }}</span>{% endif %}
     </button>
     {% if can_edit and plan.is_submitted and not is_keeper %}

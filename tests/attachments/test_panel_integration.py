@@ -34,7 +34,7 @@ class TestAttachmentPanelIntegration:
         assert "openAttachmentDrawer" in content
 
     def test_edit_page_new_plan_disables_attachment_button(self, t10_planner, t10_project):
-        """新建未保存的计划应禁用附件按钮"""
+        """新建未保存的计划应显示置灰的附件按钮"""
         client = Client()
         client.force_login(t10_planner)
 
@@ -47,8 +47,10 @@ class TestAttachmentPanelIntegration:
 
         assert response.status_code == 200
         content = response.content.decode("utf-8")
-        # 新建页面没有 plan.id，所以不应该有附件按钮
-        assert "openAttachmentDrawer" not in content
+        # 新建页面应有置灰的附件按钮
+        assert "附件" in content
+        assert "disabled" in content
+        assert "请先保存草稿后再上传附件" in content
 
     def test_detail_page_shows_attachment_button(self, t10_demand_plan, t10_planner):
         """查看页应显示附件按钮"""

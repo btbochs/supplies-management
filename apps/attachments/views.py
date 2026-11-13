@@ -268,7 +268,7 @@ def attachment_delete(request, pk):
 @login_required
 @require_GET
 def attachment_list(request):
-    content_type_id = request.GET.get("content_type_id")
+    content_type_id = request.GET.get("content_type_id") or request.GET.get("content_type")
     object_id = request.GET.get("object_id")
 
     if not content_type_id or not object_id:
@@ -293,11 +293,24 @@ def attachment_list(request):
     can_upload = _check_upload_perm(request.user, config)
     can_delete = bool(_user_groups(request.user) & set(config["delete_groups"])) or request.user.is_superuser
 
+    # 预查询作废依据的分组信息
+    group_ids = {str(att.group_id) for att in attachments if att.group_id}
+    cancellation_map = {}
+    if group_ids:
+        from apps.planning.models import DemandPlanCancellation
+
+        cancellations = DemandPlanCancellation.objects.filter(group_id__in=group_ids).order_by("record_date")
+        for c in cancellations:
+            cancellation_map[str(c.group_id)] = c.record_date.strftime("%Y-%m-%d %H:%M")
+
     items = []
     for att in attachments:
         d = _attachment_to_dict(att)
         d["can_delete"] = can_delete or att.uploaded_by_id == request.user.pk
         d["can_preview"] = att.mime_type in PREVIEWABLE_TYPES
+        if att.group_id and att.attachment_type == "change_evidence" and str(att.group_id) in cancellation_map:
+            d["is_cancellation_evidence"] = True
+            d["cancellation_date"] = cancellation_map[str(att.group_id)]
         items.append(d)
 
     return JsonResponse({"attachments": items, "can_upload": can_upload})
