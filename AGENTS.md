@@ -162,8 +162,8 @@ uv run python manage.py migrate      # 应用迁移
 uv run python manage.py runserver    # 本地开发
 uv run pytest                        # 运行测试
 uv run pytest -n auto                # 并行运行测试（日常和合并前都用这个，约 1 分钟；不加 -n auto 要近 3 分钟）
-uv run pytest -n auto                # 并行运行测试（日常用，约为串行用时的三分之一）
-node --test                          # 前端纯函数的单元测试（*.test.js）
+npm install                          # 安装前端测试依赖（jsdom，第一次或依赖变化后需要）
+node --test                          # 前端测试（纯函数 + jsdom 界面测试，*.test.js）
 uv run ruff check . && uv run ruff format .
 uv run python manage.py check_inventory   # 库存对账
 ```
