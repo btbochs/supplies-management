@@ -255,6 +255,7 @@ class DemandPlanCancellation(models.Model):
         related_name="recorded_cancellations",
     )
     record_date = models.DateTimeField("记录时间", auto_now_add=True)
+    group_id = models.UUIDField("分组编号", null=True, blank=True)
 
     class Meta:
         verbose_name = "需求计划作废记录"

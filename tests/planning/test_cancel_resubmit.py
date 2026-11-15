@@ -176,7 +176,7 @@ class TestCancelFlow:
         assert material2.name in content
 
     def test_cancel_entire_plan(self, planner_user, project, team, drawing, material):
-        """整份作废。"""
+        """整份作废：状态变为已作废，创建一条作废记录。"""
         plan = DemandPlan.objects.create(
             project=project,
             team=team,
@@ -194,6 +194,11 @@ class TestCancelFlow:
         session = client.session
         session["current_project_id"] = project.id
         session.save()
+
+        # 禁用证据要求
+        from apps.core.services.system_settings import set_setting
+
+        set_setting("require_evidence_for_cancellation", "false")
 
         response = client.post(
             reverse("planning:demand_plan_cancel", args=[plan.pk]),
@@ -231,6 +236,11 @@ class TestCancelFlow:
         session = client.session
         session["current_project_id"] = project.id
         session.save()
+
+        # 禁用证据要求
+        from apps.core.services.system_settings import set_setting
+
+        set_setting("require_evidence_for_cancellation", "false")
 
         response = client.post(
             reverse("planning:demand_plan_cancel", args=[plan.pk]),

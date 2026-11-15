@@ -112,8 +112,8 @@ class TestDemandPlanEditView:
         assert response.status_code == 200
         content = response.content.decode()
         # 已提交计划不显示保存和提交按钮
-        assert "保存草稿" not in content
-        assert 'type="submit"' not in content or "提交" not in content
+        assert 'name="action" value="save_draft"' not in content
+        assert 'name="action" value="submit"' not in content
 
     def test_new_plan_page_accessible(self, planner_user, project):
         """新建需求计划页可以访问。"""

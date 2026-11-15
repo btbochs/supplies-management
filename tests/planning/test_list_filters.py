@@ -333,7 +333,7 @@ class TestAdvancedFilters:
         session.save()
 
         # 创建两个不同提交时间的计划
-        today = timezone.now().date()
+        today = timezone.localdate()
         yesterday = today - timedelta(days=1)
 
         plan1 = DemandPlan.objects.create(
@@ -380,7 +380,7 @@ class TestAdvancedFilters:
         session["current_project_id"] = project.id
         session.save()
 
-        today = timezone.now().date()
+        today = timezone.localdate()
         yesterday = today - timedelta(days=1)
 
         DemandPlan.objects.create(
@@ -432,7 +432,7 @@ class TestAdvancedFilters:
         session.save()
 
         # 创建两个不同月份的计划
-        today = timezone.now().date()
+        today = timezone.localdate()
         last_month = today - timedelta(days=40)  # 确保在上个月
 
         plan1 = DemandPlan.objects.create(
@@ -610,3 +610,54 @@ class TestAdvancedFilters:
         assert 'data-filter-panel="submitted_by"' in content
         assert 'data-filter-panel="entered_by"' in content
         assert 'data-filter-panel="material_id"' in content
+
+    def _assert_submit_date_at_beijing_time(self, planner_user, project, team, drawing, utc_iso, expected_beijing_date):
+        """辅助方法：在指定的 UTC 时刻，验证提交日期下拉选项显示正确的北京日期。"""
+        from datetime import datetime
+        from unittest.mock import patch
+
+        from django.utils import timezone
+
+        mock_now = datetime.fromisoformat(utc_iso)
+
+        client = Client()
+        client.force_login(planner_user)
+        session = client.session
+        session["current_project_id"] = project.id
+        session.save()
+
+        with patch("django.utils.timezone.now", return_value=mock_now):
+            DemandPlan.objects.create(
+                project=project,
+                team=team,
+                drawing=drawing,
+                submitted_by="王五",
+                entered_by=planner_user,
+                status=DemandPlanStatus.SUBMITTED,
+                submit_date=timezone.now(),
+            )
+
+            url = reverse("planning:demand_plan_list")
+            response = client.get(url)
+
+        assert response.status_code == 200
+        content = response.content.decode("utf-8")
+        assert f'value="{expected_beijing_date}"' in content
+
+    def test_submit_date_dropdown_beijing_0030(self, planner_user, project, team, drawing, material):
+        """回归：北京 00:30（UTC 16:30 前一天），下拉选项应为北京日期。"""
+        self._assert_submit_date_at_beijing_time(
+            planner_user, project, team, drawing, "2026-11-10T16:30:00+00:00", "2026-11-11"
+        )
+
+    def test_submit_date_dropdown_beijing_0730(self, planner_user, project, team, drawing, material):
+        """回归：北京 07:30（UTC 23:30 前一天），下拉选项应为北京日期。"""
+        self._assert_submit_date_at_beijing_time(
+            planner_user, project, team, drawing, "2026-11-10T23:30:00+00:00", "2026-11-11"
+        )
+
+    def test_submit_date_dropdown_beijing_2330(self, planner_user, project, team, drawing, material):
+        """回归：北京 23:30（UTC 15:30 当天），下拉选项应为北京日期。"""
+        self._assert_submit_date_at_beijing_time(
+            planner_user, project, team, drawing, "2026-11-11T15:30:00+00:00", "2026-11-11"
+        )
