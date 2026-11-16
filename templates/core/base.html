@@ -27,7 +27,7 @@
         {% if user.is_authenticated %}
         <div class="topbar-user">
             <span>{{ user.username }}</span>
-            <a href="{% url 'admin:logout' %}">退出</a>
+            <a href="{% url 'logout' %}">退出</a>
         </div>
         {% endif %}
     </div>
