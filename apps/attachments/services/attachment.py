@@ -123,9 +123,10 @@ def get_attachments_by_group(group_id) -> list[Attachment]:
 
 
 def check_can_delete_evidence(attachment: Attachment) -> None:
-    """检查是否可以删除该依据附件（不能删除某次作废的最后一份有效依据）。
+    """检查是否可以删除该依据附件。
 
-    如果该附件的 group_id 关联了作废记录，且删除后该分组的有效依据为零，则拒绝。
+    T10b: 带 group_id 且关联了作废记录的附件是作废依据，任何网页角色都不能删除。
+    只有超级用户在后台可以删除（不通过此函数检查）。
     """
     if attachment.group_id is None:
         return
@@ -135,23 +136,8 @@ def check_can_delete_evidence(attachment: Attachment) -> None:
     from apps.planning.models import DemandPlanCancellation
 
     has_cancellation = DemandPlanCancellation.objects.filter(group_id=attachment.group_id).exists()
-    if not has_cancellation:
-        return
-
-    remaining = (
-        Attachment.objects.filter(
-            content_type=attachment.content_type,
-            object_id=attachment.object_id,
-            group_id=attachment.group_id,
-            attachment_type=AttachmentType.CHANGE_EVIDENCE,
-            is_deleted=False,
-        )
-        .exclude(pk=attachment.pk)
-        .count()
-    )
-
-    if remaining == 0:
-        raise ValidationError("不能删除该次作废的最后一份依据附件")
+    if has_cancellation:
+        raise ValidationError("作废依据附件不可删除，只能追加补充")
 
 
 def count_valid_evidence_for_cancellation(demand_plan, group_id) -> int:

@@ -413,12 +413,13 @@ class TestCheckCanDeleteEvidence:
             reason_desc="测试",
             recorded_by=t10_planner,
         )
-        with pytest.raises(ValidationError, match="不能删除该次作废的最后一份依据附件"):
+        with pytest.raises(ValidationError, match="作废依据附件不可删除"):
             check_can_delete_evidence(att)
 
-    def test_can_delete_when_multiple_evidence_exist(
+    def test_cannot_delete_any_evidence_even_when_multiple_exist(
         self, registered_project, t10_planner, pdf_content, attachment_root
     ):
+        """T10b: 即使有多份依据，任何一份作废依据都不能删除。"""
         from apps.attachments.registry import register
         from apps.attachments.services.attachment import check_can_delete_evidence
         from apps.core.models import DrawingInfo, Team
@@ -466,7 +467,8 @@ class TestCheckCanDeleteEvidence:
             reason_desc="测试",
             recorded_by=t10_planner,
         )
-        check_can_delete_evidence(att1)
+        with pytest.raises(ValidationError, match="作废依据附件不可删除"):
+            check_can_delete_evidence(att1)
 
 
 @pytest.mark.django_db

@@ -49,6 +49,12 @@ function renderAttachmentList(attachments) {
       }
       var typeLabel = escapeHtml(att.attachment_type_display || att.attachment_type);
 
+      var badge = '';
+      if (att.is_cancellation_evidence) {
+        var cancelDate = att.cancellation_date ? ' (' + escapeHtml(att.cancellation_date) + ')' : '';
+        badge = '<span class="att-badge">作废依据' + cancelDate + '</span>';
+      }
+
       var actions = '';
       if (att.can_preview) {
         actions +=
@@ -60,17 +66,13 @@ function renderAttachmentList(attachments) {
         '<button class="btn-sm btn-download" data-id="' +
         att.id +
         '" title="下载">下载</button>';
-      if (att.can_delete) {
+      if (att.is_cancellation_evidence) {
+        actions += '<span class="att-no-delete">不可删除</span>';
+      } else if (att.can_delete) {
         actions +=
           '<button class="btn-sm btn-delete" data-id="' +
           att.id +
           '" title="删除">删除</button>';
-      }
-
-      var badge = '';
-      if (att.is_cancellation_evidence) {
-        var cancelDate = att.cancellation_date ? ' (' + escapeHtml(att.cancellation_date) + ')' : '';
-        badge = '<span class="att-badge">作废依据' + cancelDate + '</span>';
       }
 
       var remark = att.remark ? '<div class="att-item-remark">' + escapeHtml(att.remark) + '</div>' : '';

@@ -248,6 +248,11 @@ def attachment_delete(request, pk):
     if not _check_project_match_for_attachment(att, current_project_id):
         return JsonResponse({"error": "附件不存在"}, status=404)
 
+    try:
+        check_can_delete_evidence(att)
+    except ValidationError as e:
+        return JsonResponse({"error": e.message if hasattr(e, "message") else str(e)}, status=403)
+
     config = get_config_by_content_type(att.content_type)
     if config is not None and not _check_delete_perm(request.user, att, config):
         return JsonResponse({"error": "无删除权限"}, status=403)
@@ -255,11 +260,6 @@ def attachment_delete(request, pk):
     reason = request.POST.get("reason", "").strip()
     if not reason:
         return JsonResponse({"error": "删除原因不能为空"}, status=400)
-
-    try:
-        check_can_delete_evidence(att)
-    except ValidationError as e:
-        return JsonResponse({"error": e.message if hasattr(e, "message") else str(e)}, status=400)
 
     soft_delete_attachment(att, request.user, reason)
     return JsonResponse({"ok": True})
@@ -306,11 +306,16 @@ def attachment_list(request):
     items = []
     for att in attachments:
         d = _attachment_to_dict(att)
-        d["can_delete"] = can_delete or att.uploaded_by_id == request.user.pk
-        d["can_preview"] = att.mime_type in PREVIEWABLE_TYPES
-        if att.group_id and att.attachment_type == "change_evidence" and str(att.group_id) in cancellation_map:
+        is_evidence = (
+            att.group_id and att.attachment_type == "change_evidence" and str(att.group_id) in cancellation_map
+        )
+        if is_evidence:
             d["is_cancellation_evidence"] = True
             d["cancellation_date"] = cancellation_map[str(att.group_id)]
+            d["can_delete"] = False
+        else:
+            d["can_delete"] = can_delete or att.uploaded_by_id == request.user.pk
+        d["can_preview"] = att.mime_type in PREVIEWABLE_TYPES
         items.append(d)
 
     return JsonResponse({"attachments": items, "can_upload": can_upload})

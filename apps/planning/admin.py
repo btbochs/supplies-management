@@ -5,7 +5,7 @@ from __future__ import annotations
 from django import forms
 from django.contrib import admin
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.http import HttpResponseRedirect
+from django.http import HttpResponseForbidden, HttpResponseRedirect
 from django.shortcuts import render
 from django.urls import path, reverse
 from django.utils.html import format_html
@@ -399,15 +399,16 @@ class DemandPlanAdmin(admin.ModelAdmin):
         super().save_model(request, obj, form, change)
 
     def change_view(self, request, object_id, form_url="", extra_context=None):
-        extra_context = extra_context or {}
+        if not self.has_view_permission(request):
+            return HttpResponseForbidden("权限不足")
+
         plan = self.get_object(request, object_id)
         if plan is not None:
-            can_operate = _user_can_operate(request.user)
-            extra_context["show_submit_button"] = can_operate and plan.status == DemandPlanStatus.DRAFT
-            extra_context["show_cancel_button"] = can_operate and plan.status == DemandPlanStatus.SUBMITTED
-            extra_context["show_resubmit_button"] = can_operate and plan.status == DemandPlanStatus.SUBMITTED
-            extra_context["plan_status_display"] = plan.get_status_display()
-        return super().change_view(request, object_id, form_url, extra_context=extra_context)
+            if plan.status == DemandPlanStatus.DRAFT:
+                return HttpResponseRedirect(reverse("planning:demand_plan_edit", args=[plan.pk]))
+            return HttpResponseRedirect(reverse("planning:demand_plan_detail", args=[plan.pk]))
+        self.message_user(request, "需求计划不存在", level="error")
+        return HttpResponseRedirect(reverse("admin:planning_demandplan_changelist"))
 
     def get_urls(self):
         urls = super().get_urls()

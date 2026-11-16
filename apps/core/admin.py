@@ -3,9 +3,15 @@
 from __future__ import annotations
 
 from django import forms
-from django.contrib import admin
+from django.contrib import admin, messages
 
+from apps.core.admin_mixins import (
+    DeactivateMixin,
+    DeleteWithReasonMixin,
+    ReadonlyDeletionLogMixin,
+)
 from apps.core.models import (
+    DeletionLog,
     DictCategory,
     DictPressurePipeGrade,
     DictWarehouse,
@@ -45,37 +51,55 @@ class MaterialMasterForm(forms.ModelForm):
 
 
 @admin.register(Project)
-class ProjectAdmin(admin.ModelAdmin):
+class ProjectAdmin(DeleteWithReasonMixin, DeactivateMixin, admin.ModelAdmin):
     list_display = ("project_code", "project_name", "status", "start_date", "end_date")
     list_filter = ("status",)
     search_fields = ("project_code", "project_name")
+    actions = ["deactivate_selected", "delete_with_reason_action"]
+
+    @admin.action(description="停用（归档）所选", permissions=["change"])
+    def deactivate_selected(self, request, queryset):
+        from django.utils import timezone
+
+        updated = queryset.update(status="archived", archived_at=timezone.now())
+        self.message_user(request, f"已归档 {updated} 个项目。", messages.SUCCESS)
 
 
 @admin.register(Team)
-class TeamAdmin(admin.ModelAdmin):
-    list_display = ("team_name", "project", "leader", "discipline")
-    list_filter = ("discipline", "project")
+class TeamAdmin(DeleteWithReasonMixin, DeactivateMixin, admin.ModelAdmin):
+    list_display = ("team_name", "project", "leader", "discipline", "is_active")
+    list_filter = ("discipline", "project", "is_active")
     search_fields = ("team_name", "leader")
+    actions = ["deactivate_selected", "delete_with_reason_action"]
 
 
 @admin.register(DictCategory)
-class DictCategoryAdmin(admin.ModelAdmin):
-    list_display = ("category_code", "category_name", "parent", "level")
+class DictCategoryAdmin(DeleteWithReasonMixin, DeactivateMixin, admin.ModelAdmin):
+    list_display = ("category_code", "category_name", "parent", "level", "is_active")
+    list_filter = ("is_active",)
     search_fields = ("category_code", "category_name")
+    actions = ["deactivate_selected", "delete_with_reason_action"]
 
 
 @admin.register(DictWarehouse)
-class DictWarehouseAdmin(admin.ModelAdmin):
-    list_display = ("warehouse_name", "project")
-    list_filter = ("project",)
+class DictWarehouseAdmin(DeleteWithReasonMixin, DeactivateMixin, admin.ModelAdmin):
+    list_display = ("warehouse_name", "project", "is_active")
+    list_filter = ("project", "is_active")
     search_fields = ("warehouse_name",)
+    actions = ["deactivate_selected", "delete_with_reason_action"]
 
 
 @admin.register(StandardReference)
-class StandardReferenceAdmin(admin.ModelAdmin):
+class StandardReferenceAdmin(DeleteWithReasonMixin, admin.ModelAdmin):
     list_display = ("standard_no", "standard_name", "status", "replaces_standard")
     list_filter = ("status",)
     search_fields = ("standard_no", "standard_name", "standard_family_code")
+    actions = ["deactivate_selected", "delete_with_reason_action"]
+
+    @admin.action(description="停用（废止）所选", permissions=["change"])
+    def deactivate_selected(self, request, queryset):
+        updated = queryset.update(status="abolished")
+        self.message_user(request, f"已废止 {updated} 个标准号。", messages.SUCCESS)
 
 
 class MaterialAliasInline(admin.TabularInline):
@@ -89,7 +113,7 @@ class MaterialUnitConversionInline(admin.TabularInline):
 
 
 @admin.register(MaterialMaster)
-class MaterialMasterAdmin(admin.ModelAdmin):
+class MaterialMasterAdmin(DeleteWithReasonMixin, admin.ModelAdmin):
     form = MaterialMasterForm
     list_display = ("material_code", "name", "spec_model", "material_texture", "standard_reference", "status")
     list_filter = ("status", "category")
@@ -97,6 +121,7 @@ class MaterialMasterAdmin(admin.ModelAdmin):
     readonly_fields = ("material_code", "lineage_group_id")
     inlines = [MaterialAliasInline, MaterialUnitConversionInline]
     change_list_template = "admin/core/materialmaster/change_list.html"
+    actions = ["delete_with_reason_action"]
 
     def get_search_results(self, request, queryset, search_term):
         queryset, use_distinct = super().get_search_results(request, queryset, search_term)
@@ -111,35 +136,48 @@ class MaterialMasterAdmin(admin.ModelAdmin):
 
 
 @admin.register(MaterialAlias)
-class MaterialAliasAdmin(admin.ModelAdmin):
-    list_display = ("alias_name", "material")
+class MaterialAliasAdmin(DeleteWithReasonMixin, DeactivateMixin, admin.ModelAdmin):
+    list_display = ("alias_name", "material", "is_active")
+    list_filter = ("is_active",)
     search_fields = ("alias_name", "material__name", "material__material_code")
+    actions = ["deactivate_selected", "delete_with_reason_action"]
 
 
 @admin.register(MaterialUnitConversion)
-class MaterialUnitConversionAdmin(admin.ModelAdmin):
-    list_display = ("material", "site_unit", "base_unit", "theoretical_weight_per_site_unit")
+class MaterialUnitConversionAdmin(DeleteWithReasonMixin, DeactivateMixin, admin.ModelAdmin):
+    list_display = ("material", "site_unit", "base_unit", "theoretical_weight_per_site_unit", "is_active")
+    list_filter = ("is_active",)
     search_fields = ("material__name", "material__material_code")
+    actions = ["deactivate_selected", "delete_with_reason_action"]
 
 
 @admin.register(Supplier)
-class SupplierAdmin(admin.ModelAdmin):
+class SupplierAdmin(DeleteWithReasonMixin, admin.ModelAdmin):
     list_display = ("supplier_name", "status", "contact_person", "contact_phone")
     list_filter = ("status",)
     search_fields = ("supplier_name", "credit_code", "contact_person")
+    actions = ["deactivate_selected", "delete_with_reason_action"]
+
+    @admin.action(description="停用所选", permissions=["change"])
+    def deactivate_selected(self, request, queryset):
+        updated = queryset.update(status="disabled")
+        self.message_user(request, f"已停用 {updated} 个供应商。", messages.SUCCESS)
 
 
 @admin.register(DrawingInfo)
-class DrawingInfoAdmin(admin.ModelAdmin):
-    list_display = ("drawing_no", "drawing_version", "purpose", "project")
-    list_filter = ("project",)
+class DrawingInfoAdmin(DeleteWithReasonMixin, DeactivateMixin, admin.ModelAdmin):
+    list_display = ("drawing_no", "drawing_version", "purpose", "project", "is_active")
+    list_filter = ("project", "is_active")
     search_fields = ("drawing_no", "purpose")
+    actions = ["deactivate_selected", "delete_with_reason_action"]
 
 
 @admin.register(DictPressurePipeGrade)
-class DictPressurePipeGradeAdmin(admin.ModelAdmin):
-    list_display = ("grade_code", "grade_name")
+class DictPressurePipeGradeAdmin(DeleteWithReasonMixin, DeactivateMixin, admin.ModelAdmin):
+    list_display = ("grade_code", "grade_name", "is_active")
+    list_filter = ("is_active",)
     search_fields = ("grade_code", "grade_name")
+    actions = ["deactivate_selected", "delete_with_reason_action"]
 
 
 @admin.register(SystemSetting)
@@ -152,3 +190,16 @@ class SystemSettingAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+    def get_actions(self, request):
+        actions = super().get_actions(request)
+        actions.pop("delete_selected", None)
+        return actions
+
+
+@admin.register(DeletionLog)
+class DeletionLogAdmin(ReadonlyDeletionLogMixin, admin.ModelAdmin):
+    list_display = ("deleted_at", "object_type", "object_name", "reason", "deleted_by")
+    list_filter = ("object_type",)
+    search_fields = ("object_name", "reason")
+    ordering = ("-deleted_at",)

@@ -36,14 +36,14 @@
     }
     .col-line-no { width: 50px; text-align: center; }
     .col-expand { width: 40px; text-align: center; }
-    .col-material { width: 33%; min-width: 300px; max-width: 400px; }
+    .col-material { width: 25%; min-width: 300px; max-width: 400px; }
     .col-qty { width: 100px; text-align: right; }
     .col-unit { width: 70px; text-align: center; }
     .col-need-date { width: 160px; }
     .col-pressure { width: 80px; text-align: center; }
     .col-grade { width: 120px; }
     .col-approval-status { width: 110px; }
-    .col-submission-no { width: 130px; }
+    .col-submission-no { width: 280px; }
     .col-remark { width: 150px; }
     .col-actions { width: 120px; text-align: center; }
 
@@ -227,6 +227,9 @@
     <div class="action-bar-spacer"></div>
     <button type="submit" form="plan-form" class="btn btn-primary" name="action" value="save_draft">保存草稿</button>
     <button type="submit" form="plan-form" class="btn btn-success" name="action" value="submit">提交</button>
+    {% if not is_new and plan.status == "draft" and can_delete_draft %}
+    <a href="{% url 'planning:demand_plan_delete' plan.pk %}" class="btn btn-danger" style="background: var(--color-danger); color: white;">删除草稿</a>
+    {% endif %}
     <a href="{% url 'planning:demand_plan_list' %}" class="btn">返回列表</a>
 </div>
 
@@ -387,10 +390,10 @@
                         </select>
                     </td>
                     <td class="col-submission-no">
-                        <input type="text" name="item_current_submission_no" value="{{ item.current_submission_no }}" style="width: 110px;">
+                        <input type="text" name="item_current_submission_no" value="{{ item.current_submission_no }}" style="width: 100%;">
                     </td>
                     <td class="col-remark">
-                        <input type="text" name="item_brand_or_special_requirement" value="{{ item.brand_or_special_requirement }}" style="width: 130px;">
+                        <input type="text" name="item_brand_or_special_requirement" value="{{ item.brand_or_special_requirement }}" style="width: 100%;">
                     </td>
                     <td class="col-actions">
                         <button type="button" class="btn-icon" title="在下方插入" onclick="insertRowBelow(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>

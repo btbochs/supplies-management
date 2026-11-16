@@ -38,6 +38,9 @@ testpaths = ["tests"]
 python_files = ["test_*.py"]
 addopts = "-ra --strict-markers"
 markers = ["e2e: 端到端冒烟测试（需要浏览器）"]
+filterwarnings = [
+    "ignore:Session-scoped fixtures defined as instance methods:pytest.PytestRemovedIn10Warning",
+]
 
 [tool.ruff]
 target-version = "py313"

@@ -312,8 +312,8 @@ class TestAttachmentPanelIntegration:
             object_id=t10_demand_plan.id,
         ).exists()
 
-    def test_delete_last_evidence_shows_error(self, t10_demand_plan, t10_planner, attachment_root, pdf_content):
-        """删除最后一次作废的最后一份依据应显示错误"""
+    def test_delete_evidence_shows_error(self, t10_demand_plan, t10_planner, attachment_root, pdf_content):
+        """T10b: 删除任何作废依据都应显示错误"""
         # 创建作废记录
         group_id = uuid.uuid4()
         _cancellation = DemandPlanCancellation.objects.create(
@@ -343,11 +343,11 @@ class TestAttachmentPanelIntegration:
             {"reason": "测试删除"},
         )
 
-        # 应该返回错误
-        assert response.status_code == 400
+        # 应该返回 403 错误
+        assert response.status_code == 403
         data = response.json()
         assert "error" in data
-        assert "最后一份" in data["error"] or "依据" in data["error"]
+        assert "不可删除" in data["error"] or "作废依据" in data["error"]
 
         # 附件不应被删除
         att.refresh_from_db()

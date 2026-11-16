@@ -493,6 +493,7 @@ def demand_plan_edit(request, pk):
                     "form_errors": form_errors,
                     "post_data": request.POST,
                     "can_edit": _user_can_edit(request.user),
+                    "can_delete_draft": _user_can_edit(request.user),
                 },
             )
 
@@ -533,6 +534,7 @@ def demand_plan_edit(request, pk):
             "is_new": False,
             "is_readonly": False,
             "can_edit": _user_can_edit(request.user),
+            "can_delete_draft": _user_can_edit(request.user),
         },
     )
 
@@ -753,3 +755,36 @@ def demand_plan_resubmit(request, pk):
     new_plan = create_resubmission_draft(plan, request.user)
     messages.success(request, f"已创建重报草稿 {new_plan.plan_no}，请编辑后提交")
     return redirect("planning:demand_plan_edit", pk=new_plan.pk)
+
+
+@require_http_methods(["GET", "POST"])
+@login_required
+def demand_plan_delete(request, pk):
+    """删除需求计划草稿（带原因确认页）。"""
+    if not _user_can_edit(request.user):
+        return HttpResponseForbidden("权限不足：只有计划员和信息管理员可以删除草稿")
+
+    plan = get_object_or_404(DemandPlan, pk=pk)
+
+    if plan.status != DemandPlanStatus.DRAFT:
+        messages.error(request, "只有草稿状态的需求计划才能删除")
+        return redirect("planning:demand_plan_detail", pk=pk)
+
+    if request.method == "POST":
+        reason = request.POST.get("reason", "").strip()
+        from apps.core.services.deletion import delete_with_reason
+
+        try:
+            delete_with_reason(plan, request.user, reason)
+        except (ValueError, PermissionError) as e:
+            messages.error(request, str(e))
+            return render(
+                request,
+                "planning/demand_plan_delete.html",
+                {"plan": plan, "error": str(e)},
+            )
+
+        messages.success(request, f"需求计划 {plan.plan_no} 已删除")
+        return redirect("planning:demand_plan_list")
+
+    return render(request, "planning/demand_plan_delete.html", {"plan": plan})

@@ -1,0 +1,21 @@
+{% extends "core/base.html" %}
+
+{% block title %}确认退出{% endblock %}
+
+{% block content %}
+<div style="max-width: 400px; margin: 80px auto; padding: 32px; background: white; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1);">
+    <h2 style="margin: 0 0 24px 0; color: #1a1a1a;">确认退出</h2>
+    <p style="color: #666; margin-bottom: 32px;">您确定要退出系统吗？</p>
+
+    <form method="post" style="margin-bottom: 16px;">
+        {% csrf_token %}
+        <button type="submit" style="width: 100%; padding: 12px; background: #dc3545; color: white; border: none; border-radius: 4px; font-size: 16px; cursor: pointer; font-weight: 500;">
+            确认退出
+        </button>
+    </form>
+
+    <a href="{% url 'planning:demand_plan_list' %}" style="display: block; text-align: center; padding: 12px; background: #f8f9fa; color: #333; text-decoration: none; border-radius: 4px; font-weight: 500;">
+        取消
+    </a>
+</div>
+{% endblock %}

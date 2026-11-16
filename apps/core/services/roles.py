@@ -67,14 +67,28 @@ def ensure_roles() -> None:
     material_add_change_view = _get_perms(material_models, ["add", "change", "view"])
     basic_view_only = _get_perms(basic_models, ["view"])
     material_view_only = _get_perms(material_models, ["view"])
-    planning_add_change_view_delete = _get_perms(planning_models, ["add", "change", "view", "delete"])
+    planning_add_change_view = _get_perms(planning_models, ["add", "change", "view"])
     planning_view_only = _get_perms(planning_models, ["view"])
 
+    basic_delete = _get_perms(basic_models, ["delete"])
+    material_delete = _get_perms(material_models, ["delete"])
+    demand_plan = apps.get_model("planning", "DemandPlan")
+    demand_plan_delete = _get_perms([demand_plan], ["delete"])
+
     planner, _ = Group.objects.get_or_create(name=PLANNER)
-    planner.permissions.set(basic_add_change_view + material_add_change_view + planning_add_change_view_delete)
+    planner.permissions.set(
+        basic_add_change_view
+        + material_add_change_view
+        + planning_add_change_view
+        + basic_delete
+        + material_delete
+        + demand_plan_delete
+    )
 
     info_admin, _ = Group.objects.get_or_create(name=INFO_ADMIN)
-    info_admin.permissions.set(basic_add_change_view + material_view_only + planning_add_change_view_delete)
+    info_admin.permissions.set(
+        basic_add_change_view + material_view_only + planning_add_change_view + demand_plan_delete
+    )
 
     keeper, _ = Group.objects.get_or_create(name=KEEPER)
     keeper.permissions.set(basic_view_only + material_view_only + planning_view_only)

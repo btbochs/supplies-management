@@ -161,7 +161,8 @@ class TestDeleteEdgeCases:
         response = client.post(_delete_url(att.pk), {"reason": "测试"})
         assert response.status_code == 404
 
-    def test_delete_last_evidence_rejected(self, t10_planner, t10_demand_plan, attachment_root, pdf_content):
+    def test_delete_any_evidence_rejected(self, t10_planner, t10_demand_plan, attachment_root, pdf_content):
+        """T10b: 任何作废依据都不能删除。"""
         gid = uuid.uuid4()
         att = _create_attachment(
             t10_demand_plan, t10_planner, pdf_content, att_type=AttachmentType.CHANGE_EVIDENCE, group_id=gid
@@ -176,9 +177,9 @@ class TestDeleteEdgeCases:
         client = Client()
         _login_and_set_project(client, t10_planner, t10_demand_plan.project)
         response = client.post(_delete_url(att.pk), {"reason": "删除依据"})
-        assert response.status_code == 400
+        assert response.status_code == 403
         body = response.json()
-        assert "最后一份" in body["error"] or "依据" in body["error"]
+        assert "不可删除" in body["error"] or "作废依据" in body["error"]
 
     def test_nonexistent_attachment_404(self, t10_planner, t10_project, attachment_root):
         client = Client()

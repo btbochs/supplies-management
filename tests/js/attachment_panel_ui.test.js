@@ -650,7 +650,7 @@ describe('作废依据标注', function () {
                 size: 2048,
                 uploaded_by: '李四',
                 uploaded_at: '2026-11-13T10:00:00Z',
-                can_delete: true,
+                can_delete: false,
                 can_preview: true,
                 remark: '',
                 group_id: 'abc-123',
@@ -670,6 +670,87 @@ describe('作废依据标注', function () {
     var listEl = env.win.document.getElementById('attachment-list');
     assert(listEl.innerHTML.indexOf('作废依据') !== -1, '应显示"作废依据"标注');
     assert(listEl.innerHTML.indexOf('2026-11-13') !== -1, '应显示作废时间');
+    env.dom.window.close();
+  });
+
+  // T10b: 作废依据不显示删除按钮
+  test('T10b: 作废依据不显示删除按钮，显示不可删除', async function () {
+    var env = createEnv();
+    mockFetch(env.win, async function () {
+      return {
+        ok: true,
+        status: 200,
+        json: async function () {
+          return {
+            attachments: [
+              {
+                id: 1,
+                original_name: 'evidence.pdf',
+                attachment_type: 'change_evidence',
+                attachment_type_display: '变更依据',
+                size: 2048,
+                uploaded_by: '李四',
+                uploaded_at: '2026-11-13T10:00:00Z',
+                can_delete: false,
+                can_preview: true,
+                remark: '',
+                group_id: 'abc-123',
+                is_cancellation_evidence: true,
+                cancellation_date: '2026-11-13 10:00',
+              },
+            ],
+            can_upload: true,
+          };
+        },
+      };
+    });
+
+    initPanel(env);
+    await wait(50);
+
+    var listEl = env.win.document.getElementById('attachment-list');
+    assert(listEl.innerHTML.indexOf('btn-delete') === -1, '作废依据不应有删除按钮');
+    assert(listEl.innerHTML.indexOf('不可删除') !== -1, '应显示"不可删除"标注');
+    env.dom.window.close();
+  });
+
+  // T10b: 普通附件仍显示删除按钮
+  test('T10b: 普通附件仍显示删除按钮', async function () {
+    var env = createEnv();
+    mockFetch(env.win, async function () {
+      return {
+        ok: true,
+        status: 200,
+        json: async function () {
+          return {
+            attachments: [
+              {
+                id: 1,
+                original_name: 'normal.pdf',
+                attachment_type: 'other',
+                attachment_type_display: '其他',
+                size: 1024,
+                uploaded_by: '李四',
+                uploaded_at: '2026-11-13T10:00:00Z',
+                can_delete: true,
+                can_preview: true,
+                remark: '',
+                group_id: null,
+                is_cancellation_evidence: false,
+              },
+            ],
+            can_upload: true,
+          };
+        },
+      };
+    });
+
+    initPanel(env);
+    await wait(50);
+
+    var listEl = env.win.document.getElementById('attachment-list');
+    assert(listEl.innerHTML.indexOf('btn-delete') !== -1, '普通附件应显示删除按钮');
+    assert(listEl.innerHTML.indexOf('不可删除') === -1, '普通附件不应显示"不可删除"');
     env.dom.window.close();
   });
 });

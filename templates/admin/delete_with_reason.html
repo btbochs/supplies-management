@@ -1,0 +1,33 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block title %}确认删除{% endblock %}
+
+{% block content %}
+<form method="post">{% csrf_token %}
+<p>请确认是否要删除以下 {{ objects_name }}：</p>
+
+<ul>
+{% for obj in queryset %}
+  <li>{{ obj }}</li>
+{% endfor %}
+</ul>
+
+<fieldset class="module aligned">
+  <div class="form-row">
+    <label for="id_reason">删除原因（必填，至少2个字）：</label>
+    <textarea name="reason" id="id_reason" rows="3" cols="60" required></textarea>
+  </div>
+</fieldset>
+
+<input type="hidden" name="action" value="delete_with_reason_action" />
+{% for obj in queryset %}
+<input type="hidden" name="{{ action_checkbox_name }}" value="{{ obj.pk }}" />
+{% endfor %}
+
+<div class="submit-row">
+  <input type="submit" name="post" value="yes" class="default" />
+  <a href="../" class="button cancel-link">取消</a>
+</div>
+</form>
+{% endblock %}
