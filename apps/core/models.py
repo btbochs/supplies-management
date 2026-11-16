@@ -53,6 +53,7 @@ class Team(models.Model):
     team_name = models.CharField("班组名称", max_length=100)
     leader = models.CharField("班组负责人", max_length=50, blank=True, default="")
     discipline = models.CharField("专业", max_length=20, choices=TeamDiscipline.choices, blank=True, default="")
+    is_active = models.BooleanField("启用", default=True)
     remark = models.TextField("备注", blank=True, default="")
 
     class Meta:
@@ -65,11 +66,12 @@ class Team(models.Model):
 
 class DictCategory(models.Model):
     parent = models.ForeignKey(
-        "self", on_delete=models.CASCADE, verbose_name="上级分类", null=True, blank=True, related_name="children"
+        "self", on_delete=models.PROTECT, verbose_name="上级分类", null=True, blank=True, related_name="children"
     )
     category_code = models.CharField("分类编码", max_length=50)
     category_name = models.CharField("分类名称", max_length=100)
     level = models.PositiveSmallIntegerField("层级", default=1)
+    is_active = models.BooleanField("启用", default=True)
 
     class Meta:
         verbose_name = "物资分类"
@@ -89,6 +91,7 @@ class DictCategory(models.Model):
 class DictWarehouse(models.Model):
     project = models.ForeignKey(Project, on_delete=models.PROTECT, verbose_name="项目", related_name="warehouses")
     warehouse_name = models.CharField("仓库名称", max_length=100)
+    is_active = models.BooleanField("启用", default=True)
     remark = models.TextField("备注", blank=True, default="")
 
     class Meta:
@@ -267,8 +270,9 @@ class MaterialMaster(models.Model):
 
 
 class MaterialAlias(models.Model):
-    material = models.ForeignKey(MaterialMaster, on_delete=models.CASCADE, verbose_name="物资", related_name="aliases")
+    material = models.ForeignKey(MaterialMaster, on_delete=models.PROTECT, verbose_name="物资", related_name="aliases")
     alias_name = models.CharField("现场别名", max_length=100)
+    is_active = models.BooleanField("启用", default=True)
     remark = models.TextField("备注", blank=True, default="")
 
     class Meta:
@@ -285,13 +289,14 @@ class MaterialAlias(models.Model):
 class MaterialUnitConversion(models.Model):
     material = models.ForeignKey(
         MaterialMaster,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         verbose_name="物资",
         related_name="unit_conversions",
     )
     site_unit = models.CharField("现场单位", max_length=20)
     base_unit = models.CharField("计量单位", max_length=20)
     theoretical_weight_per_site_unit = models.DecimalField("理论重量", max_digits=12, decimal_places=4)
+    is_active = models.BooleanField("启用", default=True)
     remark = models.TextField("备注", blank=True, default="")
 
     class Meta:
@@ -331,6 +336,7 @@ class DrawingInfo(models.Model):
     drawing_version = models.CharField("图纸版本", max_length=20, blank=True, default="")
     purpose = models.CharField("用途", max_length=200, blank=True, default="")
     upload_date = models.DateField("上传日期", null=True, blank=True)
+    is_active = models.BooleanField("启用", default=True)
     remark = models.TextField("备注", blank=True, default="")
 
     class Meta:
@@ -348,6 +354,7 @@ class DictPressurePipeGrade(models.Model):
     grade_code = models.CharField("等级代号", max_length=20, unique=True)
     grade_name = models.CharField("等级名称", max_length=100)
     default_required_documents = models.TextField("默认所需资料", blank=True, default="")
+    is_active = models.BooleanField("启用", default=True)
     remark = models.TextField("备注", blank=True, default="")
 
     class Meta:
@@ -374,3 +381,68 @@ class SystemSetting(models.Model):
 
     def __str__(self) -> str:
         return f"{self.key} = {self.value}"
+
+
+class DeletionLogQuerySet(models.QuerySet):
+    """删除日志的 QuerySet，禁止 update 和 delete。"""
+
+    def delete(self):
+        raise PermissionError("删除日志不可删除")
+
+    def update(self, **kwargs):
+        raise PermissionError("删除日志不可修改")
+
+
+class DeletionLogManager(models.Manager):
+    """删除日志的 Manager，使用自定义 QuerySet。"""
+
+    def get_queryset(self):
+        return DeletionLogQuerySet(self.model, using=self._db)
+
+
+class DeletionLog(models.Model):
+    """
+    删除日志，记录所有物理删除操作。
+
+    不可修改、不可删除（包括 queryset.update/delete）。
+    """
+
+    object_type = models.CharField("对象类型", max_length=100)
+    object_id = models.PositiveBigIntegerField("对象编号")
+    object_name = models.CharField("对象名称", max_length=500)
+    snapshot = models.JSONField("快照", default=dict)
+    project = models.ForeignKey(
+        Project,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        verbose_name="所属项目",
+        related_name="deletion_logs",
+    )
+    reason = models.TextField("删除原因")
+    deleted_by = models.ForeignKey(
+        "auth.User",
+        on_delete=models.SET_NULL,
+        null=True,
+        verbose_name="删除人",
+        related_name="deletion_logs",
+    )
+    deleted_at = models.DateTimeField("删除时间", auto_now_add=True)
+
+    objects = DeletionLogManager()
+
+    class Meta:
+        verbose_name = "删除日志"
+        verbose_name_plural = "删除日志"
+        ordering = ["-deleted_at"]
+
+    def __str__(self) -> str:
+        return f"{self.object_type} #{self.object_id} - {self.object_name}"
+
+    def save(self, *args, **kwargs):
+        if self.pk is not None:
+            raise PermissionError("删除日志不可修改")
+        super().save(*args, **kwargs)
+
+    def delete(self, using=None, keep_parents=False):
+        raise PermissionError("删除日志不可删除")
