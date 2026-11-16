@@ -23,8 +23,10 @@ package = false
 
 [dependency-groups]
 dev = [
+    "playwright>=1.65.2",
     "pytest>=8",
     "pytest-django>=4.9",
+    "pytest-playwright>=0.10.0",
     "pytest-xdist>=3.8.0",
     "ruff>=0.7",
 ]
@@ -35,6 +37,7 @@ pythonpath = ["."]
 testpaths = ["tests"]
 python_files = ["test_*.py"]
 addopts = "-ra --strict-markers"
+markers = ["e2e: 端到端冒烟测试（需要浏览器）"]
 
 [tool.ruff]
 target-version = "py313"
