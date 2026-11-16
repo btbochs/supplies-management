@@ -8,7 +8,7 @@
 <ul>
   {% for project in projects %}
   <li>
-    <form method="post" action="{% url 'project_select' %}">
+    <form method="post" action="{% url 'planning:project_select' %}">
       {% csrf_token %}
       <input type="hidden" name="project_id" value="{{ project.pk }}" />
       <button type="submit">{{ project.project_code }} - {{ project.project_name }}</button>
