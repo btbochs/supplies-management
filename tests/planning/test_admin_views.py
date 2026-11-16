@@ -41,30 +41,27 @@ def _set_project(client: Client, plan: DemandPlan) -> None:
 
 
 class TestButtonVisibility:
-    def test_draft_planner_sees_submit_only(self, draft_plan_with_material, superuser):
+    """后台 change_view 现在重定向到自定义页面，按钮可见性由自定义页面测试覆盖。"""
+
+    def test_draft_redirects_to_edit_page(self, draft_plan_with_material, superuser):
         client = Client()
         client.force_login(superuser)
         _set_project(client, draft_plan_with_material)
         url = CHANGE_URL_TPL.format(draft_plan_with_material.pk)
         response = client.get(url)
-        assert response.status_code == 200
-        content = response.content.decode()
-        assert "提交</button>" in content
-        assert "作废</a>" not in content
-        assert "重报</button>" not in content
+        assert response.status_code == 302
+        assert f"/planning/demand-plan/{draft_plan_with_material.pk}/edit/" in response["Location"]
 
-    def test_submitted_planner_sees_cancel_and_resubmit(self, submitted_plan, superuser):
+    def test_submitted_redirects_to_detail_page(self, submitted_plan, superuser):
         client = Client()
         client.force_login(superuser)
         _set_project(client, submitted_plan)
         url = CHANGE_URL_TPL.format(submitted_plan.pk)
         response = client.get(url)
-        assert response.status_code == 200
-        content = response.content.decode()
-        assert "作废</a>" in content
-        assert "重报</button>" in content
+        assert response.status_code == 302
+        assert response["Location"].endswith(f"/planning/demand-plan/{submitted_plan.pk}/")
 
-    def test_cancelled_plan_no_buttons(self, submitted_plan, superuser):
+    def test_cancelled_redirects_to_detail_page(self, submitted_plan, superuser):
         from apps.planning.services.demand_plan import cancel_plan
 
         cancel_plan(submitted_plan, superuser, CancellationReasonType.OTHER, "全部作废")
@@ -73,30 +70,16 @@ class TestButtonVisibility:
         _set_project(client, submitted_plan)
         url = CHANGE_URL_TPL.format(submitted_plan.pk)
         response = client.get(url)
-        assert response.status_code == 200
-        content = response.content.decode()
-        assert "提交</button>" not in content
-        assert "作废</a>" not in content
-        assert "重报</button>" not in content
+        assert response.status_code == 302
+        assert response["Location"].endswith(f"/planning/demand-plan/{submitted_plan.pk}/")
 
-    def test_keeper_sees_no_buttons_draft(self, draft_plan_with_material, keeper_user):
-        """仓库管理员无法访问后台，因此看不到任何按钮"""
+    def test_keeper_cannot_access_admin(self, draft_plan_with_material, keeper_user):
+        """仓库管理员无法访问后台"""
         client = Client()
         client.force_login(keeper_user)
         _set_project(client, draft_plan_with_material)
         url = CHANGE_URL_TPL.format(draft_plan_with_material.pk)
         response = client.get(url)
-        # 仓库管理员无法访问后台，返回 403
-        assert response.status_code == 403
-
-    def test_keeper_sees_no_buttons_submitted(self, submitted_plan, keeper_user):
-        """仓库管理员无法访问后台，因此看不到任何按钮"""
-        client = Client()
-        client.force_login(keeper_user)
-        _set_project(client, submitted_plan)
-        url = CHANGE_URL_TPL.format(submitted_plan.pk)
-        response = client.get(url)
-        # 仓库管理员无法访问后台，返回 403
         assert response.status_code == 403
 
 
@@ -277,72 +260,6 @@ class TestResubmitFlow:
         assert submitted_plan.status == DemandPlanStatus.CANCELLED
 
 
-class TestMaterialRequired:
-    def test_inline_item_without_material_rejected(self, draft_plan_with_material, superuser):
-        client = Client()
-        client.force_login(superuser)
-        _set_project(client, draft_plan_with_material)
-        url = CHANGE_URL_TPL.format(draft_plan_with_material.pk)
-
-        existing_items = list(draft_plan_with_material.items.all())
-        post_data = {
-            "project": draft_plan_with_material.project.pk,
-            "team": draft_plan_with_material.team.pk,
-            "drawing": draft_plan_with_material.drawing.pk,
-            "submitted_by": draft_plan_with_material.submitted_by,
-            "entered_by": draft_plan_with_material.entered_by.pk,
-            "status": draft_plan_with_material.status,
-            "group_system_demand_no": "",
-            "remark": "",
-            "items-TOTAL_FORMS": "2",
-            "items-INITIAL_FORMS": str(len(existing_items)),
-            "items-MIN_NUM_FORMS": "0",
-            "items-MAX_NUM_FORMS": "1000",
-        }
-
-        for i, existing in enumerate(existing_items):
-            post_data[f"items-{i}-id"] = existing.pk
-            post_data[f"items-{i}-demand_plan"] = draft_plan_with_material.pk
-            post_data[f"items-{i}-material"] = existing.material.pk
-            post_data[f"items-{i}-spec_text_snapshot"] = existing.spec_text_snapshot
-            post_data[f"items-{i}-qty"] = str(existing.qty)
-            post_data[f"items-{i}-unit"] = existing.unit
-            post_data[f"items-{i}-need_date"] = ""
-            post_data[f"items-{i}-is_pressure_pipe"] = ""
-            post_data[f"items-{i}-pressure_pipe_grade"] = ""
-            post_data[f"items-{i}-required_documents_note"] = ""
-            post_data[f"items-{i}-brand_or_special_requirement"] = ""
-            post_data[f"items-{i}-approval_status"] = "pending"
-            post_data[f"items-{i}-current_submission_no"] = ""
-            post_data[f"items-{i}-remark"] = ""
-            post_data[f"items-{i}-DELETE"] = ""
-
-        new_idx = len(existing_items)
-        post_data[f"items-{new_idx}-demand_plan"] = draft_plan_with_material.pk
-        post_data[f"items-{new_idx}-material"] = ""
-        post_data[f"items-{new_idx}-spec_text_snapshot"] = ""
-        post_data[f"items-{new_idx}-qty"] = "10"
-        post_data[f"items-{new_idx}-unit"] = "米"
-        post_data[f"items-{new_idx}-need_date"] = ""
-        post_data[f"items-{new_idx}-is_pressure_pipe"] = ""
-        post_data[f"items-{new_idx}-pressure_pipe_grade"] = ""
-        post_data[f"items-{new_idx}-required_documents_note"] = ""
-        post_data[f"items-{new_idx}-brand_or_special_requirement"] = ""
-        post_data[f"items-{new_idx}-approval_status"] = "pending"
-        post_data[f"items-{new_idx}-current_submission_no"] = ""
-        post_data[f"items-{new_idx}-remark"] = ""
-        post_data[f"items-{new_idx}-DELETE"] = ""
-
-        post_data["_save"] = "保存"
-
-        response = client.post(url, post_data)
-        assert response.status_code == 200
-        content = response.content.decode()
-        assert (
-            "该字段是必填项" in content or "required" in content.lower() or "不能为空" in content or "请选择" in content
-        )
-
-
 class TestSubmittedPlanSpecSnapshot:
     def test_spec_snapshot_in_item_edit_page(self, submitted_plan, superuser):
         client = Client()
@@ -357,30 +274,31 @@ class TestSubmittedPlanSpecSnapshot:
         assert "Φ159×6" in content
         assert "规格快照" in content
 
-    def test_edit_link_present_in_inline(self, submitted_plan, superuser):
+    def test_detail_page_shows_items(self, submitted_plan, superuser):
+        """自定义详情页 显示明细"""
         client = Client()
         client.force_login(superuser)
         _set_project(client, submitted_plan)
-        url = CHANGE_URL_TPL.format(submitted_plan.pk)
+        url = f"/planning/demand-plan/{submitted_plan.pk}/"
         response = client.get(url)
         assert response.status_code == 200
         content = response.content.decode()
-        assert "编辑</a>" in content
+        assert "无缝钢管" in content
 
 
 class TestMaterialDropdownDisplay:
-    def test_material_dropdown_shows_full_info(self, draft_plan_with_material, superuser):
-        """物资下拉框应显示：编码 | 名称 | 规格型号 | 材质 | 标准号"""
+    def test_material_info_shown_on_edit_page(self, draft_plan_with_material, superuser):
+        """编辑页应显示物资信息"""
         client = Client()
         client.force_login(superuser)
         _set_project(client, draft_plan_with_material)
-        url = CHANGE_URL_TPL.format(draft_plan_with_material.pk)
+        url = f"/planning/demand-plan/{draft_plan_with_material.pk}/edit/"
         response = client.get(url)
         assert response.status_code == 200
         content = response.content.decode()
         material = draft_plan_with_material.items.first().material
-        expected = f"{material.material_code} | {material.name} | {material.spec_model} | {material.material_texture} | GB/T 8163-2018"
-        assert expected in content
+        assert material.material_code in content
+        assert material.name in content
 
 
 class TestItemEditPage:
