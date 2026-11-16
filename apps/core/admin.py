@@ -52,14 +52,18 @@ class MaterialMasterForm(forms.ModelForm):
 
 @admin.register(Project)
 class ProjectAdmin(DeleteWithReasonMixin, DeactivateMixin, admin.ModelAdmin):
-    list_display = ("project_code", "project_name", "status", "start_date", "end_date", "is_active_display")
-    list_filter = ("status", "is_active")
+    list_display = ("project_code", "project_name", "status", "start_date", "end_date")
+    list_filter = ("status",)
     search_fields = ("project_code", "project_name")
     actions = ["deactivate_selected", "delete_with_reason_action"]
 
-    @admin.display(description="启用", boolean=True)
-    def is_active_display(self, obj):
-        return obj.status != "archived"
+    def deactivate_selected(self, request, queryset):
+        from django.utils import timezone
+
+        updated = queryset.update(status="archived", archived_at=timezone.now())
+        self.message_user(request, f"已归档 {updated} 个项目。", messages.SUCCESS)
+
+    deactivate_selected.short_description = "停用（归档）所选"
 
 
 @admin.register(Team)
@@ -87,15 +91,16 @@ class DictWarehouseAdmin(DeleteWithReasonMixin, DeactivateMixin, admin.ModelAdmi
 
 
 @admin.register(StandardReference)
-class StandardReferenceAdmin(DeleteWithReasonMixin, DeactivateMixin, admin.ModelAdmin):
-    list_display = ("standard_no", "standard_name", "status", "replaces_standard", "is_active_display")
+class StandardReferenceAdmin(DeleteWithReasonMixin, admin.ModelAdmin):
+    list_display = ("standard_no", "standard_name", "status", "replaces_standard")
     list_filter = ("status",)
     search_fields = ("standard_no", "standard_name", "standard_family_code")
     actions = ["deactivate_selected", "delete_with_reason_action"]
 
-    @admin.display(description="启用", boolean=True)
-    def is_active_display(self, obj):
-        return obj.status == "active"
+    @admin.action(description="停用（废止）所选")
+    def deactivate_selected(self, request, queryset):
+        updated = queryset.update(status="abolished")
+        self.message_user(request, f"已废止 {updated} 个标准号。", messages.SUCCESS)
 
 
 class MaterialAliasInline(admin.TabularInline):
@@ -148,15 +153,16 @@ class MaterialUnitConversionAdmin(DeleteWithReasonMixin, DeactivateMixin, admin.
 
 
 @admin.register(Supplier)
-class SupplierAdmin(DeleteWithReasonMixin, DeactivateMixin, admin.ModelAdmin):
-    list_display = ("supplier_name", "status", "contact_person", "contact_phone", "is_active_display")
+class SupplierAdmin(DeleteWithReasonMixin, admin.ModelAdmin):
+    list_display = ("supplier_name", "status", "contact_person", "contact_phone")
     list_filter = ("status",)
     search_fields = ("supplier_name", "credit_code", "contact_person")
     actions = ["deactivate_selected", "delete_with_reason_action"]
 
-    @admin.display(description="启用", boolean=True)
-    def is_active_display(self, obj):
-        return obj.status != "disabled"
+    @admin.action(description="停用所选")
+    def deactivate_selected(self, request, queryset):
+        updated = queryset.update(status="disabled")
+        self.message_user(request, f"已停用 {updated} 个供应商。", messages.SUCCESS)
 
 
 @admin.register(DrawingInfo)
