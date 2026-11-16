@@ -24,7 +24,7 @@ class DeleteWithReasonMixin(admin.ModelAdmin):
         actions.pop("delete_selected", None)
         return actions
 
-    @admin.action(description="带原因删除所选")
+    @admin.action(description="带原因删除所选", permissions=["delete"])
     def delete_with_reason_action(self, request, queryset):
         if request.POST.get("post") == "yes":
             reason = request.POST.get("reason", "").strip()
@@ -86,7 +86,7 @@ class DeleteWithReasonMixin(admin.ModelAdmin):
 class DeactivateMixin(admin.ModelAdmin):
     """为基础数据添加"停用所选"动作。"""
 
-    @admin.action(description="停用所选")
+    @admin.action(description="停用所选", permissions=["change"])
     def deactivate_selected(self, request, queryset):
         updated = queryset.update(is_active=False)
         self.message_user(request, f"已停用 {updated} 条记录。", messages.SUCCESS)

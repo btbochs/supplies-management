@@ -83,7 +83,7 @@ def superuser(db):
 
 
 def _get_action_names(model_class):
-    """获取某个模型在后台注册的所有 action 名称。"""
+    """获取某个模型在后台注册的所有 action 名称（超级用户视角）。"""
     from django.contrib.admin.sites import site
     from django.test import RequestFactory
 
@@ -91,6 +91,19 @@ def _get_action_names(model_class):
     rf = RequestFactory()
     request = rf.get("/")
     request.user = type("User", (), {"has_perm": lambda s, x: True, "is_superuser": True})()
+    actions = model_admin.get_actions(request)
+    return set(actions.keys())
+
+
+def _get_action_names_for_user(model_class, user):
+    """获取某个模型在后台对指定用户可见的 action 名称。"""
+    from django.contrib.admin.sites import site
+    from django.test import RequestFactory
+
+    model_admin = site._registry[model_class]
+    rf = RequestFactory()
+    request = rf.get("/")
+    request.user = user
     actions = model_admin.get_actions(request)
     return set(actions.keys())
 
@@ -105,6 +118,42 @@ class TestDeleteSelectedRemoved:
 
     def test_no_delete_selected_in_material_admin(self):
         assert "delete_selected" not in _get_action_names(MaterialMaster)
+
+
+@pytest.mark.django_db
+class TestActionVisibilityByRole:
+    def test_keeper_sees_no_actions_on_supplier(self, keeper):
+        actions = _get_action_names_for_user(Supplier, keeper)
+        assert "delete_with_reason_action" not in actions
+        assert "deactivate_selected" not in actions
+
+    def test_keeper_sees_no_actions_on_team(self, keeper):
+        actions = _get_action_names_for_user(Team, keeper)
+        assert "delete_with_reason_action" not in actions
+        assert "deactivate_selected" not in actions
+
+    def test_keeper_sees_no_actions_on_material(self, keeper):
+        actions = _get_action_names_for_user(MaterialMaster, keeper)
+        assert "delete_with_reason_action" not in actions
+
+    def test_planner_sees_both_actions_on_team(self, planner):
+        actions = _get_action_names_for_user(Team, planner)
+        assert "delete_with_reason_action" in actions
+        assert "deactivate_selected" in actions
+
+    def test_planner_sees_delete_action_on_supplier(self, planner):
+        actions = _get_action_names_for_user(Supplier, planner)
+        assert "delete_with_reason_action" in actions
+        assert "deactivate_selected" in actions
+
+    def test_info_admin_sees_deactivate_but_not_delete_on_team(self, info_admin):
+        actions = _get_action_names_for_user(Team, info_admin)
+        assert "delete_with_reason_action" not in actions
+        assert "deactivate_selected" in actions
+
+    def test_info_admin_cannot_delete_supplier(self, info_admin):
+        actions = _get_action_names_for_user(Supplier, info_admin)
+        assert "delete_with_reason_action" not in actions
 
 
 @pytest.mark.django_db

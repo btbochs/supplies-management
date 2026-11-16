@@ -57,13 +57,12 @@ class ProjectAdmin(DeleteWithReasonMixin, DeactivateMixin, admin.ModelAdmin):
     search_fields = ("project_code", "project_name")
     actions = ["deactivate_selected", "delete_with_reason_action"]
 
+    @admin.action(description="停用（归档）所选", permissions=["change"])
     def deactivate_selected(self, request, queryset):
         from django.utils import timezone
 
         updated = queryset.update(status="archived", archived_at=timezone.now())
         self.message_user(request, f"已归档 {updated} 个项目。", messages.SUCCESS)
-
-    deactivate_selected.short_description = "停用（归档）所选"
 
 
 @admin.register(Team)
@@ -97,7 +96,7 @@ class StandardReferenceAdmin(DeleteWithReasonMixin, admin.ModelAdmin):
     search_fields = ("standard_no", "standard_name", "standard_family_code")
     actions = ["deactivate_selected", "delete_with_reason_action"]
 
-    @admin.action(description="停用（废止）所选")
+    @admin.action(description="停用（废止）所选", permissions=["change"])
     def deactivate_selected(self, request, queryset):
         updated = queryset.update(status="abolished")
         self.message_user(request, f"已废止 {updated} 个标准号。", messages.SUCCESS)
@@ -159,7 +158,7 @@ class SupplierAdmin(DeleteWithReasonMixin, admin.ModelAdmin):
     search_fields = ("supplier_name", "credit_code", "contact_person")
     actions = ["deactivate_selected", "delete_with_reason_action"]
 
-    @admin.action(description="停用所选")
+    @admin.action(description="停用所选", permissions=["change"])
     def deactivate_selected(self, request, queryset):
         updated = queryset.update(status="disabled")
         self.message_user(request, f"已停用 {updated} 个供应商。", messages.SUCCESS)
