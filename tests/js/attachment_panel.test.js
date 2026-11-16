@@ -95,6 +95,50 @@ const {
   assert(html.includes('删除'));
 }
 
+// T10b: 测试作废依据不显示删除按钮，显示"不可删除"
+{
+  const attachments = [
+    {
+      id: 1,
+      original_name: 'evidence.pdf',
+      size: 1024,
+      uploaded_by: '张三',
+      uploaded_at: '2026-11-13T10:00:00Z',
+      can_delete: false,
+      can_preview: true,
+      is_cancellation_evidence: true,
+      cancellation_date: '2026-11-13 10:00',
+      attachment_type: 'change_evidence',
+      attachment_type_display: '变更依据',
+    },
+  ];
+  const html = renderAttachmentList(attachments);
+  assert(html.includes('作废依据'));
+  assert(html.includes('不可删除'));
+  assert(!html.includes('btn-delete'));
+}
+
+// T10b: 测试普通附件不显示"不可删除"
+{
+  const attachments = [
+    {
+      id: 1,
+      original_name: 'normal.pdf',
+      size: 1024,
+      uploaded_by: '张三',
+      uploaded_at: '2026-11-13T10:00:00Z',
+      can_delete: true,
+      can_preview: true,
+      is_cancellation_evidence: false,
+      attachment_type: 'other',
+      attachment_type_display: '其他',
+    },
+  ];
+  const html = renderAttachmentList(attachments);
+  assert(!html.includes('不可删除'));
+  assert(html.includes('btn-delete'));
+}
+
 // 测试 HTML 转义 - script 标签
 {
   const attachments = [

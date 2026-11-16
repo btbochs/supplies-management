@@ -1,0 +1,39 @@
+{% extends "core/base.html" %}
+
+{% block title %}删除草稿 {{ plan.plan_no }}{% endblock %}
+
+{% block content %}
+<div style="max-width: 600px; margin: 40px auto;">
+    <h2 style="color: var(--color-danger);">确认删除草稿</h2>
+
+    <div style="background: #fff3cd; border: 1px solid #ffc107; border-radius: var(--radius-md); padding: var(--spacing-md); margin-bottom: var(--spacing-md);">
+        <strong>即将删除：</strong>{{ plan.plan_no }}<br>
+        <span style="color: var(--color-text-muted);">班组：{{ plan.team }} · 图号：{{ plan.drawing }} · 明细 {{ plan.items.count }} 行</span>
+    </div>
+
+    {% if error %}
+    <div style="background: #f8d7da; border: 1px solid #f5c6cb; border-radius: var(--radius-md); padding: var(--spacing-md); margin-bottom: var(--spacing-md); color: var(--color-danger);">
+        {{ error }}
+    </div>
+    {% endif %}
+
+    <form method="post">
+        {% csrf_token %}
+        <div style="margin-bottom: var(--spacing-md);">
+            <label for="reason" style="display: block; font-weight: 600; margin-bottom: 4px;">
+                删除原因 <span style="color: var(--color-danger);">*</span>
+            </label>
+            <textarea id="reason" name="reason" rows="3" style="width: 100%; border: 1px solid var(--color-border); border-radius: var(--radius-sm); padding: 8px; font-family: inherit; font-size: var(--font-size-base);" required placeholder="请输入删除原因（至少2个字）"></textarea>
+        </div>
+
+        <div style="display: flex; gap: 12px;">
+            <button type="submit" class="btn btn-danger" style="background: var(--color-danger); color: white; border: none; padding: 8px 24px; border-radius: var(--radius-sm); cursor: pointer;">
+                确认删除
+            </button>
+            <a href="{% url 'planning:demand_plan_edit' plan.pk %}" class="btn" style="padding: 8px 24px;">
+                取消
+            </a>
+        </div>
+    </form>
+</div>
+{% endblock %}

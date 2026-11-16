@@ -227,6 +227,9 @@
     <div class="action-bar-spacer"></div>
     <button type="submit" form="plan-form" class="btn btn-primary" name="action" value="save_draft">保存草稿</button>
     <button type="submit" form="plan-form" class="btn btn-success" name="action" value="submit">提交</button>
+    {% if not is_new and plan.status == "draft" and can_delete_draft %}
+    <a href="{% url 'planning:demand_plan_delete' plan.pk %}" class="btn btn-danger" style="background: var(--color-danger); color: white;">删除草稿</a>
+    {% endif %}
     <a href="{% url 'planning:demand_plan_list' %}" class="btn">返回列表</a>
 </div>
 
