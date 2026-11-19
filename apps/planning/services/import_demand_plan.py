@@ -26,6 +26,7 @@ from apps.core.models import (
     MaterialMaster,
     MaterialStatus,
     Project,
+    Team,
 )
 from apps.core.services.material import (
     normalize_for_lineage,
@@ -85,6 +86,12 @@ TEMPLATE_INSTRUCTIONS = [
 ]
 
 MAX_CELL_LENGTH = 500
+
+
+def _json_default(obj):
+    if isinstance(obj, Decimal):
+        return str(obj)
+    raise TypeError(f"Object of type {obj.__class__.__name__} is not JSON serializable")
 
 
 def generate_import_template() -> bytes:
@@ -563,7 +570,7 @@ def save_staging(
         "parse_result": parse_result,
     }
     json_path = staging_dir / "data.json"
-    json_path.write_text(json.dumps(json_data, ensure_ascii=False, indent=2), encoding="utf-8")
+    json_path.write_text(json.dumps(json_data, ensure_ascii=False, indent=2, default=_json_default), encoding="utf-8")
 
     return staging_id
 
@@ -617,8 +624,7 @@ def cleanup_user_staging(user) -> None:
 
 
 def _get_staging_dir() -> Path:
-    attachment_root = Path(getattr(settings, "ATTACHMENT_ROOT", Path(settings.BASE_DIR) / "media"))
-    return attachment_root.parent / "_import_staging"
+    return Path(getattr(settings, "IMPORT_STAGING_ROOT", Path(settings.BASE_DIR) / "var" / "import_staging"))
 
 
 def check_duplicate_file(sha256: str, project: Project) -> dict[str, Any] | None:
@@ -634,4 +640,223 @@ def check_duplicate_file(sha256: str, project: Project) -> dict[str, Any] | None
             "import_date": existing.import_date.strftime("%Y-%m-%d %H:%M"),
             "imported_by": existing.imported_by.get_username(),
         }
+    return None
+
+
+def confirm_import(
+    staging_id: str,
+    user,
+    project: Project,
+    exclusions: list[int],
+    selections: dict[int, int],
+) -> dict[str, Any]:
+    """确认导入：创建批次、草稿、明细，挂原始文件附件。
+
+    exclusions: 被排除的行号列表
+    selections: 用户选择的物资 {excel_row: material_pk}
+
+    返回 {"batch": DemandPlanImportBatch, "plan": DemandPlan, "excluded_count": int}
+    """
+    from django.db import transaction
+
+    from apps.attachments.models import AttachmentType
+    from apps.attachments.services.attachment import upload_attachment
+    from apps.planning.models import (
+        ApprovalStatus,
+        DemandPlan,
+        DemandPlanImportBatch,
+        DemandPlanItem,
+    )
+
+    staging_data = load_staging(staging_id, user, project)
+    if staging_data is None:
+        raise ValidationError("导入数据已过期或不存在，请重新上传")
+
+    parse_result = staging_data["parse_result"]
+    file_content = staging_data["file_content"]
+    file_sha256 = staging_data["file_sha256"]
+    team_id = staging_data["team_id"]
+    applicant = staging_data["applicant"]
+
+    if not parse_result.get("drawing_check", {}).get("ok", False):
+        raise ValidationError("文件图号检查未通过，请重新上传")
+
+    rows = parse_result.get("rows", [])
+    total_rows = len(rows)
+
+    mat_index = build_material_index()
+    grades_map = _find_grades()
+
+    valid_rows = []
+    excluded_rows = []
+    for row in rows:
+        excel_row = row["excel_row"]
+        if excel_row in exclusions:
+            excluded_rows.append(row)
+            continue
+
+        if row.get("errors"):
+            excluded_rows.append(row)
+            continue
+
+        match_status = row.get("match_status", "")
+        material = None
+
+        if match_status == "matched":
+            name = row.get("material_name", "")
+            spec = row.get("spec_model", "")
+            texture = row.get("texture", "")
+            std_no = row.get("std_no", "")
+            candidates = mat_index.find_candidates(name, spec, texture, std_no)
+            if len(candidates) == 1:
+                material = candidates[0]
+            elif len(candidates) > 1:
+                if excel_row in selections:
+                    mat = _get_material_by_pk(selections[excel_row], candidates)
+                    if mat:
+                        material = mat
+                    else:
+                        raise ValidationError(f"第 {excel_row} 行：提交的物资不在候选列表中")
+                else:
+                    raise ValidationError(f"第 {excel_row} 行：多个候选物资，请选择一个")
+            else:
+                if excel_row in selections:
+                    mat = MaterialMaster.objects.filter(pk=selections[excel_row], status=MaterialStatus.ACTIVE).first()
+                    if mat:
+                        material = mat
+                    else:
+                        raise ValidationError(f"第 {excel_row} 行：选择的物资无效")
+                else:
+                    raise ValidationError(f"第 {excel_row} 行：物资匹配失败，请重新上传")
+
+        elif match_status == "needs_selection":
+            if excel_row not in selections:
+                raise ValidationError(f"第 {excel_row} 行：需要选择物资")
+            orig_candidates = [c["pk"] for c in row.get("candidates", [])]
+            if selections[excel_row] not in orig_candidates:
+                raise ValidationError(f"第 {excel_row} 行：选择的物资不在候选列表中")
+            material = MaterialMaster.objects.filter(pk=selections[excel_row], status=MaterialStatus.ACTIVE).first()
+            if not material:
+                raise ValidationError(f"第 {excel_row} 行：选择的物资无效")
+
+        elif match_status == "unmatched":
+            if excel_row not in selections:
+                raise ValidationError(f"第 {excel_row} 行：未匹配物资，请选择或排除")
+            material = MaterialMaster.objects.filter(pk=selections[excel_row], status=MaterialStatus.ACTIVE).first()
+            if not material:
+                raise ValidationError(f"第 {excel_row} 行：选择的物资无效或已停用")
+
+        if material is None:
+            raise ValidationError(f"第 {excel_row} 行：无法确定物资")
+
+        row["_material"] = material
+        valid_rows.append(row)
+
+    if not valid_rows:
+        raise ValidationError("没有可导入的有效行")
+
+    drawing_no = None
+    for row in valid_rows:
+        dn = row.get("drawing_no", "").strip()
+        if dn:
+            drawing_no = dn
+            break
+
+    drawings_map = _find_drawings(project)
+    drawing_obj = drawings_map.get(normalize_for_lineage(drawing_no or ""))
+    if not drawing_obj:
+        raise ValidationError("图号未登记或已停用")
+
+    team = Team.objects.filter(pk=team_id, project=project).first()
+    if not team:
+        raise ValidationError("班组不存在或不属于当前项目")
+
+    with transaction.atomic():
+        batch = DemandPlanImportBatch.objects.create(
+            project=project,
+            team=team,
+            applicant=applicant,
+            source_file_name=parse_result.get("filename", ""),
+            source_sha256=file_sha256,
+            imported_by=user,
+            total_rows=total_rows,
+            imported_rows=len(valid_rows),
+            excluded_rows=len(excluded_rows),
+            report={
+                "excluded": [
+                    {
+                        "excel_row": r["excel_row"],
+                        "reason": "; ".join(e.get("error", "") for e in r.get("errors", [])) or "用户排除",
+                    }
+                    for r in excluded_rows
+                ],
+            },
+        )
+
+        plan = DemandPlan.objects.create(
+            project=project,
+            team=team,
+            drawing=drawing_obj,
+            submitted_by=applicant,
+            entered_by=user,
+        )
+
+        batch.demand_plan = plan
+        batch.save(update_fields=["demand_plan"])
+
+        for line_no, row in enumerate(valid_rows, 1):
+            material = row["_material"]
+            is_pp = row.get("is_pressure_pipe", False)
+            grade = None
+            required_docs = ""
+            if is_pp:
+                grade_code = row.get("grade_code", "")
+                grade = grades_map.get(normalize_for_lineage(grade_code))
+                if grade:
+                    required_docs = grade.default_required_documents
+
+            qty = row.get("qty")
+            if isinstance(qty, str):
+                qty = Decimal(qty)
+            need_date_str = row.get("need_date")
+            need_date = datetime.strptime(need_date_str, "%Y-%m-%d").date() if need_date_str else None
+
+            DemandPlanItem.objects.create(
+                demand_plan=plan,
+                line_no=line_no,
+                material=material,
+                qty=qty,
+                unit=material.base_unit,
+                need_date=need_date,
+                is_pressure_pipe=is_pp,
+                pressure_pipe_grade=grade,
+                required_documents_note=required_docs,
+                approval_status=ApprovalStatus.PENDING,
+                remark=row.get("remark", ""),
+                import_batch=batch,
+            )
+
+        upload_attachment(
+            obj=batch,
+            user=user,
+            file_content=file_content,
+            filename=parse_result.get("filename", "import.xlsx"),
+            attachment_type=AttachmentType.IMPORT_SOURCE,
+            project=project,
+        )
+
+    cleanup_staging(staging_id, user)
+
+    return {
+        "batch": batch,
+        "plan": plan,
+        "excluded_count": len(excluded_rows),
+        "excluded_rows": excluded_rows,
+    }
+
+
+def _get_material_by_pk(pk: int, candidates: list) -> MaterialMaster | None:
+    for m in candidates:
+        if m.pk == pk:
+            return m
     return None

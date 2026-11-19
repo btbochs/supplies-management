@@ -202,6 +202,16 @@
             <label>提交时间</label>
             <div class="form-control-plaintext">{{ plan.submit_date|date:"Y-m-d H:i"|default:"—" }}</div>
         </div>
+        {% if plan.import_batch %}
+        <div class="form-group" style="grid-column: span 2;">
+            <label>来源</label>
+            <div class="form-control-plaintext">
+                导入批次 · {{ plan.import_batch.source_file_name }}
+                · {{ plan.import_batch.imported_by.username }}
+                · {{ plan.import_batch.import_date|date:"Y-m-d H:i" }}
+            </div>
+        </div>
+        {% endif %}
 
         <!-- 行3 -->
         <div class="form-group">

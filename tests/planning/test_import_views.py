@@ -1,0 +1,450 @@
+"""T4: 需求计划导入视图测试。"""
+
+from __future__ import annotations
+
+import io
+
+import pytest
+from django.contrib.auth.models import Group, User
+from django.test import Client
+
+from apps.core.models import (
+    DrawingInfo,
+    MaterialMaster,
+    MaterialStatus,
+    Project,
+    ProjectStatus,
+    StandardReference,
+    StandardStatus,
+    Team,
+)
+from apps.planning.models import DemandPlan, DemandPlanImportBatch
+from apps.planning.services.import_demand_plan import parse_import_excel, save_staging
+
+DEFAULT_HEADERS = [
+    "图号",
+    "用途",
+    "物资名称",
+    "规格型号",
+    "材质",
+    "标准号",
+    "计量单位",
+    "数量",
+    "需用日期",
+    "压力管道",
+    "压力管道等级",
+    "备注",
+]
+
+
+def _make_workbook(rows: list[list], headers: list[str] | None = None) -> bytes:
+    from openpyxl import Workbook
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "需求计划"
+    if headers:
+        ws.append(headers)
+    for row in rows:
+        ws.append(row)
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def _good_row(**overrides):
+    defaults = {
+        "drawing": "J1001",
+        "purpose": "主体结构",
+        "name": "无缝钢管",
+        "spec": "Φ159×6",
+        "texture": "20",
+        "std": "GB/T 8163-2018",
+        "unit": "米",
+        "qty": "100",
+        "need_date": "2026-12-01",
+        "pp": "否",
+        "grade": "",
+        "remark": "",
+    }
+    defaults.update(overrides)
+    d = defaults
+    return [
+        d["drawing"],
+        d["purpose"],
+        d["name"],
+        d["spec"],
+        d["texture"],
+        d["std"],
+        d["unit"],
+        d["qty"],
+        d["need_date"],
+        d["pp"],
+        d["grade"],
+        d["remark"],
+    ]
+
+
+@pytest.fixture
+def import_project(db):
+    return Project.objects.create(project_name="导入视图测试项目", project_code="IV", status=ProjectStatus.ACTIVE)
+
+
+@pytest.fixture
+def import_team(import_project):
+    return Team.objects.create(project=import_project, team_name="安装一班")
+
+
+@pytest.fixture
+def import_drawing(import_project):
+    return DrawingInfo.objects.create(project=import_project, drawing_no="J1001", purpose="主体结构")
+
+
+@pytest.fixture
+def import_std(db):
+    return StandardReference.objects.create(
+        standard_family_code="GB 8163",
+        standard_no="GB/T 8163-2018",
+        standard_name="输送流体用无缝钢管",
+        status=StandardStatus.ACTIVE,
+    )
+
+
+@pytest.fixture
+def import_material(import_std):
+    m = MaterialMaster(
+        name="无缝钢管",
+        spec_model="Φ159×6",
+        material_texture="20",
+        standard_reference=import_std,
+        base_unit="米",
+        status=MaterialStatus.ACTIVE,
+    )
+    m.save()
+    return m
+
+
+@pytest.fixture
+def import_planner(db):
+    user = User.objects.create_user(username="iv_planner", password="test123", is_staff=True)
+    user.groups.add(Group.objects.get(name="计划员"))
+    return user
+
+
+@pytest.fixture
+def import_info_admin(db):
+    user = User.objects.create_user(username="iv_info", password="test123", is_staff=True)
+    user.groups.add(Group.objects.get(name="信息管理员"))
+    return user
+
+
+@pytest.fixture
+def import_keeper(db):
+    user = User.objects.create_user(username="iv_keeper", password="test123", is_staff=True)
+    user.groups.add(Group.objects.get(name="仓库管理员"))
+    return user
+
+
+def _login_and_set_project(client, user, project):
+    client.force_login(user)
+    session = client.session
+    session["current_project_id"] = project.pk
+    session.save()
+
+
+@pytest.mark.django_db
+class TestImportUploadView:
+    def test_upload_page_planner(self, import_planner, import_project, import_team):
+        client = Client()
+        _login_and_set_project(client, import_planner, import_project)
+        resp = client.get("/planning/import/")
+        assert resp.status_code == 200
+        assert "导入需求计划" in resp.content.decode()
+
+    def test_upload_page_info_admin(self, import_info_admin, import_project, import_team):
+        client = Client()
+        _login_and_set_project(client, import_info_admin, import_project)
+        resp = client.get("/planning/import/")
+        assert resp.status_code == 200
+
+    def test_upload_page_keeper_403(self, import_keeper, import_project, import_team):
+        client = Client()
+        _login_and_set_project(client, import_keeper, import_project)
+        resp = client.get("/planning/import/")
+        assert resp.status_code == 403
+
+    def test_upload_page_unauthenticated(self):
+        client = Client()
+        resp = client.get("/planning/import/")
+        assert resp.status_code == 302
+        assert "login" in resp.url
+
+
+@pytest.mark.django_db
+class TestImportDownloadTemplate:
+    def test_download_template(self, import_planner, import_project):
+        client = Client()
+        _login_and_set_project(client, import_planner, import_project)
+        resp = client.get("/planning/import/template/")
+        assert resp.status_code == 200
+        assert resp["Content-Type"] == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        assert resp["Content-Disposition"] == "attachment; filename=demand_plan_import_template.xlsx"
+
+
+@pytest.mark.django_db
+class TestImportPreviewView:
+    def test_preview_shows_parsed_data(
+        self, import_planner, import_project, import_team, import_drawing, import_material, tmp_path, settings
+    ):
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+        client = Client()
+        _login_and_set_project(client, import_planner, import_project)
+
+        rows = [_good_row()]
+        content = _make_workbook(rows, DEFAULT_HEADERS)
+        parse_result = parse_import_excel(content, "test.xlsx", import_project)
+        staging_id = save_staging(parse_result, content, import_planner, import_project, import_team.pk, "张三")
+
+        resp = client.get(f"/planning/import/preview/{staging_id}/")
+        assert resp.status_code == 200
+        assert "预览导入数据" in resp.content.decode()
+        assert "J1001" in resp.content.decode()
+
+    def test_preview_no_db_write(
+        self, import_planner, import_project, import_team, import_drawing, import_material, tmp_path, settings
+    ):
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+        client = Client()
+        _login_and_set_project(client, import_planner, import_project)
+
+        initial_plans = DemandPlan.objects.count()
+        initial_batches = DemandPlanImportBatch.objects.count()
+
+        rows = [_good_row()]
+        content = _make_workbook(rows, DEFAULT_HEADERS)
+        parse_result = parse_import_excel(content, "test.xlsx", import_project)
+        staging_id = save_staging(parse_result, content, import_planner, import_project, import_team.pk, "张三")
+
+        client.get(f"/planning/import/preview/{staging_id}/")
+        assert DemandPlan.objects.count() == initial_plans
+        assert DemandPlanImportBatch.objects.count() == initial_batches
+
+    def test_preview_expired_redirects(
+        self, import_planner, import_project, import_team, import_drawing, import_material, tmp_path, settings
+    ):
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+        settings.IMPORT_STAGING_HOURS = 0
+
+        client = Client()
+        _login_and_set_project(client, import_planner, import_project)
+
+        rows = [_good_row()]
+        content = _make_workbook(rows, DEFAULT_HEADERS)
+        parse_result = parse_import_excel(content, "test.xlsx", import_project)
+        staging_id = save_staging(parse_result, content, import_planner, import_project, import_team.pk, "张三")
+
+        resp = client.get(f"/planning/import/preview/{staging_id}/")
+        assert resp.status_code == 302
+
+
+@pytest.mark.django_db
+class TestImportConfirmView:
+    def test_confirm_creates_draft(
+        self, import_planner, import_project, import_team, import_drawing, import_material, tmp_path, settings
+    ):
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+        client = Client()
+        _login_and_set_project(client, import_planner, import_project)
+
+        rows = [_good_row()]
+        content = _make_workbook(rows, DEFAULT_HEADERS)
+        parse_result = parse_import_excel(content, "test.xlsx", import_project)
+        staging_id = save_staging(parse_result, content, import_planner, import_project, import_team.pk, "张三")
+
+        resp = client.post(f"/planning/import/confirm/{staging_id}/")
+        assert resp.status_code == 302
+
+        assert DemandPlan.objects.count() == 1
+        plan = DemandPlan.objects.first()
+        assert plan.status == "draft"
+        assert plan.items.count() == 1
+        assert plan.import_batch is not None
+
+    def test_confirm_with_exclusion(
+        self, import_planner, import_project, import_team, import_drawing, import_material, tmp_path, settings
+    ):
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+        client = Client()
+        _login_and_set_project(client, import_planner, import_project)
+
+        rows = [_good_row(), _good_row(qty="200")]
+        content = _make_workbook(rows, DEFAULT_HEADERS)
+        parse_result = parse_import_excel(content, "test.xlsx", import_project)
+        staging_id = save_staging(parse_result, content, import_planner, import_project, import_team.pk, "张三")
+
+        excel_row = parse_result["rows"][1]["excel_row"]
+        resp = client.post(f"/planning/import/confirm/{staging_id}/", {f"exclude_{excel_row}": "1"})
+        assert resp.status_code == 302
+
+        plan = DemandPlan.objects.first()
+        assert plan.items.count() == 1
+
+    def test_confirm_rollback_on_error(
+        self, import_planner, import_project, import_team, import_drawing, import_material, tmp_path, settings
+    ):
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+        client = Client()
+        _login_and_set_project(client, import_planner, import_project)
+
+        rows = [_good_row(name="不存在的物资")]
+        content = _make_workbook(rows, DEFAULT_HEADERS)
+        parse_result = parse_import_excel(content, "test.xlsx", import_project)
+        staging_id = save_staging(parse_result, content, import_planner, import_project, import_team.pk, "张三")
+
+        initial_plans = DemandPlan.objects.count()
+        initial_batches = DemandPlanImportBatch.objects.count()
+
+        excel_row = parse_result["rows"][0]["excel_row"]
+        client.post(f"/planning/import/confirm/{staging_id}/", {f"select_{excel_row}": "999999"})
+        assert DemandPlan.objects.count() == initial_plans
+        assert DemandPlanImportBatch.objects.count() == initial_batches
+
+    def test_confirm_keeper_403(
+        self,
+        import_keeper,
+        import_planner,
+        import_project,
+        import_team,
+        import_drawing,
+        import_material,
+        tmp_path,
+        settings,
+    ):
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+        client = Client()
+        _login_and_set_project(client, import_planner, import_project)
+
+        rows = [_good_row()]
+        content = _make_workbook(rows, DEFAULT_HEADERS)
+        parse_result = parse_import_excel(content, "test.xlsx", import_project)
+        staging_id = save_staging(parse_result, content, import_planner, import_project, import_team.pk, "张三")
+
+        client.force_login(import_keeper)
+        session = client.session
+        session["current_project_id"] = import_project.pk
+        session.save()
+        resp = client.post(f"/planning/import/confirm/{staging_id}/")
+        assert resp.status_code == 403
+
+
+@pytest.mark.django_db
+class TestImportResultView:
+    def test_result_page_shows_plan(
+        self, import_planner, import_project, import_team, import_drawing, import_material, tmp_path, settings
+    ):
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+        client = Client()
+        _login_and_set_project(client, import_planner, import_project)
+
+        rows = [_good_row()]
+        content = _make_workbook(rows, DEFAULT_HEADERS)
+        parse_result = parse_import_excel(content, "test.xlsx", import_project)
+        staging_id = save_staging(parse_result, content, import_planner, import_project, import_team.pk, "张三")
+
+        client.post(f"/planning/import/confirm/{staging_id}/")
+        plan = DemandPlan.objects.first()
+
+        resp = client.get(f"/planning/import/result/{plan.pk}/")
+        assert resp.status_code == 200
+        assert plan.plan_no.encode() in resp.content
+
+
+@pytest.mark.django_db
+class TestImportProjectIsolation:
+    def test_preview_wrong_project_rejected(
+        self, import_planner, import_project, import_team, import_drawing, import_material, tmp_path, settings
+    ):
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+        other_project = Project.objects.create(
+            project_name="其他项目", project_code="OTHER", status=ProjectStatus.ACTIVE
+        )
+        client = Client()
+        _login_and_set_project(client, import_planner, import_project)
+
+        rows = [_good_row()]
+        content = _make_workbook(rows, DEFAULT_HEADERS)
+        parse_result = parse_import_excel(content, "test.xlsx", import_project)
+        staging_id = save_staging(parse_result, content, import_planner, import_project, import_team.pk, "张三")
+
+        session = client.session
+        session["current_project_id"] = other_project.pk
+        session.save()
+
+        resp = client.get(f"/planning/import/preview/{staging_id}/")
+        assert resp.status_code == 302
+
+
+@pytest.mark.django_db
+class TestImportDuplicateFile:
+    def test_duplicate_file_detected(
+        self, import_planner, import_project, import_team, import_drawing, import_material, tmp_path, settings
+    ):
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+        client = Client()
+        _login_and_set_project(client, import_planner, import_project)
+
+        rows = [_good_row()]
+        content = _make_workbook(rows, DEFAULT_HEADERS)
+        parse_result = parse_import_excel(content, "test.xlsx", import_project)
+        staging_id = save_staging(parse_result, content, import_planner, import_project, import_team.pk, "张三")
+        client.post(f"/planning/import/confirm/{staging_id}/")
+
+        staging_id2 = save_staging(parse_result, content, import_planner, import_project, import_team.pk, "张三")
+        resp = client.get(f"/planning/import/preview/{staging_id2}/")
+        assert resp.status_code == 200
+        assert "重复文件" in resp.content.decode() or "已" in resp.content.decode()
+
+
+@pytest.mark.django_db
+class TestImportListButton:
+    def test_list_page_has_import_button_planner(self, import_planner, import_project):
+        client = Client()
+        _login_and_set_project(client, import_planner, import_project)
+        resp = client.get("/planning/demand-plan/")
+        assert resp.status_code == 200
+        assert "导入" in resp.content.decode()
+
+    def test_list_page_has_import_button_info_admin(self, import_info_admin, import_project):
+        client = Client()
+        _login_and_set_project(client, import_info_admin, import_project)
+        resp = client.get("/planning/demand-plan/")
+        assert resp.status_code == 200
+        assert "导入" in resp.content.decode()
+
+    def test_list_page_no_import_button_keeper(self, import_keeper, import_project):
+        client = Client()
+        _login_and_set_project(client, import_keeper, import_project)
+        resp = client.get("/planning/demand-plan/")
+        assert resp.status_code == 200
+        assert "/planning/import/" not in resp.content.decode()
+
+
+@pytest.mark.django_db
+class TestImportDetailSource:
+    def test_detail_shows_import_source(
+        self, import_planner, import_project, import_team, import_drawing, import_material, tmp_path, settings
+    ):
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+        client = Client()
+        _login_and_set_project(client, import_planner, import_project)
+
+        rows = [_good_row()]
+        content = _make_workbook(rows, DEFAULT_HEADERS)
+        parse_result = parse_import_excel(content, "test.xlsx", import_project)
+        staging_id = save_staging(parse_result, content, import_planner, import_project, import_team.pk, "张三")
+        client.post(f"/planning/import/confirm/{staging_id}/")
+
+        plan = DemandPlan.objects.first()
+        resp = client.get(f"/planning/demand-plan/{plan.pk}/")
+        assert resp.status_code == 200
+        assert "导入批次" in resp.content.decode()

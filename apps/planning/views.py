@@ -20,7 +20,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q
-from django.http import HttpResponseForbidden, HttpResponseRedirect, JsonResponse
+from django.http import HttpResponse, HttpResponseForbidden, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
@@ -788,3 +788,265 @@ def demand_plan_delete(request, pk):
         return redirect("planning:demand_plan_list")
 
     return render(request, "planning/demand_plan_delete.html", {"plan": plan})
+
+
+# ===== T4: 需求计划 Excel 导入 =====
+
+
+def _check_import_perm(user) -> bool:
+    """检查用户是否有导入权限（计划员或信息管理员）。"""
+    return _user_is_planner(user) or _user_is_info_admin(user)
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def import_upload(request):
+    """上传导入文件。"""
+    if not _check_import_perm(request.user):
+        return HttpResponseForbidden("无导入权限")
+
+    from apps.core.utils.project import get_current_project
+
+    project = get_current_project(request)
+    if not project:
+        messages.error(request, "请先选择项目")
+        return redirect("planning:demand_plan_list")
+
+    if request.method == "POST":
+        team_id = request.POST.get("team_id")
+        applicant = request.POST.get("applicant", "").strip()
+        file = request.FILES.get("file")
+
+        if not team_id:
+            messages.error(request, "请选择班组")
+            return _render_upload(request, project)
+        if not applicant:
+            messages.error(request, "请填写申报人")
+            return _render_upload(request, project)
+        if not file:
+            messages.error(request, "请选择文件")
+            return _render_upload(request, project)
+
+        from apps.core.models import Team
+
+        team = Team.objects.filter(pk=team_id, project=project).first()
+        if not team:
+            messages.error(request, "班组不存在或不属于当前项目")
+            return _render_upload(request, project)
+
+        try:
+            file_content = file.read()
+            from apps.planning.services.import_demand_plan import (
+                check_duplicate_file,
+                parse_import_excel,
+                save_staging,
+            )
+
+            parse_result = parse_import_excel(file_content, file.name, project)
+
+            if not parse_result["drawing_check"]["ok"]:
+                return render(
+                    request,
+                    "planning/demand_plan_import_rejected.html",
+                    {
+                        "drawing_check": parse_result["drawing_check"],
+                        "filename": file.name,
+                    },
+                )
+
+            dup = check_duplicate_file(parse_result["sha256"], project)
+            confirm_dup = request.POST.get("confirm_duplicate") == "1"
+            if dup and not confirm_dup:
+                return render(
+                    request,
+                    "planning/demand_plan_import_upload.html",
+                    {
+                        "teams": Team.objects.filter(project=project, is_active=True),
+                        "duplicate": dup,
+                        "filename": file.name,
+                        "team_id": int(team_id),
+                        "applicant": applicant,
+                    },
+                )
+
+            staging_id = save_staging(parse_result, file_content, request.user, project, team.pk, applicant)
+            return redirect("planning:import_preview", staging_id=staging_id)
+
+        except DjangoValidationError as e:
+            messages.error(request, str(e))
+            return _render_upload(request, project)
+
+    return _render_upload(request, project)
+
+
+def _render_upload(request, project):
+    from apps.core.models import Team
+
+    return render(
+        request,
+        "planning/demand_plan_import_upload.html",
+        {"teams": Team.objects.filter(project=project, is_active=True)},
+    )
+
+
+@login_required
+@require_http_methods(["GET"])
+def import_download_template(request):
+    """下载导入模板。"""
+    from apps.planning.services.import_demand_plan import generate_import_template
+
+    content = generate_import_template()
+    response = HttpResponse(
+        content,
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    response["Content-Disposition"] = "attachment; filename=demand_plan_import_template.xlsx"
+    return response
+
+
+@login_required
+@require_http_methods(["GET"])
+def import_preview(request, staging_id):
+    """预览导入数据。"""
+    if not _check_import_perm(request.user):
+        return HttpResponseForbidden("无导入权限")
+
+    from apps.core.utils.project import get_current_project
+
+    project = get_current_project(request)
+    if not project:
+        messages.error(request, "请先选择项目")
+        return redirect("planning:demand_plan_list")
+
+    from apps.planning.services.import_demand_plan import check_duplicate_file, load_staging
+
+    data = load_staging(staging_id, request.user, project)
+    if data is None:
+        messages.error(request, "导入数据已过期或不存在，请重新上传")
+        return redirect("planning:import_upload")
+
+    parse_result = data["parse_result"]
+    dup = check_duplicate_file(data["file_sha256"], project)
+
+    candidates_map = {}
+    for row in parse_result["rows"]:
+        if row.get("match_status") == "needs_selection":
+            candidates_map[row["excel_row"]] = row.get("candidates", [])
+
+    return render(
+        request,
+        "planning/demand_plan_import_preview.html",
+        {
+            "staging_id": staging_id,
+            "filename": data.get("parse_result", {}).get("filename", ""),
+            "team_id": data.get("team_id"),
+            "applicant": data.get("applicant"),
+            "rows": parse_result["rows"],
+            "drawing_check": parse_result["drawing_check"],
+            "total_rows": parse_result["total_rows"],
+            "duplicate": dup,
+            "candidates_map": candidates_map,
+        },
+    )
+
+
+@login_required
+@require_http_methods(["POST"])
+def import_confirm(request, staging_id):
+    """确认导入。"""
+    if not _check_import_perm(request.user):
+        return HttpResponseForbidden("无导入权限")
+
+    from apps.core.utils.project import get_current_project
+
+    project = get_current_project(request)
+    if not project:
+        return JsonResponse({"error": "请先选择项目"}, status=400)
+
+    from apps.planning.services.import_demand_plan import confirm_import
+
+    exclusions = []
+    for key in request.POST:
+        if key.startswith("exclude_"):
+            with contextlib.suppress(ValueError, IndexError):
+                exclusions.append(int(key.split("_")[1]))
+
+    selections = {}
+    for key in request.POST:
+        if key.startswith("select_"):
+            with contextlib.suppress(ValueError, IndexError):
+                row_num = int(key.split("_")[1])
+                mat_pk = int(request.POST[key])
+                selections[row_num] = mat_pk
+
+    try:
+        result = confirm_import(staging_id, request.user, project, exclusions, selections)
+        plan = result["plan"]
+        return redirect("planning:import_result", plan_id=plan.pk)
+    except DjangoValidationError as e:
+        messages.error(request, str(e))
+        return redirect("planning:import_preview", staging_id=staging_id)
+
+
+@login_required
+@require_http_methods(["GET"])
+def import_result(request, plan_id):
+    """显示导入结果。"""
+    if not _check_import_perm(request.user):
+        return HttpResponseForbidden("无导入权限")
+
+    from apps.planning.models import DemandPlan
+
+    plan = get_object_or_404(DemandPlan, pk=plan_id)
+
+    batch = getattr(plan, "import_batch", None)
+    excluded_rows = []
+    if batch:
+        report = batch.report or {}
+        excluded_rows = report.get("excluded", [])
+
+    return render(
+        request,
+        "planning/demand_plan_import_result.html",
+        {
+            "plan": plan,
+            "batch": batch,
+            "excluded_rows": excluded_rows,
+        },
+    )
+
+
+@login_required
+@require_http_methods(["GET"])
+def import_download_excluded(request, batch_id):
+    """下载未导入的行。"""
+    if not _check_import_perm(request.user):
+        return HttpResponseForbidden("无导入权限")
+
+    from apps.planning.models import DemandPlanImportBatch
+
+    batch = get_object_or_404(DemandPlanImportBatch, pk=batch_id)
+    report = batch.report or {}
+    excluded = report.get("excluded", [])
+
+    from openpyxl import Workbook
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "未导入的行"
+    ws.append(["原始行号", "原因"])
+    for row in excluded:
+        ws.append([row.get("excel_row", ""), row.get("reason", "")])
+
+    import io
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+
+    response = HttpResponse(
+        buf.read(),
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    response["Content-Disposition"] = f'attachment; filename="excluded_rows_{batch.pk}.xlsx"'
+    return response

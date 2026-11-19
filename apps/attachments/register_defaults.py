@@ -6,7 +6,7 @@ that support attachments with their allowed types and permissions.
 
 from apps.attachments.models import AttachmentType
 from apps.attachments.registry import register
-from apps.planning.models import DemandPlan
+from apps.planning.models import DemandPlan, DemandPlanImportBatch
 
 
 def register_defaults():
@@ -20,5 +20,12 @@ def register_defaults():
         ],
         upload_groups=["计划员", "信息管理员"],
         delete_groups=["计划员", "信息管理员"],
+        view_groups=["计划员", "信息管理员", "仓库管理员"],
+    )
+    register(
+        DemandPlanImportBatch,
+        allowed_types=[AttachmentType.IMPORT_SOURCE],
+        upload_groups=[],
+        delete_groups=[],
         view_groups=["计划员", "信息管理员", "仓库管理员"],
     )

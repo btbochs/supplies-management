@@ -103,5 +103,6 @@ IMPORT_MAX_FILE_SIZE = int(os.environ.get("IMPORT_MAX_FILE_SIZE", str(5 * 1024 *
 IMPORT_MAX_ROWS = int(os.environ.get("IMPORT_MAX_ROWS", "1000"))
 IMPORT_MAX_UNCOMPRESSED_SIZE = int(os.environ.get("IMPORT_MAX_UNCOMPRESSED_SIZE", str(50 * 1024 * 1024)))
 IMPORT_STAGING_HOURS = int(os.environ.get("IMPORT_STAGING_HOURS", "24"))
+IMPORT_STAGING_ROOT = Path(os.environ.get("IMPORT_STAGING_ROOT", str(BASE_DIR / "var" / "import_staging")))
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

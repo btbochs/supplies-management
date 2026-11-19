@@ -112,6 +112,8 @@
     <div class="action-bar-spacer"></div>
     {% if can_create %}
     <a href="{% url 'planning:demand_plan_new' %}" class="btn btn-primary">新建需求计划</a>
+    <a href="{% url 'planning:import_upload' %}" class="btn btn-outline-primary">导入</a>
+    <a href="{% url 'planning:import_download_template' %}" class="btn btn-outline-secondary">下载导入模板</a>
     {% endif %}
 </div>
 

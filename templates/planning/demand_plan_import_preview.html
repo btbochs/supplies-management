@@ -1,0 +1,136 @@
+{% extends "core/base.html" %}
+
+{% block title %}预览导入数据{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-4">
+    <h2>预览导入数据</h2>
+
+    <div class="card mb-3 p-3">
+        <div class="row">
+            <div class="col-md-3"><strong>文件：</strong>{{ filename }}</div>
+            <div class="col-md-3"><strong>图号：</strong>
+                {% for drawing, range_text in drawing_check.drawings.items %}
+                    {{ drawing }}
+                {% endfor %}
+            </div>
+            <div class="col-md-3"><strong>申报人：</strong>{{ applicant }}</div>
+            <div class="col-md-3"><strong>总行数：</strong>{{ total_rows }}</div>
+        </div>
+    </div>
+
+    {% if duplicate %}
+    <div class="alert alert-warning">
+        <strong>重复文件：</strong>此文件已于 {{ duplicate.import_date }} 由 {{ duplicate.imported_by }} 导入过。确认后仍可继续导入。
+    </div>
+    {% endif %}
+
+    <div class="card mb-3 p-3">
+        <div class="d-flex gap-3 flex-wrap" id="summary">
+            <span class="badge bg-success">已匹配: <span id="cnt-matched">{{ rows|length }}</span></span>
+            <span class="badge bg-warning text-dark">需选择: <span id="cnt-needs-selection">0</span></span>
+            <span class="badge bg-danger">未匹配: <span id="cnt-unmatched">0</span></span>
+            <span class="badge bg-secondary">错误: <span id="cnt-errors">0</span></span>
+            <span class="badge bg-info">排除: <span id="cnt-excluded">0</span></span>
+        </div>
+    </div>
+
+    <form method="post" action="{% url 'planning:import_confirm' staging_id %}">
+        {% csrf_token %}
+
+        <div class="table-responsive" style="max-height: 60vh; overflow-y: auto;">
+            <table class="table table-sm table-bordered" id="preview-table">
+                <thead class="table-light sticky-top">
+                    <tr>
+                        <th style="width: 50px;">行号</th>
+                        <th style="min-width: 300px;">物资（名称 规格 材质 标准号）</th>
+                        <th style="width: 80px;">数量</th>
+                        <th style="width: 60px;">单位</th>
+                        <th style="width: 100px;">需用日期</th>
+                        <th style="width: 120px;">压力管道/等级</th>
+                        <th style="width: 80px;">状态</th>
+                        <th style="width: 60px;">操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in rows %}
+                    <tr class="{% if row.errors %}table-danger{% elif row.warnings %}table-warning{% elif row.match_status == 'unmatched' %}table-danger{% elif row.match_status == 'needs_selection' %}table-warning{% endif %}"
+                        data-match-status="{{ row.match_status }}"
+                        data-excel-row="{{ row.excel_row }}"
+                        id="row-{{ row.excel_row }}">
+                        <td>{{ row.excel_row }}</td>
+                        <td>
+                            {% if row.errors %}
+                                <span class="text-danger">
+                                    {% for e in row.errors %}
+                                        {{ e.column }}：{{ e.error }}<br>
+                                    {% endfor %}
+                                </span>
+                            {% elif row.match_status == 'matched' %}
+                                {% with mat=row.candidates.0 %}
+                                <strong>{{ mat.name }}</strong> {{ mat.spec_model }} {{ mat.material_texture }}
+                                {% if mat.standard_no %}{{ mat.standard_no }}{% endif %}
+                                <input type="hidden" name="select_{{ row.excel_row }}" value="{{ mat.pk }}">
+                                <br><small class="text-muted">{{ mat.material_code }}</small>
+                                {% endwith %}
+                            {% elif row.match_status == 'needs_selection' %}
+                                <select name="select_{{ row.excel_row }}" class="form-select form-select-sm needs-selection" data-row="{{ row.excel_row }}">
+                                    <option value="">请选择物资...</option>
+                                    {% for c in candidates_map|dictsort:"pk" %}
+                                    {% endfor %}
+                                    {% for c in row.candidates %}
+                                    <option value="{{ c.pk }}">{{ c.material_code }} - {{ c.name }} {{ c.spec_model }} {{ c.material_texture }} {{ c.standard_no }}</option>
+                                    {% endfor %}
+                                </select>
+                            {% elif row.match_status == 'unmatched' %}
+                                <em class="text-danger">未匹配到物资</em>
+                                <br><small>{{ row.material_name }} {{ row.spec_model }} {{ row.texture }} {{ row.std_no }}</small>
+                                <input type="hidden" name="select_{{ row.excel_row }}" value="" class="unmatched-input" data-row="{{ row.excel_row }}">
+                            {% endif %}
+                        </td>
+                        <td>{{ row.qty_text }}</td>
+                        <td>{{ row.unit_text }}</td>
+                        <td>{{ row.need_date_text }}</td>
+                        <td>
+                            {% if row.is_pressure_pipe %}
+                                是 {% if row.grade_code %}({{ row.grade_code }}){% endif %}
+                            {% else %}
+                                否
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if row.errors %}
+                                <span class="badge bg-danger">错误</span>
+                            {% elif row.match_status == 'matched' %}
+                                <span class="badge bg-success">已匹配</span>
+                            {% elif row.match_status == 'needs_selection' %}
+                                <span class="badge bg-warning text-dark status-badge" id="status-{{ row.excel_row }}">需选择</span>
+                            {% elif row.match_status == 'unmatched' %}
+                                <span class="badge bg-danger status-badge" id="status-{{ row.excel_row }}">未匹配</span>
+                            {% endif %}
+                            {% if row.warnings %}
+                                <br><small class="text-warning">
+                                    {% for w in row.warnings %}{{ w.warning }}<br>{% endfor %}
+                                </small>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="form-check">
+                                <input type="checkbox" name="exclude_{{ row.excel_row }}" value="1"
+                                       class="form-check-input exclude-checkbox" data-row="{{ row.excel_row }}">
+                                <label class="form-check-label"><small>排除</small></label>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div class="d-flex gap-2 mt-3">
+            <button type="submit" class="btn btn-primary" id="confirm-btn">确认导入</button>
+            <a href="{% url 'planning:import_upload' %}" class="btn btn-secondary">返回重新上传</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

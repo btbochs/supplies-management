@@ -27,6 +27,7 @@ from apps.core.models import (
 from apps.planning.services.import_demand_plan import (
     check_duplicate_file,
     cleanup_staging,
+    confirm_import,
     generate_import_template,
     load_staging,
     parse_import_excel,
@@ -683,7 +684,7 @@ class TestDuplicateFileDetection:
 
 class TestStaging:
     def test_save_and_load(self, import_project, import_team, import_user, tmp_path, settings):
-        settings.ATTACHMENT_ROOT = str(tmp_path / "media")
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
         parse_result = {"rows": [], "total_rows": 0}
         file_content = b"fake xlsx content"
         staging_id = save_staging(parse_result, file_content, import_user, import_project, import_team.pk, "test")
@@ -695,28 +696,28 @@ class TestStaging:
         assert data["file_sha256"] == expected_sha
 
     def test_load_wrong_user(self, import_project, import_team, import_user, tmp_path, settings):
-        settings.ATTACHMENT_ROOT = str(tmp_path / "media")
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
         other_user = User.objects.create_user(username="other_user", password="test")
         staging_id = save_staging({"rows": []}, b"content", import_user, import_project, import_team.pk, "test")
         data = load_staging(staging_id, other_user, import_project)
         assert data is None
 
     def test_load_wrong_project(self, import_project, import_team, import_user, tmp_path, settings):
-        settings.ATTACHMENT_ROOT = str(tmp_path / "media")
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
         other_project = Project.objects.create(project_name="Other", project_code="O", status=ProjectStatus.ACTIVE)
         staging_id = save_staging({"rows": []}, b"content", import_user, import_project, import_team.pk, "test")
         data = load_staging(staging_id, import_user, other_project)
         assert data is None
 
     def test_cleanup_staging(self, import_project, import_team, import_user, tmp_path, settings):
-        settings.ATTACHMENT_ROOT = str(tmp_path / "media")
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
         staging_id = save_staging({"rows": []}, b"content", import_user, import_project, import_team.pk, "test")
         cleanup_staging(staging_id, import_user)
         data = load_staging(staging_id, import_user, import_project)
         assert data is None
 
     def test_reupload_cleans_previous(self, import_project, import_team, import_user, tmp_path, settings):
-        settings.ATTACHMENT_ROOT = str(tmp_path / "media")
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
         sid1 = save_staging({"rows": []}, b"first", import_user, import_project, import_team.pk, "test")
         sid2 = save_staging({"rows": []}, b"second", import_user, import_project, import_team.pk, "test")
         data1 = load_staging(sid1, import_user, import_project)
@@ -725,19 +726,19 @@ class TestStaging:
         assert data2 is not None
 
     def test_expired_staging(self, import_project, import_team, import_user, tmp_path, settings):
-        settings.ATTACHMENT_ROOT = str(tmp_path / "media")
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
         settings.IMPORT_STAGING_HOURS = 0
         staging_id = save_staging({"rows": []}, b"content", import_user, import_project, import_team.pk, "test")
         data = load_staging(staging_id, import_user, import_project)
         assert data is None
 
     def test_staging_dir_separate_from_attachments(self, tmp_path, settings):
-        settings.ATTACHMENT_ROOT = str(tmp_path / "media")
+        staging_root = tmp_path / "var" / "import_staging"
+        settings.IMPORT_STAGING_ROOT = str(staging_root)
         from apps.planning.services.import_demand_plan import _get_staging_dir
 
         staging_dir = _get_staging_dir()
-        assert "_import_staging" in str(staging_dir)
-        assert str(staging_dir) != str(tmp_path / "media")
+        assert str(staging_dir) == str(staging_root)
 
 
 class TestFormulaNotExecuted:
@@ -778,3 +779,279 @@ class TestCellSanitization:
         result = parse_import_excel(content, "test.xlsx", import_project)
         assert result["rows"][0]["material_name"] == "无缝钢管"
         assert result["rows"][0]["match_status"] == "matched"
+
+
+class TestCleanImportStagingCommand:
+    def test_clean_expired_staging(self, import_project, import_team, import_user, tmp_path, settings):
+        from django.core.management import call_command
+
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+        settings.IMPORT_STAGING_HOURS = 0
+
+        staging_id = save_staging({"rows": []}, b"content", import_user, import_project, import_team.pk, "test")
+        from io import StringIO
+
+        out = StringIO()
+        call_command("clean_import_staging", stdout=out)
+        assert "已清理 1" in out.getvalue()
+        data = load_staging(staging_id, import_user, import_project)
+        assert data is None
+
+    def test_clean_keeps_fresh_staging(self, import_project, import_team, import_user, tmp_path, settings):
+        from django.core.management import call_command
+
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+        settings.IMPORT_STAGING_HOURS = 24
+
+        staging_id = save_staging({"rows": []}, b"content", import_user, import_project, import_team.pk, "test")
+        from io import StringIO
+
+        out = StringIO()
+        call_command("clean_import_staging", stdout=out)
+        assert "已清理 0" in out.getvalue()
+        data = load_staging(staging_id, import_user, import_project)
+        assert data is not None
+
+    def test_clean_dry_run(self, import_project, import_team, import_user, tmp_path, settings):
+        from django.core.management import call_command
+
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+        settings.IMPORT_STAGING_HOURS = 0
+
+        staging_id = save_staging({"rows": []}, b"content", import_user, import_project, import_team.pk, "test")
+        from io import StringIO
+        from pathlib import Path
+
+        staging_dir = Path(settings.IMPORT_STAGING_ROOT) / str(import_user.pk) / staging_id
+        assert staging_dir.exists()
+
+        out = StringIO()
+        call_command("clean_import_staging", dry_run=True, stdout=out)
+        assert "将清理 1" in out.getvalue()
+        assert staging_dir.exists(), "dry_run 不应删除目录"
+
+    def test_clean_nonexistent_dir(self, tmp_path, settings):
+        from django.core.management import call_command
+
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "nonexistent")
+        from io import StringIO
+
+        out = StringIO()
+        call_command("clean_import_staging", stdout=out)
+        assert "无需清理" in out.getvalue()
+
+
+class TestConfirmImport:
+    def test_confirm_creates_draft(
+        self, import_project, import_team, import_drawing, import_material, import_user, tmp_path, settings
+    ):
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+        rows = [_good_row()]
+        content = _make_workbook(rows, DEFAULT_HEADERS)
+        parse_result = parse_import_excel(content, "test.xlsx", import_project)
+        staging_id = save_staging(parse_result, content, import_user, import_project, import_team.pk, "张三")
+
+        result = confirm_import(staging_id, import_user, import_project, [], {})
+        plan = result["plan"]
+        batch = result["batch"]
+        assert plan.status == "draft"
+        assert plan.team == import_team
+        assert plan.drawing == import_drawing
+        assert plan.submitted_by == "张三"
+        assert plan.items.count() == 1
+        assert batch.demand_plan == plan
+        assert batch.total_rows == 1
+        assert batch.imported_rows == 1
+
+    def test_confirm_with_exclusions(
+        self, import_project, import_team, import_drawing, import_material, import_user, tmp_path, settings
+    ):
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+        rows = [_good_row(), _good_row(qty="200")]
+        content = _make_workbook(rows, DEFAULT_HEADERS)
+        parse_result = parse_import_excel(content, "test.xlsx", import_project)
+        staging_id = save_staging(parse_result, content, import_user, import_project, import_team.pk, "张三")
+
+        excel_row_to_exclude = parse_result["rows"][1]["excel_row"]
+        result = confirm_import(staging_id, import_user, import_project, [excel_row_to_exclude], {})
+        assert result["excluded_count"] == 1
+        assert result["plan"].items.count() == 1
+        assert result["batch"].imported_rows == 1
+        assert result["batch"].excluded_rows == 1
+
+    def test_confirm_expired_staging_rejected(
+        self, import_project, import_team, import_drawing, import_material, import_user, tmp_path, settings
+    ):
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+        settings.IMPORT_STAGING_HOURS = 0
+        rows = [_good_row()]
+        content = _make_workbook(rows, DEFAULT_HEADERS)
+        parse_result = parse_import_excel(content, "test.xlsx", import_project)
+        staging_id = save_staging(parse_result, content, import_user, import_project, import_team.pk, "张三")
+
+        with pytest.raises(ValidationError, match="已过期"):
+            confirm_import(staging_id, import_user, import_project, [], {})
+
+    def test_confirm_wrong_user_rejected(
+        self, import_project, import_team, import_drawing, import_material, import_user, tmp_path, settings
+    ):
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+        other_user = User.objects.create_user(username="other_confirm", password="test")
+        rows = [_good_row()]
+        content = _make_workbook(rows, DEFAULT_HEADERS)
+        parse_result = parse_import_excel(content, "test.xlsx", import_project)
+        staging_id = save_staging(parse_result, content, import_user, import_project, import_team.pk, "张三")
+
+        with pytest.raises(ValidationError, match="已过期|不存在"):
+            confirm_import(staging_id, other_user, import_project, [], {})
+
+    def test_confirm_tampered_selection_rejected(
+        self,
+        import_project,
+        import_team,
+        import_drawing,
+        import_material,
+        import_material_same_spec,
+        import_user,
+        tmp_path,
+        settings,
+    ):
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+        rows = [_good_row(texture="", std="")]
+        content = _make_workbook(rows, DEFAULT_HEADERS)
+        parse_result = parse_import_excel(content, "test.xlsx", import_project)
+        staging_id = save_staging(parse_result, content, import_user, import_project, import_team.pk, "张三")
+
+        row = parse_result["rows"][0]
+        if row["match_status"] == "needs_selection":
+            excel_row = row["excel_row"]
+            with pytest.raises(ValidationError, match="不在候选列表"):
+                confirm_import(staging_id, import_user, import_project, [], {excel_row: 999999})
+
+    def test_confirm_needs_selection_without_choice_rejected(
+        self,
+        import_project,
+        import_team,
+        import_drawing,
+        import_material,
+        import_material_same_spec,
+        import_user,
+        tmp_path,
+        settings,
+    ):
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+        rows = [_good_row(texture="", std="")]
+        content = _make_workbook(rows, DEFAULT_HEADERS)
+        parse_result = parse_import_excel(content, "test.xlsx", import_project)
+        staging_id = save_staging(parse_result, content, import_user, import_project, import_team.pk, "张三")
+
+        row = parse_result["rows"][0]
+        if row["match_status"] == "needs_selection":
+            with pytest.raises(ValidationError, match="需要选择"):
+                confirm_import(staging_id, import_user, import_project, [], {})
+
+    def test_confirm_unmatched_without_selection_rejected(
+        self, import_project, import_team, import_drawing, import_material, import_user, tmp_path, settings
+    ):
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+        rows = [_good_row(name="不存在的物资")]
+        content = _make_workbook(rows, DEFAULT_HEADERS)
+        parse_result = parse_import_excel(content, "test.xlsx", import_project)
+        staging_id = save_staging(parse_result, content, import_user, import_project, import_team.pk, "张三")
+
+        with pytest.raises(ValidationError):
+            confirm_import(staging_id, import_user, import_project, [], {})
+
+    def test_confirm_cleans_staging(
+        self, import_project, import_team, import_drawing, import_material, import_user, tmp_path, settings
+    ):
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+        rows = [_good_row()]
+        content = _make_workbook(rows, DEFAULT_HEADERS)
+        parse_result = parse_import_excel(content, "test.xlsx", import_project)
+        staging_id = save_staging(parse_result, content, import_user, import_project, import_team.pk, "张三")
+
+        confirm_import(staging_id, import_user, import_project, [], {})
+        data = load_staging(staging_id, import_user, import_project)
+        assert data is None
+
+    def test_confirm_original_file_attached(
+        self, import_project, import_team, import_drawing, import_material, import_user, tmp_path, settings
+    ):
+        from apps.attachments.models import Attachment, AttachmentType
+
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+        rows = [_good_row()]
+        content = _make_workbook(rows, DEFAULT_HEADERS)
+        parse_result = parse_import_excel(content, "test.xlsx", import_project)
+        staging_id = save_staging(parse_result, content, import_user, import_project, import_team.pk, "张三")
+
+        result = confirm_import(staging_id, import_user, import_project, [], {})
+        batch = result["batch"]
+        atts = Attachment.objects.filter(
+            object_id=batch.pk,
+            attachment_type=AttachmentType.IMPORT_SOURCE,
+        )
+        assert atts.count() == 1
+        assert atts.first().original_name == "test.xlsx"
+
+    def test_confirm_pressure_pipe_auto_docs(
+        self,
+        import_project,
+        import_team,
+        import_drawing,
+        import_material,
+        import_grade,
+        import_user,
+        tmp_path,
+        settings,
+    ):
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+        rows = [_good_row(pp="是", grade="GC1")]
+        content = _make_workbook(rows, DEFAULT_HEADERS)
+        parse_result = parse_import_excel(content, "test.xlsx", import_project)
+        staging_id = save_staging(parse_result, content, import_user, import_project, import_team.pk, "张三")
+
+        result = confirm_import(staging_id, import_user, import_project, [], {})
+        item = result["plan"].items.first()
+        assert item.is_pressure_pipe is True
+        assert item.required_documents_note == "质量证明书、无损检测报告"
+
+    def test_confirm_rollback_on_error(
+        self, import_project, import_team, import_drawing, import_material, import_user, tmp_path, settings
+    ):
+        from apps.planning.models import DemandPlan, DemandPlanImportBatch
+
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+        rows = [_good_row(name="不存在的物资")]
+        content = _make_workbook(rows, DEFAULT_HEADERS)
+        parse_result = parse_import_excel(content, "test.xlsx", import_project)
+        staging_id = save_staging(parse_result, content, import_user, import_project, import_team.pk, "张三")
+
+        initial_plans = DemandPlan.objects.count()
+        initial_batches = DemandPlanImportBatch.objects.count()
+
+        excel_row = parse_result["rows"][0]["excel_row"]
+        with pytest.raises(ValidationError):
+            confirm_import(staging_id, import_user, import_project, [], {excel_row: 999999})
+
+        assert DemandPlan.objects.count() == initial_plans
+        assert DemandPlanImportBatch.objects.count() == initial_batches
+
+    def test_preview_no_db_write(
+        self, import_project, import_team, import_drawing, import_material, import_user, tmp_path, settings
+    ):
+        from apps.planning.models import DemandPlan, DemandPlanImportBatch
+
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+        rows = [_good_row()]
+        content = _make_workbook(rows, DEFAULT_HEADERS)
+
+        initial_plans = DemandPlan.objects.count()
+        initial_batches = DemandPlanImportBatch.objects.count()
+
+        parse_result = parse_import_excel(content, "test.xlsx", import_project)
+        save_staging(parse_result, content, import_user, import_project, import_team.pk, "张三")
+
+        assert DemandPlan.objects.count() == initial_plans
+        assert DemandPlanImportBatch.objects.count() == initial_batches
