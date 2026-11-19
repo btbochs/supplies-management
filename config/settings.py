@@ -99,4 +99,9 @@ ATTACHMENT_ROOT = Path(os.environ.get("ATTACHMENT_ROOT", str(BASE_DIR / "media")
 ATTACHMENT_MAX_SIZE = int(os.environ.get("ATTACHMENT_MAX_SIZE", str(20 * 1024 * 1024)))
 ATTACHMENT_MAX_TOTAL_SIZE = int(os.environ.get("ATTACHMENT_MAX_TOTAL_SIZE", str(100 * 1024 * 1024)))
 
+IMPORT_MAX_FILE_SIZE = int(os.environ.get("IMPORT_MAX_FILE_SIZE", str(5 * 1024 * 1024)))
+IMPORT_MAX_ROWS = int(os.environ.get("IMPORT_MAX_ROWS", "1000"))
+IMPORT_MAX_UNCOMPRESSED_SIZE = int(os.environ.get("IMPORT_MAX_UNCOMPRESSED_SIZE", str(50 * 1024 * 1024)))
+IMPORT_STAGING_HOURS = int(os.environ.get("IMPORT_STAGING_HOURS", "24"))
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

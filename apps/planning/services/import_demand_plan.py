@@ -1,0 +1,637 @@
+"""T4: 需求计划 Excel 导入服务。
+
+解析、校验、物资匹配、临时存储。
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import re
+import uuid
+import zipfile
+from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+from typing import Any
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.utils import timezone
+
+from apps.core.models import (
+    DictPressurePipeGrade,
+    DrawingInfo,
+    MaterialMaster,
+    MaterialStatus,
+    Project,
+)
+from apps.core.services.material import (
+    normalize_for_lineage,
+    normalize_standard_family,
+)
+
+REQUIRED_COLUMNS = ["图号", "物资名称", "规格型号", "数量", "需用日期"]
+OPTIONAL_COLUMNS = ["用途", "材质", "标准号", "计量单位", "压力管道", "压力管道等级", "备注"]
+ALL_COLUMNS = REQUIRED_COLUMNS + OPTIONAL_COLUMNS
+
+TEMPLATE_HEADERS = [
+    "图号",
+    "用途",
+    "物资名称",
+    "规格型号",
+    "材质",
+    "标准号",
+    "计量单位",
+    "数量",
+    "需用日期",
+    "压力管道",
+    "压力管道等级",
+    "备注",
+]
+
+TEMPLATE_EXAMPLE = [
+    "J1001",
+    "主体结构",
+    "无缝钢管",
+    "Φ159×6",
+    "20",
+    "GB/T 8163-2018",
+    "米",
+    "100",
+    "2026-12-01",
+    "否",
+    "",
+    "品牌要求：宝钢",
+]
+
+TEMPLATE_INSTRUCTIONS = [
+    ["列名", "是否必填", "说明"],
+    ["图号", "是", "必须是当前项目里已登记、启用的图号"],
+    ["用途", "否", "只用来核对，与图号登记的用途不一致时给黄色警告"],
+    ["物资名称", "是", "物资编码的名称"],
+    ["规格型号", "是", "物资编码的规格型号"],
+    ["材质", "否（强烈建议填）", "不填容易匹配到多个物资"],
+    ["标准号", "否", "可写完整标准号（如 GB/T 8163-2018），不写则不限定标准版本"],
+    ["计量单位", "否", "只用来核对，单位以物资编码为准"],
+    ["数量", "是", "大于 0，最多 4 位小数"],
+    ["需用日期", "是", "Excel 日期，或 2026-11-24、2026/11/24、2026年11月24日"],
+    ["压力管道", "否", "是 / 否，默认'否'"],
+    ["压力管道等级", "压力管道为'是'时必填", "与压力管道等级字典的代号对应（如 GC1）"],
+    ["备注", "否", "品牌、颜色、特殊要求等"],
+    ["", "", ""],
+    ["注意", "", "一份文件只能包含一个图号，出现多个图号整个文件会被拒绝"],
+]
+
+MAX_CELL_LENGTH = 500
+
+
+def generate_import_template() -> bytes:
+    from openpyxl import Workbook
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "需求计划"
+    ws.append(TEMPLATE_HEADERS)
+    ws.append(TEMPLATE_EXAMPLE)
+    from openpyxl.styles import Font
+
+    bold_font = Font(bold=True)
+    for col_idx in range(1, len(TEMPLATE_HEADERS) + 1):
+        ws.cell(row=1, column=col_idx).font = bold_font
+
+    ws2 = wb.create_sheet("填写说明")
+    for row in TEMPLATE_INSTRUCTIONS:
+        ws2.append(row)
+    for col_idx in range(1, len(TEMPLATE_INSTRUCTIONS[0]) + 1):
+        ws2.cell(row=1, column=col_idx).font = bold_font
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def _check_zip_bomb(file_content: bytes) -> None:
+    max_uncompressed = getattr(settings, "IMPORT_MAX_UNCOMPRESSED_SIZE", 50 * 1024 * 1024)
+    if zipfile.is_zipfile(io.BytesIO(file_content)):
+        try:
+            with zipfile.ZipFile(io.BytesIO(file_content)) as zf:
+                total = sum(info.file_size for info in zf.infolist())
+                if total > max_uncompressed:
+                    raise ValidationError(
+                        f"文件解压后大小超过限制（{total // (1024 * 1024)} MB > {max_uncompressed // (1024 * 1024)} MB）"
+                    )
+        except zipfile.BadZipFile:
+            pass
+
+
+def _cell_to_text(cell) -> str:
+    val = cell.value
+    if val is None:
+        return ""
+    if isinstance(val, datetime):
+        return val.strftime("%Y-%m-%d")
+    if isinstance(val, date):
+        return val.strftime("%Y-%m-%d")
+    s = str(val).strip()
+    return s[:MAX_CELL_LENGTH] if len(s) > MAX_CELL_LENGTH else s
+
+
+def _parse_date(text: str) -> date | None:
+    if not text:
+        return None
+    text = text.strip()
+    for fmt in ("%Y-%m-%d", "%Y/%m/%d", "%Y.%m.%d"):
+        try:
+            return datetime.strptime(text, fmt).date()
+        except ValueError:
+            continue
+    m = re.match(r"(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日?", text)
+    if m:
+        try:
+            return date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        except ValueError:
+            pass
+    try:
+        from openpyxl.utils.datetime import from_excel
+
+        dt = from_excel(float(text))
+        if isinstance(dt, datetime):
+            return dt.date()
+        return dt
+    except (ValueError, TypeError):
+        pass
+    return None
+
+
+def _parse_quantity(text: str) -> Decimal | None:
+    if not text:
+        return None
+    text = text.strip().replace(",", "")
+    try:
+        q = Decimal(text)
+    except InvalidOperation:
+        return None
+    if q <= 0:
+        return None
+    if q.as_tuple().exponent < -4:
+        return None
+    return q
+
+
+def _is_pressure_pipe_yes(text: str) -> bool | None:
+    t = text.strip()
+    if t in ("是", "yes", "Yes", "YES", "1", "true", "True"):
+        return True
+    if t in ("否", "no", "No", "NO", "0", "false", "False", ""):
+        return False
+    return None
+
+
+class MaterialIndex:
+    def __init__(self, materials: list[MaterialMaster]):
+        self._index: dict[tuple[str, str], list[MaterialMaster]] = {}
+        for m in materials:
+            key = (normalize_for_lineage(m.name), normalize_for_lineage(m.spec_model))
+            self._index.setdefault(key, []).append(m)
+
+    def find_candidates(
+        self,
+        name: str,
+        spec_model: str,
+        texture: str = "",
+        std_no: str = "",
+    ) -> list[MaterialMaster]:
+        key = (normalize_for_lineage(name), normalize_for_lineage(spec_model))
+        candidates = self._index.get(key, [])
+        if not candidates:
+            return []
+
+        norm_texture = normalize_for_lineage(texture) if texture else ""
+        norm_std = normalize_for_lineage(std_no) if std_no else ""
+        has_year = bool(re.search(r"-\d{4}\s*$", std_no)) if std_no else False
+
+        result = []
+        for m in candidates:
+            if norm_texture and normalize_for_lineage(m.material_texture) != norm_texture:
+                continue
+            if norm_std:
+                m_std_ref = m.standard_reference
+                if has_year:
+                    m_full_std = normalize_for_lineage(m_std_ref.standard_no if m_std_ref else "")
+                    if m_full_std != norm_std:
+                        continue
+                else:
+                    m_family = normalize_standard_family(m_std_ref.standard_family_code if m_std_ref else "")
+                    search_family = normalize_standard_family(std_no)
+                    if m_family != search_family:
+                        continue
+            result.append(m)
+        return result
+
+
+def build_material_index() -> MaterialIndex:
+    materials = list(MaterialMaster.objects.filter(status=MaterialStatus.ACTIVE).select_related("standard_reference"))
+    return MaterialIndex(materials)
+
+
+def _find_drawings(project: Project) -> dict[str, DrawingInfo]:
+    result = {}
+    for d in DrawingInfo.objects.filter(project=project, is_active=True):
+        norm = normalize_for_lineage(d.drawing_no)
+        result[norm] = d
+    return result
+
+
+def _find_grades() -> dict[str, DictPressurePipeGrade]:
+    result = {}
+    for g in DictPressurePipeGrade.objects.filter(is_active=True):
+        result[normalize_for_lineage(g.grade_code)] = g
+    return result
+
+
+def parse_import_excel(
+    file_content: bytes,
+    filename: str,
+    project: Project,
+) -> dict[str, Any]:
+    from openpyxl import load_workbook
+
+    errors: list[dict[str, Any]] = []
+
+    if not filename.lower().endswith(".xlsx"):
+        if filename.lower().endswith(".xls"):
+            raise ValidationError("不支持 .xls 格式，请另存为 .xlsx 后重新上传")
+        raise ValidationError("只接受 .xlsx 格式文件")
+
+    max_size = getattr(settings, "IMPORT_MAX_FILE_SIZE", 5 * 1024 * 1024)
+    if len(file_content) > max_size:
+        raise ValidationError(
+            f"文件大小超过限制（{len(file_content) // (1024 * 1024)} MB > {max_size // (1024 * 1024)} MB）"
+        )
+
+    _check_zip_bomb(file_content)
+
+    sha256 = hashlib.sha256(file_content).hexdigest()
+
+    try:
+        wb = load_workbook(io.BytesIO(file_content), data_only=True, read_only=True)
+    except Exception:
+        raise ValidationError("无法打开 Excel 文件，请确认文件格式正确") from None
+
+    ws = wb.active
+    if ws is None:
+        raise ValidationError("Excel 文件没有工作表")
+
+    header_row = None
+    for row_idx, row in enumerate(ws.iter_rows(max_row=5, values_only=False), 1):
+        vals = [_cell_to_text(c).strip() for c in row]
+        non_empty = [v for v in vals if v]
+        matched_cols = [v for v in non_empty if v in ALL_COLUMNS]
+        if len(matched_cols) >= 3:
+            header_row = row_idx
+            header_vals = vals
+            break
+
+    if header_row is None:
+        raise ValidationError("未找到表头行，请确认文件格式")
+
+    col_map: dict[str, int] = {}
+    for idx, val in enumerate(header_vals):
+        if val in ALL_COLUMNS and val not in col_map:
+            col_map[val] = idx
+
+    missing_required = [col for col in REQUIRED_COLUMNS if col not in col_map]
+    if missing_required:
+        raise ValidationError(f"缺少必填列：{'、'.join(missing_required)}")
+
+    drawings_map = _find_drawings(project)
+    grades_map = _find_grades()
+    mat_index = build_material_index()
+
+    rows: list[dict[str, Any]] = []
+    drawing_rows: dict[str, list[int]] = {}
+    drawing_norm_map: dict[str, str] = {}
+    max_rows = getattr(settings, "IMPORT_MAX_ROWS", 1000)
+    data_row_count = 0
+
+    for row in ws.iter_rows(min_row=header_row + 1, values_only=False):
+        vals = [_cell_to_text(c) for c in row]
+        if not any(v.strip() for v in vals):
+            continue
+
+        data_row_count += 1
+        if data_row_count > max_rows:
+            errors.append({"row": data_row_count, "column": "", "error": f"数据行数超过限制（最多 {max_rows} 行）"})
+            break
+
+        excel_row = header_row + data_row_count
+        row_data: dict[str, Any] = {
+            "excel_row": excel_row,
+            "line_no": data_row_count,
+            "errors": [],
+            "warnings": [],
+            "match_status": "",
+            "material_id": None,
+            "candidates": [],
+        }
+
+        drawing_text = vals[col_map["图号"]].strip() if "图号" in col_map and col_map["图号"] < len(vals) else ""
+        purpose_text = vals[col_map["用途"]].strip() if "用途" in col_map and col_map["用途"] < len(vals) else ""
+        name_text = (
+            vals[col_map["物资名称"]].strip() if "物资名称" in col_map and col_map["物资名称"] < len(vals) else ""
+        )
+        spec_text = (
+            vals[col_map["规格型号"]].strip() if "规格型号" in col_map and col_map["规格型号"] < len(vals) else ""
+        )
+        texture_text = vals[col_map["材质"]].strip() if "材质" in col_map and col_map["材质"] < len(vals) else ""
+        std_text = vals[col_map["标准号"]].strip() if "标准号" in col_map and col_map["标准号"] < len(vals) else ""
+        unit_text = (
+            vals[col_map["计量单位"]].strip() if "计量单位" in col_map and col_map["计量单位"] < len(vals) else ""
+        )
+        qty_text = vals[col_map["数量"]].strip() if "数量" in col_map and col_map["数量"] < len(vals) else ""
+        date_text = (
+            vals[col_map["需用日期"]].strip() if "需用日期" in col_map and col_map["需用日期"] < len(vals) else ""
+        )
+        pp_text = vals[col_map["压力管道"]].strip() if "压力管道" in col_map and col_map["压力管道"] < len(vals) else ""
+        grade_text = (
+            vals[col_map["压力管道等级"]].strip()
+            if "压力管道等级" in col_map and col_map["压力管道等级"] < len(vals)
+            else ""
+        )
+        remark_text = vals[col_map["备注"]].strip() if "备注" in col_map and col_map["备注"] < len(vals) else ""
+
+        row_data["drawing_no"] = drawing_text
+        row_data["purpose"] = purpose_text
+        row_data["material_name"] = name_text
+        row_data["spec_model"] = spec_text
+        row_data["texture"] = texture_text
+        row_data["std_no"] = std_text
+        row_data["unit_text"] = unit_text
+        row_data["qty_text"] = qty_text
+        row_data["need_date_text"] = date_text
+        row_data["pp_text"] = pp_text
+        row_data["grade_text"] = grade_text
+        row_data["remark"] = remark_text
+
+        norm_drawing = normalize_for_lineage(drawing_text)
+        if drawing_text:
+            if norm_drawing not in drawing_norm_map:
+                drawing_norm_map[norm_drawing] = drawing_text
+            drawing_rows.setdefault(norm_drawing, []).append(excel_row)
+        else:
+            drawing_rows.setdefault("", []).append(excel_row)
+
+        if not drawing_text:
+            row_data["errors"].append({"column": "图号", "error": "图号不能为空"})
+        if not name_text:
+            row_data["errors"].append({"column": "物资名称", "error": "物资名称不能为空"})
+        if not spec_text:
+            row_data["errors"].append({"column": "规格型号", "error": "规格型号不能为空"})
+
+        qty = _parse_quantity(qty_text)
+        if qty is None:
+            row_data["errors"].append({"column": "数量", "error": "数量必须大于 0，最多 4 位小数"})
+        row_data["qty"] = qty
+
+        need_date = _parse_date(date_text)
+        if need_date is None and date_text:
+            row_data["errors"].append({"column": "需用日期", "error": f"日期格式无法识别：{date_text}"})
+        elif not date_text:
+            row_data["errors"].append({"column": "需用日期", "error": "需用日期不能为空"})
+        row_data["need_date"] = need_date.isoformat() if need_date else None
+
+        pp_val = _is_pressure_pipe_yes(pp_text)
+        if pp_val is None and pp_text:
+            row_data["errors"].append({"column": "压力管道", "error": f"压力管道只能填'是'或'否'：{pp_text}"})
+        is_pp = pp_val if pp_val is not None else False
+        row_data["is_pressure_pipe"] = is_pp
+
+        grade_obj = None
+        if is_pp:
+            if not grade_text:
+                row_data["errors"].append({"column": "压力管道等级", "error": "压力管道为'是'时必须填写等级"})
+            else:
+                norm_grade = normalize_for_lineage(grade_text)
+                grade_obj = grades_map.get(norm_grade)
+                if grade_obj is None:
+                    row_data["errors"].append({"column": "压力管道等级", "error": f"等级代号未找到：{grade_text}"})
+        row_data["grade_code"] = grade_text
+        row_data["grade_id"] = grade_obj.pk if grade_obj else None
+
+        if name_text and spec_text and not row_data["errors"]:
+            candidates = mat_index.find_candidates(name_text, spec_text, texture_text, std_text)
+            if len(candidates) == 1:
+                row_data["match_status"] = "matched"
+                row_data["material_id"] = candidates[0].pk
+                row_data["candidates"] = [_material_to_dict(candidates[0])]
+                m = candidates[0]
+                if unit_text and m.base_unit and normalize_for_lineage(unit_text) != normalize_for_lineage(m.base_unit):
+                    row_data["warnings"].append(
+                        {"column": "计量单位", "warning": f"单位与登记不一致：文件 {unit_text} / 登记 {m.base_unit}"}
+                    )
+                if purpose_text and drawing_text:
+                    drawing_obj = drawings_map.get(norm_drawing)
+                    if (
+                        drawing_obj
+                        and drawing_obj.purpose
+                        and normalize_for_lineage(purpose_text) != normalize_for_lineage(drawing_obj.purpose)
+                    ):
+                        row_data["warnings"].append(
+                            {
+                                "column": "用途",
+                                "warning": f"用途与登记不一致：文件 {purpose_text} / 登记 {drawing_obj.purpose}",
+                            }
+                        )
+            elif len(candidates) > 1:
+                row_data["match_status"] = "needs_selection"
+                row_data["candidates"] = [_material_to_dict(c) for c in candidates]
+            else:
+                row_data["match_status"] = "unmatched"
+        elif not row_data["errors"]:
+            row_data["match_status"] = "unmatched"
+
+        if drawing_text and norm_drawing not in drawings_map:
+            row_data["errors"].append(
+                {"column": "图号", "error": f"图号 {drawing_text} 未登记，请先请信息管理员或计划员新增图号"}
+            )
+
+        rows.append(row_data)
+
+    wb.close()
+
+    if data_row_count == 0:
+        raise ValidationError("Excel 文件没有数据行")
+
+    drawing_check: dict[str, Any] = {"ok": True, "drawings": {}, "errors": []}
+    drawing_keys = list(drawing_rows.keys())
+    has_empty = "" in drawing_rows
+    non_empty_keys = [k for k in drawing_keys if k != ""]
+
+    if has_empty and len(drawing_rows) > 1:
+        drawing_check["ok"] = False
+        drawing_check["errors"].append("有的行未填写图号")
+    elif has_empty and len(drawing_rows) == 1:
+        drawing_check["ok"] = False
+        drawing_check["errors"].append("所有行都未填写图号")
+    elif len(non_empty_keys) > 1:
+        drawing_check["ok"] = False
+        drawing_check["errors"].append("一份需求计划只能对应一个图号，请拆分成多个文件后分别导入")
+    elif len(non_empty_keys) == 1:
+        the_drawing = non_empty_keys[0]
+        if the_drawing not in drawings_map:
+            drawing_check["ok"] = False
+            drawing_check["errors"].append("图号未登记或已停用，请先请信息管理员或计划员新增图号")
+
+    for dk, excel_rows in drawing_rows.items():
+        label = drawing_norm_map.get(dk, dk) if dk else "(空)"
+        row_range = _format_row_ranges(excel_rows)
+        drawing_check["drawings"][label] = row_range
+
+    return {
+        "rows": rows,
+        "file_errors": [e["error"] for e in errors],
+        "drawing_check": drawing_check,
+        "sha256": sha256,
+        "filename": filename,
+        "total_rows": data_row_count,
+    }
+
+
+def _material_to_dict(m: MaterialMaster) -> dict[str, Any]:
+    return {
+        "pk": m.pk,
+        "material_code": m.material_code,
+        "name": m.name,
+        "spec_model": m.spec_model,
+        "material_texture": m.material_texture,
+        "standard_no": m.standard_reference.standard_no if m.standard_reference else "",
+        "base_unit": m.base_unit,
+    }
+
+
+def _format_row_ranges(rows: list[int]) -> str:
+    if not rows:
+        return ""
+    sorted_rows = sorted(rows)
+    ranges = []
+    start = sorted_rows[0]
+    prev = sorted_rows[0]
+    for r in sorted_rows[1:]:
+        if r == prev + 1:
+            prev = r
+        else:
+            if start == prev:
+                ranges.append(f"第 {start} 行")
+            else:
+                ranges.append(f"第 {start}–{prev} 行")
+            start = r
+            prev = r
+    if start == prev:
+        ranges.append(f"第 {start} 行")
+    else:
+        ranges.append(f"第 {start}–{prev} 行")
+    return "；".join(ranges)
+
+
+def save_staging(
+    parse_result: dict[str, Any],
+    file_content: bytes,
+    user,
+    project: Project,
+    team_id: int,
+    applicant: str,
+) -> str:
+    staging_id = str(uuid.uuid4())
+    staging_dir = _get_staging_dir() / str(user.pk) / staging_id
+    staging_dir.mkdir(parents=True, exist_ok=True)
+
+    cleanup_user_staging(user)
+
+    staging_dir.mkdir(parents=True, exist_ok=True)
+
+    xlsx_path = staging_dir / "original.xlsx"
+    xlsx_path.write_bytes(file_content)
+
+    json_data = {
+        "created_at": timezone.now().isoformat(),
+        "user_id": user.pk,
+        "project_id": project.pk,
+        "team_id": team_id,
+        "applicant": applicant,
+        "parse_result": parse_result,
+    }
+    json_path = staging_dir / "data.json"
+    json_path.write_text(json.dumps(json_data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    return staging_id
+
+
+def load_staging(staging_id: str, user, project: Project) -> dict[str, Any] | None:
+    staging_dir = _get_staging_dir() / str(user.pk) / staging_id
+    json_path = staging_dir / "data.json"
+    if not json_path.exists():
+        return None
+
+    data = json.loads(json_path.read_text(encoding="utf-8"))
+
+    if data.get("user_id") != user.pk:
+        return None
+    if data.get("project_id") != project.pk:
+        return None
+
+    created_at = datetime.fromisoformat(data["created_at"])
+    if timezone.is_naive(created_at):
+        created_at = timezone.make_aware(created_at)
+    hours = getattr(settings, "IMPORT_STAGING_HOURS", 24)
+    if (timezone.now() - created_at).total_seconds() > hours * 3600:
+        cleanup_staging(staging_id, user)
+        return None
+
+    xlsx_path = staging_dir / "original.xlsx"
+    if not xlsx_path.exists():
+        return None
+
+    file_content = xlsx_path.read_bytes()
+    data["file_content"] = file_content
+    data["file_sha256"] = hashlib.sha256(file_content).hexdigest()
+
+    return data
+
+
+def cleanup_staging(staging_id: str, user) -> None:
+    import shutil
+
+    staging_dir = _get_staging_dir() / str(user.pk) / staging_id
+    if staging_dir.exists():
+        shutil.rmtree(staging_dir, ignore_errors=True)
+
+
+def cleanup_user_staging(user) -> None:
+    import shutil
+
+    user_dir = _get_staging_dir() / str(user.pk)
+    if user_dir.exists():
+        shutil.rmtree(user_dir, ignore_errors=True)
+
+
+def _get_staging_dir() -> Path:
+    attachment_root = Path(getattr(settings, "ATTACHMENT_ROOT", Path(settings.BASE_DIR) / "media"))
+    return attachment_root.parent / "_import_staging"
+
+
+def check_duplicate_file(sha256: str, project: Project) -> dict[str, Any] | None:
+    from apps.planning.models import DemandPlanImportBatch
+
+    existing = (
+        DemandPlanImportBatch.objects.filter(source_sha256=sha256, project=project)
+        .select_related("imported_by")
+        .first()
+    )
+    if existing:
+        return {
+            "import_date": existing.import_date.strftime("%Y-%m-%d %H:%M"),
+            "imported_by": existing.imported_by.get_username(),
+        }
+    return None

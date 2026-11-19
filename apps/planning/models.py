@@ -1,4 +1,4 @@
-"""T3a: 需求计划模型（demand_plan, demand_plan_item, demand_plan_cancellation）。"""
+"""T3a: 需求计划模型（demand_plan, demand_plan_item, demand_plan_cancellation, demand_plan_import_batch）。"""
 
 from __future__ import annotations
 
@@ -180,6 +180,14 @@ class DemandPlanItem(models.Model):
         related_name="+",
     )
     current_submission_no_updated_at = models.DateTimeField("报审编号修改时间", null=True, blank=True)
+    import_batch = models.ForeignKey(
+        "DemandPlanImportBatch",
+        on_delete=models.SET_NULL,
+        verbose_name="导入批次",
+        null=True,
+        blank=True,
+        related_name="items",
+    )
 
     class Meta:
         verbose_name = "需求计划明细"
@@ -265,6 +273,57 @@ class DemandPlanCancellation(models.Model):
         if self.demand_plan_item_id:
             return f"作废明细 {self.demand_plan_item_id} ({self.get_reason_type_display()})"
         return f"作废计划 {self.demand_plan.plan_no} ({self.get_reason_type_display()})"
+
+
+class DemandPlanImportBatch(models.Model):
+    """
+    需求计划 Excel 导入批次记录。
+
+    一次导入 = 一个班组 + 一个文件 = 一份需求计划草稿。
+    批次与草稿一对一。
+    """
+
+    project = models.ForeignKey(
+        Project,
+        on_delete=models.PROTECT,
+        verbose_name="项目",
+        related_name="import_batches",
+    )
+    team = models.ForeignKey(
+        Team,
+        on_delete=models.PROTECT,
+        verbose_name="班组",
+        related_name="import_batches",
+    )
+    applicant = models.CharField("申报人", max_length=100)
+    source_file_name = models.CharField("原始文件名", max_length=500)
+    source_sha256 = models.CharField("文件哈希", max_length=64)
+    imported_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        verbose_name="导入人",
+        related_name="import_batches",
+    )
+    import_date = models.DateTimeField("导入时间", auto_now_add=True)
+    total_rows = models.PositiveIntegerField("数据行总数")
+    imported_rows = models.PositiveIntegerField("实际导入行数")
+    excluded_rows = models.PositiveIntegerField("排除行数")
+    demand_plan = models.OneToOneField(
+        DemandPlan,
+        on_delete=models.SET_NULL,
+        verbose_name="需求计划",
+        null=True,
+        blank=True,
+        related_name="import_batch",
+    )
+    report = models.JSONField("导入报告", default=dict, blank=True)
+
+    class Meta:
+        verbose_name = "导入批次"
+        verbose_name_plural = "导入批次"
+
+    def __str__(self) -> str:
+        return f"导入批次 {self.pk} ({self.source_file_name})"
 
 
 def _next_plan_no() -> str:
