@@ -179,7 +179,7 @@ class TestDeleteEdgeCases:
         response = client.post(_delete_url(att.pk), {"reason": "删除依据"})
         assert response.status_code == 403
         body = response.json()
-        assert "不可删除" in body["error"] or "作废依据" in body["error"]
+        assert "不可删除" in body["error"] or "受保护" in body["error"]
 
     def test_nonexistent_attachment_404(self, t10_planner, t10_project, attachment_root):
         client = Client()

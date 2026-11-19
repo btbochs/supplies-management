@@ -413,7 +413,7 @@ class TestCheckCanDeleteEvidence:
             reason_desc="测试",
             recorded_by=t10_planner,
         )
-        with pytest.raises(ValidationError, match="作废依据附件不可删除"):
+        with pytest.raises(ValidationError, match="受保护类型"):
             check_can_delete_evidence(att)
 
     def test_cannot_delete_any_evidence_even_when_multiple_exist(
@@ -467,7 +467,7 @@ class TestCheckCanDeleteEvidence:
             reason_desc="测试",
             recorded_by=t10_planner,
         )
-        with pytest.raises(ValidationError, match="作废依据附件不可删除"):
+        with pytest.raises(ValidationError, match="受保护类型"):
             check_can_delete_evidence(att1)
 
 

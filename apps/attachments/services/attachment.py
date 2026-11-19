@@ -122,22 +122,49 @@ def get_attachments_by_group(group_id) -> list[Attachment]:
     return list(Attachment.objects.filter(group_id=group_id, is_deleted=False).order_by("uploaded_at"))
 
 
+def is_attachment_protected(attachment: Attachment, protected_group_ids: set | None = None) -> bool:
+    """判断附件是否为受保护类型，任何网页角色都不能删除。
+
+    受保护类型：
+    1. 导入原始文件（import_source）
+    2. 作废依据（change_evidence + group_id + 关联作废记录）
+
+    当批量判断多个附件时，可传入 protected_group_ids（已查出的受保护分组编号集合），
+    避免对每个附件单独查数据库（解决 N+1 问题）。
+    """
+    if attachment.attachment_type == AttachmentType.IMPORT_SOURCE:
+        return True
+    if attachment.group_id is None:
+        return False
+    if attachment.attachment_type != AttachmentType.CHANGE_EVIDENCE:
+        return False
+    if protected_group_ids is not None:
+        return attachment.group_id in protected_group_ids
+    from apps.planning.models import DemandPlanCancellation
+
+    return DemandPlanCancellation.objects.filter(group_id=attachment.group_id).exists()
+
+
+def get_protected_group_ids(attachments: list[Attachment]) -> set:
+    """批量查询受保护的分组编号，避免 N+1 查询。"""
+    group_ids = {
+        att.group_id for att in attachments if att.group_id and att.attachment_type == AttachmentType.CHANGE_EVIDENCE
+    }
+    if not group_ids:
+        return set()
+    from apps.planning.models import DemandPlanCancellation
+
+    return set(DemandPlanCancellation.objects.filter(group_id__in=group_ids).values_list("group_id", flat=True))
+
+
 def check_can_delete_evidence(attachment: Attachment) -> None:
     """检查是否可以删除该依据附件。
 
-    T10b: 带 group_id 且关联了作废记录的附件是作废依据，任何网页角色都不能删除。
+    受保护的附件（作废依据、导入原始文件）任何网页角色都不能删除。
     只有超级用户在后台可以删除（不通过此函数检查）。
     """
-    if attachment.group_id is None:
-        return
-    if attachment.attachment_type != AttachmentType.CHANGE_EVIDENCE:
-        return
-
-    from apps.planning.models import DemandPlanCancellation
-
-    has_cancellation = DemandPlanCancellation.objects.filter(group_id=attachment.group_id).exists()
-    if has_cancellation:
-        raise ValidationError("作废依据附件不可删除，只能追加补充")
+    if is_attachment_protected(attachment):
+        raise ValidationError("该附件为受保护类型，不可删除")
 
 
 def count_valid_evidence_for_cancellation(demand_plan, group_id) -> int:
