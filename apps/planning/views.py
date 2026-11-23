@@ -928,10 +928,15 @@ def import_preview(request, staging_id):
     parse_result = data["parse_result"]
     dup = check_duplicate_file(data["file_sha256"], project)
 
+    saved_selections = {int(k): v for k, v in data.get("user_selections", {}).items()}
+    saved_exclusions = set(data.get("user_exclusions", []))
+
     candidates_map = {}
     for row in parse_result["rows"]:
         if row.get("match_status") == "needs_selection":
             candidates_map[row["excel_row"]] = row.get("candidates", [])
+        row["saved_selection"] = saved_selections.get(row["excel_row"])
+        row["saved_excluded"] = row["excel_row"] in saved_exclusions
 
     return render(
         request,
@@ -963,7 +968,7 @@ def import_confirm(request, staging_id):
     if not project:
         return JsonResponse({"error": "请先选择项目"}, status=400)
 
-    from apps.planning.services.import_demand_plan import confirm_import
+    from apps.planning.services.import_demand_plan import confirm_import, save_user_choices
 
     exclusions = []
     for key in request.POST:
@@ -984,6 +989,7 @@ def import_confirm(request, staging_id):
         plan = result["plan"]
         return redirect("planning:import_result", plan_id=plan.pk)
     except DjangoValidationError as e:
+        save_user_choices(staging_id, request.user, selections, exclusions)
         messages.error(request, str(e))
         return redirect("planning:import_preview", staging_id=staging_id)
 

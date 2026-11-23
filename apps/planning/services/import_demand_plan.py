@@ -607,6 +607,24 @@ def load_staging(staging_id: str, user, project: Project) -> dict[str, Any] | No
     return data
 
 
+def save_user_choices(
+    staging_id: str,
+    user,
+    selections: dict[int, int],
+    exclusions: list[int],
+) -> None:
+    """Save user's material selections and exclusions to staging JSON."""
+    staging_dir = _get_staging_dir() / str(user.pk) / staging_id
+    json_path = staging_dir / "data.json"
+    if not json_path.exists():
+        return
+
+    data = json.loads(json_path.read_text(encoding="utf-8"))
+    data["user_selections"] = {str(k): v for k, v in selections.items()}
+    data["user_exclusions"] = exclusions
+    json_path.write_text(json.dumps(data, ensure_ascii=False, indent=2, default=_json_default), encoding="utf-8")
+
+
 def cleanup_staging(staging_id: str, user) -> None:
     import shutil
 

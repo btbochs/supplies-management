@@ -125,6 +125,26 @@ def import_material(import_std):
 
 
 @pytest.fixture
+def import_material_same_spec(db):
+    std = StandardReference.objects.create(
+        standard_family_code="GB 8163",
+        standard_no="GB/T 8163-2008",
+        standard_name="输送流体用无缝钢管",
+        status=StandardStatus.ACTIVE,
+    )
+    m = MaterialMaster(
+        name="无缝钢管",
+        spec_model="Φ159×6",
+        material_texture="20",
+        standard_reference=std,
+        base_unit="米",
+        status=MaterialStatus.ACTIVE,
+    )
+    m.save()
+    return m
+
+
+@pytest.fixture
 def import_planner(db):
     user = User.objects.create_user(username="iv_planner", password="test123", is_staff=True)
     user.groups.add(Group.objects.get(name="计划员"))
@@ -335,6 +355,119 @@ class TestImportConfirmView:
         session.save()
         resp = client.post(f"/planning/import/confirm/{staging_id}/")
         assert resp.status_code == 403
+
+    def test_confirm_failure_preserves_selections(
+        self,
+        import_planner,
+        import_project,
+        import_team,
+        import_drawing,
+        import_material,
+        import_material_same_spec,
+        tmp_path,
+        settings,
+    ):
+        """When confirm fails, user's selections should be preserved in staging."""
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+        client = Client()
+        _login_and_set_project(client, import_planner, import_project)
+
+        # Row 1: good (matched), Row 2: needs selection (no texture), Row 3: unmatched
+        rows = [_good_row(), _good_row(texture="", std=""), _good_row(name="不存在的物资")]
+        content = _make_workbook(rows, DEFAULT_HEADERS)
+        parse_result = parse_import_excel(content, "test.xlsx", import_project)
+        staging_id = save_staging(parse_result, content, import_planner, import_project, import_team.pk, "张三")
+
+        row2 = parse_result["rows"][1]
+        row3 = parse_result["rows"][2]
+        assert row2["match_status"] == "needs_selection"
+        assert row3["match_status"] == "unmatched"
+
+        # Submit with selection for row2 but leave row3 unmatched -> should fail
+        # but selections should be saved
+        selection_pk = row2["candidates"][0]["pk"] if row2["candidates"] else import_material.pk
+        resp = client.post(
+            f"/planning/import/confirm/{staging_id}/",
+            {f"select_{row2['excel_row']}": str(selection_pk)},
+        )
+        assert resp.status_code == 302
+
+        # Now load preview and check that selection is preserved
+        from apps.planning.services.import_demand_plan import load_staging
+
+        data = load_staging(staging_id, import_planner, import_project)
+        assert data is not None
+        user_selections = data.get("user_selections", {})
+        assert str(row2["excel_row"]) in user_selections
+        assert user_selections[str(row2["excel_row"])] == selection_pk
+
+    def test_confirm_failure_preserves_exclusions(
+        self, import_planner, import_project, import_team, import_drawing, import_material, tmp_path, settings
+    ):
+        """When confirm fails, user's exclusion choices should be preserved."""
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+        client = Client()
+        _login_and_set_project(client, import_planner, import_project)
+
+        # Row 1: matched, Row 2: unmatched (no selection -> confirm will fail)
+        rows = [_good_row(), _good_row(name="不存在的物资")]
+        content = _make_workbook(rows, DEFAULT_HEADERS)
+        parse_result = parse_import_excel(content, "test.xlsx", import_project)
+        staging_id = save_staging(parse_result, content, import_planner, import_project, import_team.pk, "张三")
+
+        row1 = parse_result["rows"][0]
+        row2 = parse_result["rows"][1]
+        assert row1["match_status"] == "matched"
+        assert row2["match_status"] == "unmatched"
+
+        # Exclude row1, don't select row2 -> confirm fails on row2
+        resp = client.post(
+            f"/planning/import/confirm/{staging_id}/",
+            {f"exclude_{row1['excel_row']}": "1"},
+        )
+        assert resp.status_code == 302
+
+        # Load staging to verify exclusion was saved
+        from apps.planning.services.import_demand_plan import load_staging
+
+        data = load_staging(staging_id, import_planner, import_project)
+        assert data is not None
+        user_exclusions = data.get("user_exclusions", [])
+        assert row1["excel_row"] in user_exclusions
+
+    def test_preview_shows_saved_selections(
+        self,
+        import_planner,
+        import_project,
+        import_team,
+        import_drawing,
+        import_material,
+        import_material_same_spec,
+        tmp_path,
+        settings,
+    ):
+        """Preview page should show previously saved selections as pre-selected."""
+        from apps.planning.services.import_demand_plan import save_user_choices
+
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+        client = Client()
+        _login_and_set_project(client, import_planner, import_project)
+
+        rows = [_good_row(), _good_row(texture="", std="")]
+        content = _make_workbook(rows, DEFAULT_HEADERS)
+        parse_result = parse_import_excel(content, "test.xlsx", import_project)
+        staging_id = save_staging(parse_result, content, import_planner, import_project, import_team.pk, "张三")
+
+        row2 = parse_result["rows"][1]
+        assert row2["match_status"] == "needs_selection"
+        selection_pk = row2["candidates"][0]["pk"]
+
+        save_user_choices(staging_id, import_planner, {row2["excel_row"]: selection_pk}, [])
+
+        resp = client.get(f"/planning/import/preview/{staging_id}/")
+        assert resp.status_code == 200
+        content_str = resp.content.decode()
+        assert f'value="{selection_pk}" selected' in content_str
 
 
 @pytest.mark.django_db

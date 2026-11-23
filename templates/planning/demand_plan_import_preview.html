@@ -76,16 +76,17 @@
                             {% elif row.match_status == 'needs_selection' %}
                                 <select name="select_{{ row.excel_row }}" class="form-select form-select-sm needs-selection" data-row="{{ row.excel_row }}">
                                     <option value="">请选择物资...</option>
-                                    {% for c in candidates_map|dictsort:"pk" %}
-                                    {% endfor %}
                                     {% for c in row.candidates %}
-                                    <option value="{{ c.pk }}">{{ c.material_code }} - {{ c.name }} {{ c.spec_model }} {{ c.material_texture }} {{ c.standard_no }}</option>
+                                    <option value="{{ c.pk }}" {% if row.saved_selection == c.pk %}selected{% endif %}>{{ c.material_code }} - {{ c.name }} {{ c.spec_model }} {{ c.material_texture }} {{ c.standard_no }}</option>
                                     {% endfor %}
                                 </select>
                             {% elif row.match_status == 'unmatched' %}
                                 <em class="text-danger">未匹配到物资</em>
                                 <br><small>{{ row.material_name }} {{ row.spec_model }} {{ row.texture }} {{ row.std_no }}</small>
-                                <input type="hidden" name="select_{{ row.excel_row }}" value="" class="unmatched-input" data-row="{{ row.excel_row }}">
+                                <input type="hidden" name="select_{{ row.excel_row }}" value="{{ row.saved_selection|default:'' }}" class="unmatched-input" data-row="{{ row.excel_row }}">
+                                {% if row.saved_selection %}
+                                <br><small class="text-success">已选择物资 ID: {{ row.saved_selection }}</small>
+                                {% endif %}
                             {% endif %}
                         </td>
                         <td>{{ row.qty_text }}</td>
@@ -117,7 +118,8 @@
                         <td>
                             <div class="form-check">
                                 <input type="checkbox" name="exclude_{{ row.excel_row }}" value="1"
-                                       class="form-check-input exclude-checkbox" data-row="{{ row.excel_row }}">
+                                       class="form-check-input exclude-checkbox" data-row="{{ row.excel_row }}"
+                                       {% if row.saved_excluded %}checked{% endif %}>
                                 <label class="form-check-label"><small>排除</small></label>
                             </div>
                         </td>
