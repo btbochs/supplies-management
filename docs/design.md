@@ -267,16 +267,23 @@
 > 报审相关的凭证（监理报审表、监检报告、退回意见等）作为附件挂在本条明细（`related_table='demand_plan_item'`），方便点开状态直接看到对应材料。
 
 ### 2.2a demand_plan_import_batch 需求计划Excel导入批次记录
+> 一次导入 = 一个班组 + 一个文件 = 一份需求计划草稿（文件里出现多个图号则整个文件退回，由计划员拆分后再导）。批次与草稿一对一：批次指向它生成的草稿，明细（`demand_plan_item.import_batch`）也指向批次。原始 Excel 作为"导入原始文件"类型的附件挂在批次上，任何网页角色都不能删除。
+
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | id | PK | |
 | project_id | FK→project | |
-| demand_plan_id | FK→demand_plan | |
-| source_file_name | varchar | |
-| imported_by | varchar | |
+| team_id | FK→team | 导入时选择的班组 |
+| applicant | varchar | 申报人（导入时填写） |
+| source_file_name | varchar | 原始文件名 |
+| source_sha256 | varchar(64) | 文件哈希，用于发现重复导入 |
+| imported_by | FK→user | |
 | import_date | datetime | |
-| total_rows / success_rows / fail_rows | int | |
-| error_log | text | |
+| total_rows | int | 数据行总数 |
+| imported_rows | int | 实际导入的行数 |
+| excluded_rows | int | 用户排除的行数 |
+| demand_plan_id | FK→demand_plan | 生成的那份草稿（一对一） |
+| report | JSON | 被排除的行及原因、警告汇总 |
 
 ### 2.3 demand_plan_cancellation 需求计划取消/作废记录
 | 字段 | 类型 | 说明 |
@@ -795,7 +802,7 @@
 | id | PK | |
 | related_table | varchar | |
 | related_id | int | |
-| attachment_type | enum | 合同 / 厂家资质 / 质保书 / 监检报告 / 变更依据 / 送货单扫描件 / 到货照片 / 领料单扫描件 / 退料单扫描件 / 调拨单扫描件 / 盘点表扫描件 / 发票 / 微信聊天记录 / 其他 |
+| attachment_type | enum | 合同 / 厂家资质 / 质保书 / 监检报告 / 变更依据 / 送货单扫描件 / 到货照片 / 领料单扫描件 / 退料单扫描件 / 调拨单扫描件 / 盘点表扫描件 / 发票 / 微信聊天记录 / 导入原始文件 / 其他 |
 | file_name | varchar | |
 | file_url | varchar | |
 | upload_by | varchar | |
