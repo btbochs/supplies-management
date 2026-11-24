@@ -931,12 +931,36 @@ def import_preview(request, staging_id):
     saved_selections = {int(k): v for k, v in data.get("user_selections", {}).items()}
     saved_exclusions = set(data.get("user_exclusions", []))
 
+    # For unmatched rows with saved selections, look up the material details
+    saved_materials = {}
+    unmatched_pks = []
+    for row in parse_result["rows"]:
+        if row.get("match_status") == "needs_selection":
+            pass  # candidates already in row
+        if row.get("match_status") in ("unmatched", "needs_selection"):
+            sel_pk = saved_selections.get(row["excel_row"])
+            if sel_pk:
+                unmatched_pks.append(sel_pk)
+    if unmatched_pks:
+        for m in MaterialMaster.objects.filter(pk__in=unmatched_pks).select_related("standard_reference"):
+            saved_materials[m.pk] = {
+                "pk": m.pk,
+                "material_code": m.material_code,
+                "name": m.name,
+                "spec_model": m.spec_model,
+                "material_texture": m.material_texture,
+                "standard_no": m.standard_reference.standard_no if m.standard_reference else "",
+            }
+
     candidates_map = {}
     for row in parse_result["rows"]:
         if row.get("match_status") == "needs_selection":
             candidates_map[row["excel_row"]] = row.get("candidates", [])
-        row["saved_selection"] = saved_selections.get(row["excel_row"])
+        sel_pk = saved_selections.get(row["excel_row"])
+        row["saved_selection"] = sel_pk
         row["saved_excluded"] = row["excel_row"] in saved_exclusions
+        if sel_pk and sel_pk in saved_materials:
+            row["saved_material_detail"] = saved_materials[sel_pk]
 
     return render(
         request,
@@ -970,6 +994,10 @@ def import_confirm(request, staging_id):
 
     from apps.planning.services.import_demand_plan import confirm_import, save_user_choices
 
+    is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest" or request.headers.get(
+        "Accept", ""
+    ).startswith("application/json")
+
     exclusions = []
     for key in request.POST:
         if key.startswith("exclude_"):
@@ -981,15 +1009,20 @@ def import_confirm(request, staging_id):
         if key.startswith("select_"):
             with contextlib.suppress(ValueError, IndexError):
                 row_num = int(key.split("_")[1])
-                mat_pk = int(request.POST[key])
-                selections[row_num] = mat_pk
+                with contextlib.suppress(ValueError):
+                    mat_pk = int(request.POST[key])
+                    selections[row_num] = mat_pk
 
     try:
         result = confirm_import(staging_id, request.user, project, exclusions, selections)
         plan = result["plan"]
+        if is_ajax:
+            return JsonResponse({"ok": True, "redirect": reverse("planning:import_result", args=[plan.pk])})
         return redirect("planning:import_result", plan_id=plan.pk)
     except DjangoValidationError as e:
         save_user_choices(staging_id, request.user, selections, exclusions)
+        if is_ajax:
+            return JsonResponse({"ok": False, "error": str(e)}, status=400)
         messages.error(request, str(e))
         return redirect("planning:import_preview", staging_id=staging_id)
 

@@ -6,6 +6,10 @@
 <div class="container-fluid mt-4">
     <h2>预览导入数据</h2>
 
+    <div id="import-error-container" style="display:none;">
+        <div class="alert alert-danger" id="import-error-msg"></div>
+    </div>
+
     <div class="card mb-3 p-3">
         <div class="row">
             <div class="col-md-3"><strong>文件：</strong>{{ filename }}</div>
@@ -27,15 +31,17 @@
 
     <div class="card mb-3 p-3">
         <div class="d-flex gap-3 flex-wrap" id="summary">
-            <span class="badge bg-success">已匹配: <span id="cnt-matched">{{ rows|length }}</span></span>
-            <span class="badge bg-warning text-dark">需选择: <span id="cnt-needs-selection">0</span></span>
-            <span class="badge bg-danger">未匹配: <span id="cnt-unmatched">0</span></span>
-            <span class="badge bg-secondary">错误: <span id="cnt-errors">0</span></span>
-            <span class="badge bg-info">排除: <span id="cnt-excluded">0</span></span>
+            <span class="badge bg-primary summary-badge" data-filter="all" style="cursor:pointer;">总行数: <span id="cnt-total">{{ total_rows }}</span></span>
+            <span class="badge bg-success summary-badge" data-filter="processed" style="cursor:pointer;">已匹配: <span id="cnt-matched">0</span></span>
+            <span class="badge bg-warning text-dark summary-badge" data-filter="needs_selection" style="cursor:pointer;">需选择: <span id="cnt-needs-selection">0</span></span>
+            <span class="badge bg-danger summary-badge" data-filter="unmatched" style="cursor:pointer;">未匹配: <span id="cnt-unmatched">0</span></span>
+            <span class="badge bg-secondary summary-badge" data-filter="error" style="cursor:pointer;">错误: <span id="cnt-errors">0</span></span>
+            <span class="badge bg-info summary-badge" data-filter="warning" style="cursor:pointer;">警告: <span id="cnt-warnings">0</span></span>
+            <span class="badge bg-dark summary-badge" data-filter="excluded" style="cursor:pointer;">排除: <span id="cnt-excluded">0</span></span>
         </div>
     </div>
 
-    <form method="post" action="{% url 'planning:import_confirm' staging_id %}">
+    <form id="import-confirm-form" method="post" action="{% url 'planning:import_confirm' staging_id %}">
         {% csrf_token %}
 
         <div class="table-responsive" style="max-height: 60vh; overflow-y: auto;">
@@ -43,23 +49,25 @@
                 <thead class="table-light sticky-top">
                     <tr>
                         <th style="width: 50px;">行号</th>
-                        <th style="min-width: 300px;">物资（名称 规格 材质 标准号）</th>
+                        <th style="min-width: 350px;">物资（名称 规格 材质 标准号）</th>
                         <th style="width: 80px;">数量</th>
                         <th style="width: 60px;">单位</th>
                         <th style="width: 100px;">需用日期</th>
                         <th style="width: 120px;">压力管道/等级</th>
-                        <th style="width: 80px;">状态</th>
+                        <th style="width: 90px;">状态</th>
                         <th style="width: 60px;">操作</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for row in rows %}
-                    <tr class="{% if row.errors %}table-danger{% elif row.warnings %}table-warning{% elif row.match_status == 'unmatched' %}table-danger{% elif row.match_status == 'needs_selection' %}table-warning{% endif %}"
+                    <tr class="{% if row.errors %}table-danger{% elif row.warnings %}table-warning{% elif row.match_status == 'unmatched' and not row.saved_selection %}table-danger{% elif row.match_status == 'needs_selection' and not row.saved_selection %}table-warning{% endif %} import-row"
                         data-match-status="{{ row.match_status }}"
                         data-excel-row="{{ row.excel_row }}"
+                        data-has-errors="{% if row.errors %}1{% else %}0{% endif %}"
+                        data-has-warnings="{% if row.warnings %}1{% else %}0{% endif %}"
                         id="row-{{ row.excel_row }}">
                         <td>{{ row.excel_row }}</td>
-                        <td>
+                        <td class="material-cell">
                             {% if row.errors %}
                                 <span class="text-danger">
                                     {% for e in row.errors %}
@@ -70,23 +78,38 @@
                                 {% with mat=row.candidates.0 %}
                                 <strong>{{ mat.name }}</strong> {{ mat.spec_model }} {{ mat.material_texture }}
                                 {% if mat.standard_no %}{{ mat.standard_no }}{% endif %}
-                                <input type="hidden" name="select_{{ row.excel_row }}" value="{{ mat.pk }}">
+                                <input type="hidden" name="select_{{ row.excel_row }}" value="{{ mat.pk }}" class="selection-input" data-row="{{ row.excel_row }}">
                                 <br><small class="text-muted">{{ mat.material_code }}</small>
                                 {% endwith %}
                             {% elif row.match_status == 'needs_selection' %}
-                                <select name="select_{{ row.excel_row }}" class="form-select form-select-sm needs-selection" data-row="{{ row.excel_row }}">
-                                    <option value="">请选择物资...</option>
-                                    {% for c in row.candidates %}
-                                    <option value="{{ c.pk }}" {% if row.saved_selection == c.pk %}selected{% endif %}>{{ c.material_code }} - {{ c.name }} {{ c.spec_model }} {{ c.material_texture }} {{ c.standard_no }}</option>
-                                    {% endfor %}
-                                </select>
+                                <div class="needs-selection-container">
+                                    <select name="select_{{ row.excel_row }}" class="form-select form-select-sm needs-selection" data-row="{{ row.excel_row }}">
+                                        <option value="">请选择物资...</option>
+                                        {% for c in row.candidates %}
+                                        <option value="{{ c.pk }}" {% if row.saved_selection == c.pk %}selected{% endif %}>{{ c.material_code }} - {{ c.name }} {{ c.spec_model }} {{ c.material_texture }} {{ c.standard_no }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
                             {% elif row.match_status == 'unmatched' %}
-                                <em class="text-danger">未匹配到物资</em>
-                                <br><small>{{ row.material_name }} {{ row.spec_model }} {{ row.texture }} {{ row.std_no }}</small>
-                                <input type="hidden" name="select_{{ row.excel_row }}" value="{{ row.saved_selection|default:'' }}" class="unmatched-input" data-row="{{ row.excel_row }}">
-                                {% if row.saved_selection %}
-                                <br><small class="text-success">已选择物资 ID: {{ row.saved_selection }}</small>
-                                {% endif %}
+                                <div class="unmatched-container" data-row="{{ row.excel_row }}">
+                                    <em class="text-danger unmatched-hint">未匹配到物资</em>
+                                    <br><small>{{ row.material_name }} {{ row.spec_model }} {{ row.texture }} {{ row.std_no }}</small>
+                                    <div class="unmatched-search-area" {% if row.saved_selection %}style="display:none;"{% endif %}>
+                                        <input type="text" class="form-control form-control-sm unmatched-search-input"
+                                               placeholder="搜索物资..." data-row="{{ row.excel_row }}"
+                                               autocomplete="off">
+                                        <div class="unmatched-dropdown" data-row="{{ row.excel_row }}" style="display:none;"></div>
+                                    </div>
+                                    <div class="unmatched-selected-area" {% if not row.saved_selection %}style="display:none;"{% endif %}>
+                                        <span class="text-success unmatched-selected-display" data-row="{{ row.excel_row }}">
+                                            {% if row.saved_material_detail %}
+                                            <strong>{{ row.saved_material_detail.material_code }}</strong> - {{ row.saved_material_detail.name }} {{ row.saved_material_detail.spec_model }} {{ row.saved_material_detail.material_texture }} {{ row.saved_material_detail.standard_no }}
+                                            {% elif row.saved_selection %}已选择物资 #{{ row.saved_selection }}{% endif %}
+                                        </span>
+                                        <button type="button" class="btn btn-sm btn-outline-danger ms-1 unmatched-clear-btn" data-row="{{ row.excel_row }}" title="清除选择">&times;</button>
+                                    </div>
+                                    <input type="hidden" name="select_{{ row.excel_row }}" value="{{ row.saved_selection|default:'' }}" class="selection-input unmatched-input" data-row="{{ row.excel_row }}">
+                                </div>
                             {% endif %}
                         </td>
                         <td>{{ row.qty_text }}</td>
@@ -100,15 +123,11 @@
                             {% endif %}
                         </td>
                         <td>
-                            {% if row.errors %}
-                                <span class="badge bg-danger">错误</span>
-                            {% elif row.match_status == 'matched' %}
-                                <span class="badge bg-success">已匹配</span>
-                            {% elif row.match_status == 'needs_selection' %}
-                                <span class="badge bg-warning text-dark status-badge" id="status-{{ row.excel_row }}">需选择</span>
-                            {% elif row.match_status == 'unmatched' %}
-                                <span class="badge bg-danger status-badge" id="status-{{ row.excel_row }}">未匹配</span>
-                            {% endif %}
+                            <span class="badge status-badge {% if row.errors %}bg-danger{% elif row.match_status == 'matched' or row.saved_selection %}bg-success{% elif row.match_status == 'needs_selection' %}bg-warning text-dark{% elif row.match_status == 'unmatched' %}bg-danger{% endif %}"
+                                  id="status-{{ row.excel_row }}"
+                                  data-row="{{ row.excel_row }}">
+                                {% if row.errors %}错误{% elif row.match_status == 'matched' or row.saved_selection %}已处理{% elif row.match_status == 'needs_selection' %}需选择{% elif row.match_status == 'unmatched' %}未匹配{% endif %}
+                            </span>
                             {% if row.warnings %}
                                 <br><small class="text-warning">
                                     {% for w in row.warnings %}{{ w.warning }}<br>{% endfor %}
@@ -129,10 +148,21 @@
             </table>
         </div>
 
-        <div class="d-flex gap-2 mt-3">
+        <div class="d-flex gap-2 mt-3 align-items-center">
             <button type="submit" class="btn btn-primary" id="confirm-btn">确认导入</button>
-            <a href="{% url 'planning:import_upload' %}" class="btn btn-secondary">返回重新上传</a>
+            <span id="confirm-hint" class="text-danger ms-2" style="display:none;"></span>
+            <a href="{% url 'planning:import_upload' %}" class="btn btn-secondary ms-auto">返回重新上传</a>
         </div>
     </form>
 </div>
+
+<script>
+    var IMPORT_PREVIEW_CONFIG = {
+        confirmUrl: "{% url 'planning:import_confirm' staging_id %}",
+        resultBaseUrl: "{% url 'planning:import_result' 0 %}",
+        searchApiUrl: "{% url 'planning:material_search_api' %}",
+        csrfToken: "{{ csrf_token }}",
+    };
+</script>
+<script src="/static/planning/js/import_preview.js"></script>
 {% endblock %}

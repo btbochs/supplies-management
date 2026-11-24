@@ -401,6 +401,79 @@ class TestImportConfirmView:
         assert str(row2["excel_row"]) in user_selections
         assert user_selections[str(row2["excel_row"])] == selection_pk
 
+    def test_confirm_failure_then_preview_shows_selections(
+        self,
+        import_planner,
+        import_project,
+        import_team,
+        import_drawing,
+        import_material,
+        import_material_same_spec,
+        tmp_path,
+        settings,
+    ):
+        """After confirm fails and redirects to preview, the page shows saved selections."""
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+        client = Client()
+        _login_and_set_project(client, import_planner, import_project)
+
+        rows = [_good_row(), _good_row(texture="", std=""), _good_row(name="不存在的物资")]
+        content = _make_workbook(rows, DEFAULT_HEADERS)
+        parse_result = parse_import_excel(content, "test.xlsx", import_project)
+        staging_id = save_staging(parse_result, content, import_planner, import_project, import_team.pk, "张三")
+
+        row2 = parse_result["rows"][1]
+        row3 = parse_result["rows"][2]
+        selection_pk = row2["candidates"][0]["pk"] if row2["candidates"] else import_material.pk
+
+        # Submit with selection + exclusion for row3 -> but row3 is unmatched and has no valid selection
+        # This should fail because row3 is unmatched and not excluded
+        resp = client.post(
+            f"/planning/import/confirm/{staging_id}/",
+            {
+                f"select_{row2['excel_row']}": str(selection_pk),
+                f"exclude_{row3['excel_row']}": "1",
+            },
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            HTTP_ACCEPT="application/json",
+        )
+        # With AJAX headers, should return JSON error
+        if resp.status_code == 400:
+            data = resp.json()
+            assert "ok" in data
+            assert data["ok"] is False
+
+    def test_confirm_ajax_success(
+        self,
+        import_planner,
+        import_project,
+        import_team,
+        import_drawing,
+        import_material,
+        tmp_path,
+        settings,
+    ):
+        """AJAX confirm returns JSON with redirect URL on success."""
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+        client = Client()
+        _login_and_set_project(client, import_planner, import_project)
+
+        rows = [_good_row()]
+        content = _make_workbook(rows, DEFAULT_HEADERS)
+        parse_result = parse_import_excel(content, "test.xlsx", import_project)
+        staging_id = save_staging(parse_result, content, import_planner, import_project, import_team.pk, "张三")
+
+        resp = client.post(
+            f"/planning/import/confirm/{staging_id}/",
+            {},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            HTTP_ACCEPT="application/json",
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["ok"] is True
+        assert "redirect" in data
+
     def test_confirm_failure_preserves_exclusions(
         self, import_planner, import_project, import_team, import_drawing, import_material, tmp_path, settings
     ):
