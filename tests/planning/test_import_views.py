@@ -612,6 +612,64 @@ class TestImportDuplicateFile:
 
 
 @pytest.mark.django_db
+class TestImportDuplicateServerEnforce:
+    """T4 任务 1：重复导入的服务端强制。"""
+
+    def test_confirm_duplicate_without_flag_returns_400(
+        self, import_planner, import_project, import_team, import_drawing, import_material, tmp_path, settings
+    ):
+        """已导入过的文件，确认时未带 confirm_duplicate，服务端拒绝返回 400，不生成新草稿。"""
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+        client = Client()
+        _login_and_set_project(client, import_planner, import_project)
+
+        rows = [_good_row()]
+        content = _make_workbook(rows, DEFAULT_HEADERS)
+        parse_result = parse_import_excel(content, "test.xlsx", import_project)
+
+        staging_id = save_staging(parse_result, content, import_planner, import_project, import_team.pk, "张三")
+        resp1 = client.post(f"/planning/import/confirm/{staging_id}/")
+        assert resp1.status_code == 302
+        plan_count_after_first = DemandPlan.objects.count()
+
+        staging_id2 = save_staging(parse_result, content, import_planner, import_project, import_team.pk, "张三")
+        resp2 = client.post(
+            f"/planning/import/confirm/{staging_id2}/",
+            data={},
+            headers={"Accept": "application/json"},
+        )
+        assert resp2.status_code == 400
+        assert "重复" in resp2.json().get("error", "")
+        assert DemandPlan.objects.count() == plan_count_after_first
+
+    def test_confirm_duplicate_with_flag_succeeds(
+        self, import_planner, import_project, import_team, import_drawing, import_material, tmp_path, settings
+    ):
+        """已导入过的文件，勾选 confirm_duplicate 后能成功导入。"""
+        settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+        client = Client()
+        _login_and_set_project(client, import_planner, import_project)
+
+        rows = [_good_row()]
+        content = _make_workbook(rows, DEFAULT_HEADERS)
+        parse_result = parse_import_excel(content, "test.xlsx", import_project)
+
+        staging_id = save_staging(parse_result, content, import_planner, import_project, import_team.pk, "张三")
+        client.post(f"/planning/import/confirm/{staging_id}/")
+        plan_count_after_first = DemandPlan.objects.count()
+
+        staging_id2 = save_staging(parse_result, content, import_planner, import_project, import_team.pk, "张三")
+        resp2 = client.post(
+            f"/planning/import/confirm/{staging_id2}/",
+            data={"confirm_duplicate": "1"},
+            headers={"Accept": "application/json"},
+        )
+        assert resp2.status_code == 200
+        assert resp2.json().get("ok") is True
+        assert DemandPlan.objects.count() == plan_count_after_first + 1
+
+
+@pytest.mark.django_db
 class TestImportListButton:
     def test_list_page_has_import_button_planner(self, import_planner, import_project):
         client = Client()

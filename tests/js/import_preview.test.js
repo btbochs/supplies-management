@@ -371,6 +371,36 @@ describe('DOM: 重复文件确认', function () {
 
     env.dom.window.close();
   });
+
+  test('重复确认复选框有 name 属性，FormData 包含其值', function () {
+    var env = setupDOM([
+      { excelRow: 2, matchStatus: 'matched' },
+    ]);
+    env.win.IMPORT_PREVIEW_CONFIG.hasDuplicate = true;
+
+    var form = env.document.getElementById('import-confirm-form');
+    var banner = env.document.createElement('div');
+    banner.id = 'duplicate-banner';
+    banner.innerHTML = '<input type="checkbox" id="confirm-duplicate-checkbox" name="confirm_duplicate" value="1">确认重复导入';
+    form.insertBefore(banner, form.firstChild);
+
+    env.win.ImportPreview.initImportPreview(env.document);
+
+    var cb = env.document.getElementById('confirm-duplicate-checkbox');
+    assert.strictEqual(cb.getAttribute('name'), 'confirm_duplicate', 'checkbox 必须有 name="confirm_duplicate"');
+
+    cb.checked = true;
+    cb.dispatchEvent(new env.win.Event('change'));
+
+    var fd = new env.win.FormData(form);
+    assert.strictEqual(fd.get('confirm_duplicate'), '1', '勾选时 FormData 应包含 confirm_duplicate=1');
+
+    cb.checked = false;
+    fd = new env.win.FormData(form);
+    assert.strictEqual(fd.get('confirm_duplicate'), null, '未勾选时 FormData 不应包含 confirm_duplicate');
+
+    env.dom.window.close();
+  });
 });
 
 describe('DOM: 排除复选框', function () {

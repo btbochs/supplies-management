@@ -977,11 +977,27 @@ def import_confirm(request, staging_id):
     if not project:
         return JsonResponse({"error": "请先选择项目"}, status=400)
 
-    from apps.planning.services.import_demand_plan import confirm_import, save_user_choices
+    from apps.planning.services.import_demand_plan import (
+        check_duplicate_file,
+        confirm_import,
+        load_staging,
+        save_user_choices,
+    )
 
     is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest" or request.headers.get(
         "Accept", ""
     ).startswith("application/json")
+
+    staging_data = load_staging(staging_id, request.user, project)
+    if staging_data is not None:
+        file_sha256 = staging_data["file_sha256"]
+        dup = check_duplicate_file(file_sha256, project)
+        if dup and request.POST.get("confirm_duplicate") != "1":
+            error_msg = "此文件已导入过，请勾选'确认重复导入'"
+            if is_ajax:
+                return JsonResponse({"ok": False, "error": error_msg}, status=400)
+            messages.error(request, error_msg)
+            return redirect("planning:import_preview", staging_id=staging_id)
 
     exclusions = []
     for key in request.POST:

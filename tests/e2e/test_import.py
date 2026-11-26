@@ -162,6 +162,92 @@ def test_duplicate_file_detection(
     expect(page.locator("body")).to_contain_text("重复文件")
 
 
+def test_duplicate_confirm_button_disabled_and_server_rejects(
+    page, live_server, e2e_project, e2e_planner, e2e_team, e2e_drawing, e2e_material_seamless, tmp_path, settings
+):
+    """重复导入同一文件：按钮置灰，绕过页面直接提交被服务端拒绝。"""
+    settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+
+    login_as_planner(page, live_server)
+
+    rows = [good_row()]
+    content = make_import_workbook(rows)
+    file_path = save_temp_excel(content, tmp_path)
+
+    upload_file(page, live_server, file_path)
+    page.wait_for_selector("#preview-table", timeout=15000)
+    page.locator("#confirm-btn").click()
+    page.wait_for_url("**/import/result/**", timeout=15000)
+
+    upload_file(page, live_server, file_path)
+    page.wait_for_selector("#preview-table", timeout=15000)
+    page.wait_for_timeout(1000)
+
+    confirm_btn = page.locator("#confirm-btn")
+    expect(confirm_btn).to_be_disabled()
+
+    dup_cb = page.locator("#confirm-duplicate-checkbox")
+    expect(dup_cb).to_be_visible()
+
+    dup_cb.check()
+    page.wait_for_timeout(500)
+    expect(confirm_btn).to_be_enabled()
+
+    dup_cb.uncheck()
+    page.wait_for_timeout(500)
+    expect(confirm_btn).to_be_disabled()
+
+    page.wait_for_timeout(3000)
+    body_text = page.locator("body").inner_text()
+    assert "未登记" not in body_text
+
+
+def test_duplicate_direct_post_rejected(
+    page, live_server, e2e_project, e2e_planner, e2e_team, e2e_drawing, e2e_material_seamless, tmp_path, settings
+):
+    """绕过页面直接 POST 重复文件（不带 confirm_duplicate），服务端拒绝。"""
+    settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+
+    login_as_planner(page, live_server)
+
+    rows = [good_row()]
+    content = make_import_workbook(rows)
+    file_path = save_temp_excel(content, tmp_path)
+
+    upload_file(page, live_server, file_path)
+    page.wait_for_selector("#preview-table", timeout=15000)
+    page.locator("#confirm-btn").click()
+    page.wait_for_url("**/import/result/**", timeout=15000)
+
+    upload_file(page, live_server, file_path)
+    page.wait_for_selector("#preview-table", timeout=15000)
+    page.wait_for_timeout(1000)
+
+    confirm_url = page.locator("#import-confirm-form").get_attribute("action")
+    csrf_token = page.locator('[name="csrfmiddlewaretoken"]').get_attribute("value")
+
+    result = page.evaluate(
+        """async ([url, token]) => {
+        const fd = new FormData();
+        fd.append('csrfmiddlewaretoken', token);
+        const resp = await fetch(url, {
+            method: 'POST',
+            body: fd,
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+                'Accept': 'application/json'
+            }
+        });
+        const data = await resp.json();
+        return { status: resp.status, data: data };
+    }""",
+        [confirm_url, csrf_token],
+    )
+
+    assert result["status"] == 400
+    assert "重复" in result["data"].get("error", "")
+
+
 def test_multiple_drawings_rejected(
     page, live_server, e2e_project, e2e_planner, e2e_team, e2e_drawing, e2e_material_seamless, tmp_path, settings
 ):
