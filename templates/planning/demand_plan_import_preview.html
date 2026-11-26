@@ -23,33 +23,33 @@
         </div>
     </div>
 
-    {% if duplicate %}
-    <div class="alert alert-warning" id="duplicate-banner">
-        <div class="d-flex align-items-center gap-3">
-            <strong>重复文件：</strong>
-            <span>此文件已于 {{ duplicate.import_date }} 由 {{ duplicate.imported_by }} 导入过。</span>
-            <div class="form-check ms-3">
-                <input type="checkbox" class="form-check-input" id="confirm-duplicate-checkbox" name="confirm_duplicate" value="1">
-                <label class="form-check-label" for="confirm-duplicate-checkbox">确认重复导入</label>
-            </div>
-        </div>
-    </div>
-    {% endif %}
-
-    <div class="card mb-3 p-3">
-        <div class="d-flex gap-3 flex-wrap" id="summary">
-            <span class="badge bg-primary summary-badge" data-filter="all" style="cursor:pointer;">总行数: <span id="cnt-total">{{ total_rows }}</span></span>
-            <span class="badge bg-success summary-badge" data-filter="processed" style="cursor:pointer;">已匹配: <span id="cnt-matched">0</span></span>
-            <span class="badge bg-warning text-dark summary-badge" data-filter="needs_selection" style="cursor:pointer;">需选择: <span id="cnt-needs-selection">0</span></span>
-            <span class="badge bg-danger summary-badge" data-filter="unmatched" style="cursor:pointer;">未匹配: <span id="cnt-unmatched">0</span></span>
-            <span class="badge bg-secondary summary-badge" data-filter="error" style="cursor:pointer;">错误: <span id="cnt-errors">0</span></span>
-            <span class="badge bg-info summary-badge" data-filter="warning" style="cursor:pointer;">警告: <span id="cnt-warnings">0</span></span>
-            <span class="badge bg-dark summary-badge" data-filter="excluded" style="cursor:pointer;">排除: <span id="cnt-excluded">0</span></span>
-        </div>
-    </div>
-
     <form id="import-confirm-form" method="post" action="{% url 'planning:import_confirm' staging_id %}">
         {% csrf_token %}
+
+        {% if duplicate %}
+        <div class="alert alert-warning" id="duplicate-banner">
+            <div class="d-flex align-items-center gap-3">
+                <strong>重复文件：</strong>
+                <span>此文件已于 {{ duplicate.import_date }} 由 {{ duplicate.imported_by }} 导入过。</span>
+                <div class="form-check ms-3">
+                    <input type="checkbox" class="form-check-input" id="confirm-duplicate-checkbox" name="confirm_duplicate" value="1">
+                    <label class="form-check-label" for="confirm-duplicate-checkbox">确认重复导入</label>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="card mb-3 p-3">
+            <div class="d-flex gap-3 flex-wrap" id="summary">
+                <span class="badge bg-primary summary-badge" data-filter="all" style="cursor:pointer;">总行数: <span id="cnt-total">{{ total_rows }}</span></span>
+                <span class="badge bg-success summary-badge" data-filter="processed" style="cursor:pointer;">已匹配: <span id="cnt-matched">0</span></span>
+                <span class="badge bg-warning text-dark summary-badge" data-filter="needs_selection" style="cursor:pointer;">需选择: <span id="cnt-needs-selection">0</span></span>
+                <span class="badge bg-danger summary-badge" data-filter="unmatched" style="cursor:pointer;">未匹配: <span id="cnt-unmatched">0</span></span>
+                <span class="badge bg-secondary summary-badge" data-filter="error" style="cursor:pointer;">错误: <span id="cnt-errors">0</span></span>
+                <span class="badge bg-info summary-badge" data-filter="warning" style="cursor:pointer;">警告: <span id="cnt-warnings">0</span></span>
+                <span class="badge bg-dark summary-badge" data-filter="excluded" style="cursor:pointer;">排除: <span id="cnt-excluded">0</span></span>
+            </div>
+        </div>
 
         <div class="table-responsive" style="max-height: 60vh; overflow-y: auto;">
             <table class="table table-sm table-bordered" id="preview-table">
