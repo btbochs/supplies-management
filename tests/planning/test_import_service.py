@@ -561,8 +561,10 @@ class TestMaterialMatching:
         rows = [_good_row(unit="根")]
         content = _make_workbook(rows, DEFAULT_HEADERS)
         result = parse_import_excel(content, "test.xlsx", import_project)
-        warnings = result["rows"][0]["warnings"]
-        assert any("单位" in w["warning"] for w in warnings)
+        row = result["rows"][0]
+        assert row["match_status"] == "needs_unit_selection"
+        assert row["needs_unit_selection"] is True
+        assert len(row["available_units"]) > 0
 
     def test_purpose_mismatch_warning(self, import_project, import_drawing, import_material):
         rows = [_good_row(purpose="不一样的用途")]

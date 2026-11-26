@@ -14,6 +14,9 @@ function computeRowStatus(rd) {
     if (rd.isExcluded) return 'excluded';
     if (rd.hasErrors) return 'error';
     if (rd.matchStatus === 'matched') return 'processed';
+    if (rd.matchStatus === 'needs_unit_selection') {
+        return rd.hasUnitSelection ? 'processed' : 'needs_selection';
+    }
     if (rd.matchStatus === 'needs_selection') {
         return rd.hasSelection ? 'processed' : 'needs_selection';
     }
@@ -41,9 +44,13 @@ function computeSummary(rowStatuses, rowWarningFlags) {
     return r;
 }
 
-function canConfirm(summary) {
+function canConfirm(summary, opts) {
+    opts = opts || {};
+    if (opts.hasDuplicate && !opts.duplicateConfirmed) {
+        return { ok: false, message: '请勾选"确认重复导入"' };
+    }
     if (summary.needsSelection > 0) {
-        return { ok: false, message: '还有 ' + summary.needsSelection + ' 行需选择物资' };
+        return { ok: false, message: '还有 ' + summary.needsSelection + ' 行需选择物资或单位' };
     }
     if (summary.unmatched > 0) {
         return { ok: false, message: '还有 ' + summary.unmatched + ' 行未匹配物资，请选择或排除' };
@@ -94,7 +101,10 @@ function getRowData(tr) {
     if (si && si.value !== '') hs = true;
     var ns = tr.querySelector('.needs-selection');
     if (ns && ns.value !== '') hs = true;
-    return { matchStatus: ms, hasErrors: he, hasWarnings: hw, isExcluded: ex, hasSelection: hs, excelRow: er };
+    var hus = false;
+    var us = tr.querySelector('.unit-selection');
+    if (us && us.value !== '') hus = true;
+    return { matchStatus: ms, hasErrors: he, hasWarnings: hw, isExcluded: ex, hasSelection: hs, hasUnitSelection: hus, excelRow: er };
 }
 
 function updateRowVisuals(tr) {
@@ -142,7 +152,10 @@ function updateConfirmButton(doc) {
     });
     var summary = computeSummary(statuses, warnings);
     updateSummary(summary, doc);
-    var check = canConfirm(summary);
+    var cfg = typeof IMPORT_PREVIEW_CONFIG !== 'undefined' ? IMPORT_PREVIEW_CONFIG : {};
+    var dupCb = doc.getElementById('confirm-duplicate-checkbox');
+    var dupConfirmed = dupCb ? dupCb.checked : false;
+    var check = canConfirm(summary, { hasDuplicate: !!cfg.hasDuplicate, duplicateConfirmed: dupConfirmed });
     var btn = doc.getElementById('confirm-btn');
     var hint = doc.getElementById('confirm-hint');
     if (btn) { btn.disabled = !check.ok; btn.title = check.ok ? '' : check.message; }
@@ -292,6 +305,20 @@ function initImportPreview(doc) {
         });
     });
 
+    doc.querySelectorAll('.unit-selection').forEach(function (sel) {
+        sel.addEventListener('change', function () {
+            var tr = sel.closest('.import-row');
+            if (tr) { updateRowVisuals(tr); updateConfirmButton(doc); }
+        });
+    });
+
+    var dupCb = doc.getElementById('confirm-duplicate-checkbox');
+    if (dupCb) {
+        dupCb.addEventListener('change', function () {
+            updateConfirmButton(doc);
+        });
+    }
+
     doc.querySelectorAll('.exclude-checkbox').forEach(function (cb) {
         cb.addEventListener('change', function () {
             var tr = cb.closest('.import-row');
@@ -354,7 +381,10 @@ function initImportPreview(doc) {
         form.addEventListener('submit', function (e) {
             e.preventDefault();
             var check = updateConfirmButton(doc);
-            if (!canConfirm(check).ok) return;
+            var cfg = typeof IMPORT_PREVIEW_CONFIG !== 'undefined' ? IMPORT_PREVIEW_CONFIG : {};
+            var dupCb = doc.getElementById('confirm-duplicate-checkbox');
+            var dupConfirmed = dupCb ? dupCb.checked : false;
+            if (!canConfirm(check, { hasDuplicate: !!cfg.hasDuplicate, duplicateConfirmed: dupConfirmed }).ok) return;
             var btn = doc.getElementById('confirm-btn');
             if (btn) { btn.disabled = true; btn.textContent = '正在导入...'; }
             submitConfirmForm(form, function (err, data) {

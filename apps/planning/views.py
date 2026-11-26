@@ -617,6 +617,7 @@ def material_search_api(request):
                 "texture": m.material_texture,
                 "standard": m.standard_reference.standard_no if m.standard_reference else "",
                 "unit": m.base_unit,
+                "siteUnit": m.site_unit or "",
             }
         )
 
@@ -837,7 +838,6 @@ def import_upload(request):
         try:
             file_content = file.read()
             from apps.planning.services.import_demand_plan import (
-                check_duplicate_file,
                 parse_import_excel,
                 save_staging,
             )
@@ -851,21 +851,6 @@ def import_upload(request):
                     {
                         "drawing_check": parse_result["drawing_check"],
                         "filename": file.name,
-                    },
-                )
-
-            dup = check_duplicate_file(parse_result["sha256"], project)
-            confirm_dup = request.POST.get("confirm_duplicate") == "1"
-            if dup and not confirm_dup:
-                return render(
-                    request,
-                    "planning/demand_plan_import_upload.html",
-                    {
-                        "teams": Team.objects.filter(project=project, is_active=True),
-                        "duplicate": dup,
-                        "filename": file.name,
-                        "team_id": int(team_id),
-                        "applicant": applicant,
                     },
                 )
 
@@ -1013,8 +998,17 @@ def import_confirm(request, staging_id):
                     mat_pk = int(request.POST[key])
                     selections[row_num] = mat_pk
 
+    unit_selections = {}
+    for key in request.POST:
+        if key.startswith("unit_"):
+            with contextlib.suppress(ValueError, IndexError):
+                row_num = int(key.split("_")[1])
+                unit_val = request.POST[key].strip()
+                if unit_val:
+                    unit_selections[row_num] = unit_val
+
     try:
-        result = confirm_import(staging_id, request.user, project, exclusions, selections)
+        result = confirm_import(staging_id, request.user, project, exclusions, selections, unit_selections)
         plan = result["plan"]
         if is_ajax:
             return JsonResponse({"ok": True, "redirect": reverse("planning:import_result", args=[plan.pk])})

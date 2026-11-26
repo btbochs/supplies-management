@@ -45,6 +45,13 @@ function createPreviewDOM(rows) {
         '<option value="100"' + selectedAttr + '>M000100 - 钢管 A</option>' +
         '<option value="101">M000101 - 钢管 B</option>' +
         '</select></div>';
+    } else if (matchStatus === 'needs_unit_selection') {
+      statusText = '需选择';
+      statusClass = 'bg-warning text-dark';
+      rowClass += ' table-warning';
+      materialCell =
+        '<strong>无缝钢管</strong> Φ159×6 20 GB/T 8163-2018' +
+        '<input type="hidden" name="select_' + r.excelRow + '" value="' + (r.materialPk || 1) + '" class="selection-input" data-row="' + r.excelRow + '">';
     } else if (matchStatus === 'unmatched') {
       statusText = '未匹配';
       statusClass = 'bg-danger';
@@ -67,11 +74,22 @@ function createPreviewDOM(rows) {
     }
 
     var excludeChecked = r.excluded ? ' checked' : '';
+    var unitCell = '';
+    if (matchStatus === 'needs_unit_selection') {
+      unitCell = '<select name="unit_' + r.excelRow + '" class="form-select form-select-sm unit-selection" data-row="' + r.excelRow + '">' +
+        '<option value="">请选择单位...</option>' +
+        '<option value="米">米</option>' +
+        '<option value="吨">吨</option>' +
+        '</select>' +
+        '<small class="text-warning d-block">数量不会换算</small>';
+    } else {
+      unitCell = '米';
+    }
     tbody +=
       '<tr class="' + rowClass + '" data-match-status="' + matchStatus + '" data-excel-row="' + r.excelRow + '" data-has-errors="' + hasErrors + '" data-has-warnings="' + hasWarnings + '" id="row-' + r.excelRow + '">' +
       '<td>' + r.excelRow + '</td>' +
       '<td class="material-cell">' + materialCell + '</td>' +
-      '<td>100</td><td>米</td><td>2026-12-01</td><td>否</td>' +
+      '<td>100</td><td class="unit-cell">' + unitCell + '</td><td>2026-12-01</td><td>否</td>' +
       '<td><span class="badge status-badge ' + statusClass + '" id="status-' + r.excelRow + '" data-row="' + r.excelRow + '">' + statusText + '</span>' +
       (r.warnings ? '<br><small class="text-warning">' + r.warnings + '</small>' : '') +
       '</td>' +
@@ -266,6 +284,90 @@ describe('DOM: 需选择下拉', function () {
 
     var badge = env.document.getElementById('status-2');
     assert.strictEqual(badge.textContent, '需选择');
+
+    env.dom.window.close();
+  });
+});
+
+describe('DOM: 单位选择', function () {
+  test('needs_unit_selection 选择单位后状态变已处理', function () {
+    var env = setupDOM([
+      { excelRow: 2, matchStatus: 'matched' },
+      { excelRow: 3, matchStatus: 'needs_unit_selection' },
+    ]);
+    var sel = env.document.querySelector('.unit-selection');
+    assert.ok(sel, 'unit selection dropdown should exist');
+    
+    sel.value = '米';
+    sel.dispatchEvent(new env.win.Event('change'));
+
+    var badge = env.document.getElementById('status-3');
+    assert.strictEqual(badge.textContent, '已处理');
+    assert.ok(badge.classList.contains('bg-success'));
+
+    env.dom.window.close();
+  });
+
+  test('needs_unit_selection 未选择单位时确认按钮禁用', function () {
+    var env = setupDOM([
+      { excelRow: 2, matchStatus: 'matched' },
+      { excelRow: 3, matchStatus: 'needs_unit_selection' },
+    ]);
+    var btn = env.document.getElementById('confirm-btn');
+    assert.strictEqual(btn.disabled, true);
+
+    var hint = env.document.getElementById('confirm-hint');
+    assert.notStrictEqual(hint.style.display, 'none');
+    assert.ok(hint.textContent.indexOf('需选择') !== -1);
+
+    env.dom.window.close();
+  });
+});
+
+describe('DOM: 重复文件确认', function () {
+  test('有重复文件时未勾选确认则按钮禁用', function () {
+    var env = setupDOM([
+      { excelRow: 2, matchStatus: 'matched' },
+    ]);
+    env.win.IMPORT_PREVIEW_CONFIG.hasDuplicate = true;
+    
+    // Add duplicate banner and checkbox
+    var banner = env.document.createElement('div');
+    banner.id = 'duplicate-banner';
+    banner.innerHTML = '<input type="checkbox" id="confirm-duplicate-checkbox">确认重复导入';
+    env.document.body.insertBefore(banner, env.document.getElementById('import-confirm-form'));
+    
+    env.win.ImportPreview.initImportPreview(env.document);
+    
+    var btn = env.document.getElementById('confirm-btn');
+    assert.strictEqual(btn.disabled, true);
+
+    var hint = env.document.getElementById('confirm-hint');
+    assert.ok(hint.textContent.indexOf('确认重复导入') !== -1);
+
+    env.dom.window.close();
+  });
+
+  test('勾选确认重复后按钮启用', function () {
+    var env = setupDOM([
+      { excelRow: 2, matchStatus: 'matched' },
+    ]);
+    env.win.IMPORT_PREVIEW_CONFIG.hasDuplicate = true;
+    
+    // Add duplicate banner and checkbox
+    var banner = env.document.createElement('div');
+    banner.id = 'duplicate-banner';
+    banner.innerHTML = '<input type="checkbox" id="confirm-duplicate-checkbox">确认重复导入';
+    env.document.body.insertBefore(banner, env.document.getElementById('import-confirm-form'));
+    
+    env.win.ImportPreview.initImportPreview(env.document);
+    
+    var cb = env.document.getElementById('confirm-duplicate-checkbox');
+    cb.checked = true;
+    cb.dispatchEvent(new env.win.Event('change'));
+
+    var btn = env.document.getElementById('confirm-btn');
+    assert.strictEqual(btn.disabled, false);
 
     env.dom.window.close();
   });

@@ -24,8 +24,15 @@
     </div>
 
     {% if duplicate %}
-    <div class="alert alert-warning">
-        <strong>重复文件：</strong>此文件已于 {{ duplicate.import_date }} 由 {{ duplicate.imported_by }} 导入过。确认后仍可继续导入。
+    <div class="alert alert-warning" id="duplicate-banner">
+        <div class="d-flex align-items-center gap-3">
+            <strong>重复文件：</strong>
+            <span>此文件已于 {{ duplicate.import_date }} 由 {{ duplicate.imported_by }} 导入过。</span>
+            <div class="form-check ms-3">
+                <input type="checkbox" class="form-check-input" id="confirm-duplicate-checkbox">
+                <label class="form-check-label" for="confirm-duplicate-checkbox">确认重复导入</label>
+            </div>
+        </div>
     </div>
     {% endif %}
 
@@ -51,7 +58,7 @@
                         <th style="width: 50px;">行号</th>
                         <th style="min-width: 350px;">物资（名称 规格 材质 标准号）</th>
                         <th style="width: 80px;">数量</th>
-                        <th style="width: 60px;">单位</th>
+                        <th style="width: 100px;">单位</th>
                         <th style="width: 100px;">需用日期</th>
                         <th style="width: 120px;">压力管道/等级</th>
                         <th style="width: 90px;">状态</th>
@@ -60,11 +67,12 @@
                 </thead>
                 <tbody>
                     {% for row in rows %}
-                    <tr class="{% if row.errors %}table-danger{% elif row.warnings %}table-warning{% elif row.match_status == 'unmatched' and not row.saved_selection %}table-danger{% elif row.match_status == 'needs_selection' and not row.saved_selection %}table-warning{% endif %} import-row"
+                    <tr class="{% if row.errors %}table-danger{% elif row.warnings %}table-warning{% elif row.match_status == 'unmatched' and not row.saved_selection %}table-danger{% elif row.match_status == 'needs_selection' and not row.saved_selection %}table-warning{% elif row.needs_unit_selection %}table-warning{% endif %} import-row"
                         data-match-status="{{ row.match_status }}"
                         data-excel-row="{{ row.excel_row }}"
                         data-has-errors="{% if row.errors %}1{% else %}0{% endif %}"
                         data-has-warnings="{% if row.warnings %}1{% else %}0{% endif %}"
+                        data-needs-unit-selection="{% if row.needs_unit_selection %}1{% else %}0{% endif %}"
                         id="row-{{ row.excel_row }}">
                         <td>{{ row.excel_row }}</td>
                         <td class="material-cell">
@@ -75,6 +83,13 @@
                                     {% endfor %}
                                 </span>
                             {% elif row.match_status == 'matched' %}
+                                {% with mat=row.candidates.0 %}
+                                <strong>{{ mat.name }}</strong> {{ mat.spec_model }} {{ mat.material_texture }}
+                                {% if mat.standard_no %}{{ mat.standard_no }}{% endif %}
+                                <input type="hidden" name="select_{{ row.excel_row }}" value="{{ mat.pk }}" class="selection-input" data-row="{{ row.excel_row }}">
+                                <br><small class="text-muted">{{ mat.material_code }}</small>
+                                {% endwith %}
+                            {% elif row.match_status == 'needs_unit_selection' %}
                                 {% with mat=row.candidates.0 %}
                                 <strong>{{ mat.name }}</strong> {{ mat.spec_model }} {{ mat.material_texture }}
                                 {% if mat.standard_no %}{{ mat.standard_no }}{% endif %}
@@ -113,7 +128,25 @@
                             {% endif %}
                         </td>
                         <td>{{ row.qty_text }}</td>
-                        <td>{{ row.unit_text }}</td>
+                        <td class="unit-cell">
+                            {% if row.needs_unit_selection %}
+                                <select name="unit_{{ row.excel_row }}" class="form-select form-select-sm unit-selection" data-row="{{ row.excel_row }}">
+                                    <option value="">请选择单位...</option>
+                                    {% for u in row.available_units %}
+                                    <option value="{{ u }}">{{ u }}</option>
+                                    {% endfor %}
+                                </select>
+                                <small class="text-warning d-block">数量不会换算</small>
+                            {% elif row.resolved_unit %}
+                                {{ row.resolved_unit }}
+                                <input type="hidden" name="unit_{{ row.excel_row }}" value="{{ row.resolved_unit }}">
+                            {% else %}
+                                {{ row.unit_text }}
+                            {% endif %}
+                            {% if row.fold_reference %}
+                                <small class="text-muted d-block">折算参考：{{ row.fold_reference.qty }} {{ row.fold_reference.from_unit }} ≈ {{ row.fold_reference.weight }} {{ row.fold_reference.to_unit }}</small>
+                            {% endif %}
+                        </td>
                         <td>{{ row.need_date_text }}</td>
                         <td>
                             {% if row.is_pressure_pipe %}
@@ -123,10 +156,10 @@
                             {% endif %}
                         </td>
                         <td>
-                            <span class="badge status-badge {% if row.errors %}bg-danger{% elif row.match_status == 'matched' or row.saved_selection %}bg-success{% elif row.match_status == 'needs_selection' %}bg-warning text-dark{% elif row.match_status == 'unmatched' %}bg-danger{% endif %}"
+                            <span class="badge status-badge {% if row.errors %}bg-danger{% elif row.match_status == 'matched' or row.saved_selection %}bg-success{% elif row.match_status == 'needs_selection' %}bg-warning text-dark{% elif row.match_status == 'needs_unit_selection' %}bg-warning text-dark{% elif row.match_status == 'unmatched' %}bg-danger{% endif %}"
                                   id="status-{{ row.excel_row }}"
                                   data-row="{{ row.excel_row }}">
-                                {% if row.errors %}错误{% elif row.match_status == 'matched' or row.saved_selection %}已处理{% elif row.match_status == 'needs_selection' %}需选择{% elif row.match_status == 'unmatched' %}未匹配{% endif %}
+                                {% if row.errors %}错误{% elif row.match_status == 'matched' or row.saved_selection %}已处理{% elif row.match_status == 'needs_unit_selection' %}需选择{% elif row.match_status == 'needs_selection' %}需选择{% elif row.match_status == 'unmatched' %}未匹配{% endif %}
                             </span>
                             {% if row.warnings %}
                                 <br><small class="text-warning">
@@ -162,6 +195,7 @@
         resultBaseUrl: "{% url 'planning:import_result' 0 %}",
         searchApiUrl: "{% url 'planning:material_search_api' %}",
         csrfToken: "{{ csrf_token }}",
+        hasDuplicate: {% if duplicate %}true{% else %}false{% endif %},
     };
 </script>
 <script src="/static/planning/js/import_preview.js"></script>
