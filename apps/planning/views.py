@@ -1014,17 +1014,17 @@ def import_confirm(request, staging_id):
                     mat_pk = int(request.POST[key])
                     selections[row_num] = mat_pk
 
-    unit_selections = {}
+    qty_confirmed = {}
     for key in request.POST:
-        if key.startswith("unit_"):
+        if key.startswith("qty_"):
             with contextlib.suppress(ValueError, IndexError):
                 row_num = int(key.split("_")[1])
-                unit_val = request.POST[key].strip()
-                if unit_val:
-                    unit_selections[row_num] = unit_val
+                qty_val = request.POST[key].strip()
+                if qty_val:
+                    qty_confirmed[row_num] = qty_val
 
     try:
-        result = confirm_import(staging_id, request.user, project, exclusions, selections, unit_selections)
+        result = confirm_import(staging_id, request.user, project, exclusions, selections, qty_confirmed)
         plan = result["plan"]
         if is_ajax:
             return JsonResponse({"ok": True, "redirect": reverse("planning:import_result", args=[plan.pk])})

@@ -67,12 +67,12 @@
                 </thead>
                 <tbody>
                     {% for row in rows %}
-                    <tr class="{% if row.errors %}table-danger{% elif row.warnings %}table-warning{% elif row.match_status == 'unmatched' and not row.saved_selection %}table-danger{% elif row.match_status == 'needs_selection' and not row.saved_selection %}table-warning{% elif row.needs_unit_selection %}table-warning{% endif %} import-row"
+                    <tr class="{% if row.errors %}table-danger{% elif row.warnings %}table-warning{% elif row.match_status == 'unmatched' and not row.saved_selection %}table-danger{% elif row.match_status == 'needs_selection' and not row.saved_selection %}table-warning{% elif row.needs_qty_confirm %}table-warning{% endif %} import-row"
                         data-match-status="{{ row.match_status }}"
                         data-excel-row="{{ row.excel_row }}"
                         data-has-errors="{% if row.errors %}1{% else %}0{% endif %}"
                         data-has-warnings="{% if row.warnings %}1{% else %}0{% endif %}"
-                        data-needs-unit-selection="{% if row.needs_unit_selection %}1{% else %}0{% endif %}"
+                        data-needs-qty-confirm="{% if row.needs_qty_confirm %}1{% else %}0{% endif %}"
                         id="row-{{ row.excel_row }}">
                         <td>{{ row.excel_row }}</td>
                         <td class="material-cell">
@@ -89,7 +89,7 @@
                                 <input type="hidden" name="select_{{ row.excel_row }}" value="{{ mat.pk }}" class="selection-input" data-row="{{ row.excel_row }}">
                                 <br><small class="text-muted">{{ mat.material_code }}</small>
                                 {% endwith %}
-                            {% elif row.match_status == 'needs_unit_selection' %}
+                            {% elif row.match_status == 'needs_qty_confirm' %}
                                 {% with mat=row.candidates.0 %}
                                 <strong>{{ mat.name }}</strong> {{ mat.spec_model }} {{ mat.material_texture }}
                                 {% if mat.standard_no %}{{ mat.standard_no }}{% endif %}
@@ -129,22 +129,19 @@
                         </td>
                         <td>{{ row.qty_text }}</td>
                         <td class="unit-cell">
-                            {% if row.needs_unit_selection %}
-                                <select name="unit_{{ row.excel_row }}" class="form-select form-select-sm unit-selection" data-row="{{ row.excel_row }}">
-                                    <option value="">请选择单位...</option>
-                                    {% for u in row.available_units %}
-                                    <option value="{{ u }}">{{ u }}</option>
-                                    {% endfor %}
-                                </select>
-                                <small class="text-warning d-block">数量不会换算</small>
-                            {% elif row.resolved_unit %}
-                                {{ row.resolved_unit }}
-                                <input type="hidden" name="unit_{{ row.excel_row }}" value="{{ row.resolved_unit }}">
+                            {% if row.needs_qty_confirm %}
+                                <small class="text-muted d-block">表格：{{ row.excel_qty }} {{ row.excel_unit }}</small>
+                                <strong class="text-primary">{{ row.registered_unit }}</strong>
+                                {% if row.hint %}
+                                    <small class="text-info d-block">{{ row.hint }}</small>
+                                {% endif %}
+                                {% if row.suggested_qty %}
+                                    <small class="text-muted d-block">建议数量：{{ row.suggested_qty }}</small>
+                                {% endif %}
+                                <input type="number" name="qty_{{ row.excel_row }}" class="form-control form-control-sm mt-1 qty-confirm-input" data-row="{{ row.excel_row }}" step="0.0001" min="0.0001" placeholder="填写数量">
                             {% else %}
-                                {{ row.unit_text }}
-                            {% endif %}
-                            {% if row.fold_reference %}
-                                <small class="text-muted d-block">折算参考：{{ row.fold_reference.qty }} {{ row.fold_reference.from_unit }} ≈ {{ row.fold_reference.weight }} {{ row.fold_reference.to_unit }}</small>
+                                {{ row.registered_unit }}
+                                <input type="hidden" name="qty_{{ row.excel_row }}" value="{{ row.excel_qty }}">
                             {% endif %}
                         </td>
                         <td>{{ row.need_date_text }}</td>
@@ -156,10 +153,10 @@
                             {% endif %}
                         </td>
                         <td>
-                            <span class="badge status-badge {% if row.errors %}bg-danger{% elif row.match_status == 'matched' or row.saved_selection %}bg-success{% elif row.match_status == 'needs_selection' %}bg-warning text-dark{% elif row.match_status == 'needs_unit_selection' %}bg-warning text-dark{% elif row.match_status == 'unmatched' %}bg-danger{% endif %}"
+                            <span class="badge status-badge {% if row.errors %}bg-danger{% elif row.match_status == 'matched' or row.saved_selection %}bg-success{% elif row.match_status == 'needs_selection' %}bg-warning text-dark{% elif row.match_status == 'needs_qty_confirm' %}bg-warning text-dark{% elif row.match_status == 'unmatched' %}bg-danger{% endif %}"
                                   id="status-{{ row.excel_row }}"
                                   data-row="{{ row.excel_row }}">
-                                {% if row.errors %}错误{% elif row.match_status == 'matched' or row.saved_selection %}已处理{% elif row.match_status == 'needs_unit_selection' %}需选择{% elif row.match_status == 'needs_selection' %}需选择{% elif row.match_status == 'unmatched' %}未匹配{% endif %}
+                                {% if row.errors %}错误{% elif row.match_status == 'matched' or row.saved_selection %}已处理{% elif row.match_status == 'needs_qty_confirm' %}需确认数量{% elif row.match_status == 'needs_selection' %}需选择{% elif row.match_status == 'unmatched' %}未匹配{% endif %}
                             </span>
                             {% if row.warnings %}
                                 <br><small class="text-warning">
