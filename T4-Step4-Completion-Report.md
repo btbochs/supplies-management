@@ -25,14 +25,18 @@
 def normalize_unit(unit: str) -> str:
     """规范化单位名称（米=m，吨=t，千克=kg=公斤，平方米=㎡=m²=m2）"""
 
+
 def get_material_available_units(material: MaterialMaster) -> list[str]:
     """获取物资的可用单位列表 [现场单位, 基本单位]"""
+
 
 def get_default_unit(material: MaterialMaster) -> str:
     """获取默认单位（优先现场单位，其次基本单位）"""
 
+
 def is_valid_unit_for_material(unit: str, material: MaterialMaster) -> bool:
     """验证单位是否属于物资的可用单位"""
+
 
 def compute_fold_reference(qty, used_unit, material) -> dict | None:
     """计算折算参考（仅用于显示，不写入数据）"""
