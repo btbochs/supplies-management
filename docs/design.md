@@ -253,7 +253,7 @@
 | material_id | FK→material_master | **必填**：保存草稿时就必须选择物资编码。物资还没有编码的，先请计划员新建编码（信息管理员无权新建），再录入需求计划 |
 | spec_text_snapshot | varchar | 申报时的规格文字快照：**提交时由系统自动生成**，内容是所关联物资的"名称 规格型号 材质 完整标准号"（如"无缝钢管 Φ159×6 20 GB/T 8163-2018"），之后即使物资编码被修改，历史计划仍显示当时的描述；提交后锁定。草稿阶段不填，界面实时显示所关联物资的当前描述 |
 | qty | decimal | |
-| unit | varchar | |
+| unit | varchar | 计量单位：**一律是物资编码里登记的单位**（基本单位，如钢材用吨），不可选择；导入时表格里写的是其他单位的，系统只给数量折算提示，数量由导入人员确认。详见 T4 要求文档第 11 节 |
 | need_date | date | |
 | is_pressure_pipe | bool | 是否压力管道材料 |
 | pressure_pipe_grade_id | FK→dict_pressure_pipe_grade，可空 | 压力管道等级，仅 is_pressure_pipe=true 时填写 |
