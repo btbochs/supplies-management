@@ -32,12 +32,7 @@ from apps.core.services.material import (
     normalize_for_lineage,
     normalize_standard_family,
 )
-from apps.core.services.units import (
-    get_default_unit,
-    get_material_available_units,
-    is_valid_unit_for_material,
-    normalize_unit,
-)
+from apps.core.services.units import judge_import_row_unit
 
 REQUIRED_COLUMNS = ["图号", "物资名称", "规格型号", "数量", "需用日期"]
 OPTIONAL_COLUMNS = ["用途", "材质", "标准号", "计量单位", "压力管道", "压力管道等级", "备注"]
@@ -436,21 +431,19 @@ def parse_import_excel(
         if name_text and spec_text and not row_data["errors"]:
             candidates = mat_index.find_candidates(name_text, spec_text, texture_text, std_text)
             if len(candidates) == 1:
-                row_data["match_status"] = "matched"
-                row_data["material_id"] = candidates[0].pk
-                row_data["candidates"] = [_material_to_dict(candidates[0])]
                 m = candidates[0]
-                avail = get_material_available_units(m)
-                row_data["available_units"] = avail
-                row_data["resolved_unit"] = ""
-                row_data["needs_unit_selection"] = False
-                if unit_text and is_valid_unit_for_material(unit_text, m):
-                    row_data["resolved_unit"] = normalize_unit(unit_text)
-                elif not unit_text:
-                    row_data["resolved_unit"] = get_default_unit(m)
-                else:
-                    row_data["needs_unit_selection"] = True
-                    row_data["match_status"] = "needs_unit_selection"
+                row_data["match_status"] = "matched"
+                row_data["material_id"] = m.pk
+                row_data["candidates"] = [_material_to_dict(m)]
+                row_data["registered_unit"] = m.base_unit
+                unit_judge = judge_import_row_unit(qty, unit_text, m)
+                row_data["excel_unit"] = unit_text
+                row_data["excel_qty"] = str(qty) if qty else ""
+                row_data["needs_qty_confirm"] = unit_judge["needs_qty_confirm"]
+                row_data["suggested_qty"] = str(unit_judge["suggested_qty"]) if unit_judge["suggested_qty"] else None
+                row_data["hint"] = unit_judge["hint"]
+                if unit_judge["needs_qty_confirm"]:
+                    row_data["match_status"] = "needs_qty_confirm"
                 if purpose_text and drawing_text:
                     drawing_obj = drawings_map.get(norm_drawing)
                     if (
@@ -528,7 +521,8 @@ def _material_to_dict(m: MaterialMaster) -> dict[str, Any]:
         "material_texture": m.material_texture,
         "standard_no": m.standard_reference.standard_no if m.standard_reference else "",
         "base_unit": m.base_unit,
-        "site_unit": m.site_unit or "",
+        "registered_unit": m.base_unit,
+        "has_conversion": bool(m.has_theoretical_weight and m.unit_conversions.filter(is_active=True).exists()),
     }
 
 
@@ -681,19 +675,19 @@ def confirm_import(
     project: Project,
     exclusions: list[int],
     selections: dict[int, int],
-    unit_selections: dict[int, str] | None = None,
+    qty_confirmed: dict[int, str] | None = None,
 ) -> dict[str, Any]:
     """确认导入：创建批次、草稿、明细，挂原始文件附件。
 
     exclusions: 被排除的行号列表
     selections: 用户选择的物资 {excel_row: material_pk}
-    unit_selections: 用户选择的单位 {excel_row: unit_str}
+    qty_confirmed: 用户确认的数量 {excel_row: qty_str}，用于 needs_qty_confirm 行
 
     返回 {"batch": DemandPlanImportBatch, "plan": DemandPlan, "excluded_count": int}
     """
     from django.db import transaction
 
-    unit_selections = unit_selections or {}
+    qty_confirmed = qty_confirmed or {}
 
     from apps.attachments.models import AttachmentType
     from apps.attachments.services.attachment import upload_attachment
@@ -738,7 +732,7 @@ def confirm_import(
         match_status = row.get("match_status", "")
         material = None
 
-        if match_status in ("matched", "needs_unit_selection"):
+        if match_status in ("matched", "needs_qty_confirm"):
             name = row.get("material_name", "")
             spec = row.get("spec_model", "")
             texture = row.get("texture", "")
@@ -841,6 +835,7 @@ def confirm_import(
         batch.save(update_fields=["demand_plan"])
 
         for line_no, row in enumerate(valid_rows, 1):
+            excel_row = row["excel_row"]
             material = row["_material"]
             is_pp = row.get("is_pressure_pipe", False)
             grade = None
@@ -857,15 +852,18 @@ def confirm_import(
             need_date_str = row.get("need_date")
             need_date = datetime.strptime(need_date_str, "%Y-%m-%d").date() if need_date_str else None
 
-            user_unit = unit_selections.get(excel_row)
-            if user_unit and is_valid_unit_for_material(user_unit, material):
-                item_unit = normalize_unit(user_unit)
-            elif row.get("resolved_unit") and is_valid_unit_for_material(row["resolved_unit"], material):
-                item_unit = row["resolved_unit"]
-            else:
-                item_unit = get_default_unit(material)
-            if not is_valid_unit_for_material(item_unit, material):
-                raise ValidationError(f"第 {excel_row} 行：单位 {item_unit!r} 不属于该物资的可用单位")
+            item_unit = material.base_unit
+            if row.get("needs_qty_confirm"):
+                confirmed_str = qty_confirmed.get(excel_row)
+                if not confirmed_str:
+                    raise ValidationError(f"第 {excel_row} 行：单位与登记单位不一致，需确认数量")
+                try:
+                    confirmed_qty = Decimal(confirmed_str)
+                except (InvalidOperation, ValueError):
+                    raise ValidationError(f"第 {excel_row} 行：数量格式无效") from None
+                if confirmed_qty <= 0:
+                    raise ValidationError(f"第 {excel_row} 行：数量必须大于 0")
+                qty = confirmed_qty
 
             DemandPlanItem.objects.create(
                 demand_plan=plan,

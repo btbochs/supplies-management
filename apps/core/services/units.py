@@ -1,14 +1,15 @@
-"""计量单位服务模块。
+"""计量单位共用模块。
 
-共用函数：可用单位、默认单位、单位规范化、单位验证。
+提供：物资登记单位、单位规范化、折算提示计算、导入行单位判断。
 录入页、导入、服务端校验都调用此模块，不要各写一份。
 """
 
-from decimal import Decimal
-from typing import TYPE_CHECKING
+from decimal import ROUND_HALF_UP, Decimal
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from apps.core.models import MaterialMaster
+
 
 UNIT_ALIASES: dict[str, str] = {
     "m": "米",
@@ -22,7 +23,7 @@ UNIT_ALIASES: dict[str, str] = {
 }
 
 
-def normalize_unit(unit: str) -> str:
+def normalize_unit(unit: str | None) -> str:
     if not unit:
         return ""
     unit = unit.strip()
@@ -32,56 +33,61 @@ def normalize_unit(unit: str) -> str:
     return UNIT_ALIASES.get(lowered, lowered)
 
 
-def get_material_available_units(material: "MaterialMaster") -> list[str]:
-    units: list[str] = []
-    site = (material.site_unit or "").strip()
-    base = (material.base_unit or "").strip()
-    if site:
-        units.append(site)
-    if base and (not site or normalize_unit(base) != normalize_unit(site)):
-        units.append(base)
-    return units
-
-
-def get_default_unit(material: "MaterialMaster") -> str:
-    site = (material.site_unit or "").strip()
-    if site:
-        return site
+def get_registered_unit(material: "MaterialMaster") -> str:
     return (material.base_unit or "").strip()
 
 
-def is_valid_unit_for_material(unit: str, material: "MaterialMaster") -> bool:
-    if not unit:
-        return False
-    norm = normalize_unit(unit)
-    if not norm:
-        return False
-    return any(normalize_unit(u) == norm for u in get_material_available_units(material))
+_WEIGHT_BASE_UNITS = frozenset({"吨", "千克"})
 
 
-def compute_fold_reference(
+def compute_conversion_hint(
     qty: Decimal,
-    used_unit: str,
+    excel_unit: str,
     material: "MaterialMaster",
-) -> dict[str, str] | None:
-    if not material.has_theoretical_weight:
+) -> dict[str, Any] | None:
+    if not excel_unit or not qty:
         return None
-    base_unit = (material.base_unit or "").strip()
-    if not base_unit:
+    if not getattr(material, "has_theoretical_weight", False):
         return None
-    if normalize_unit(used_unit) == normalize_unit(base_unit):
+    registered = get_registered_unit(material)
+    if normalize_unit(registered) not in _WEIGHT_BASE_UNITS:
         return None
     conv = material.unit_conversions.filter(is_active=True).first()
     if not conv:
         return None
-    try:
-        weight = qty * conv.theoretical_weight_per_site_unit
-    except Exception:
+    if normalize_unit(excel_unit) != normalize_unit(conv.site_unit):
         return None
-    weight = weight.quantize(Decimal("0.01"))
+    weight_kg = qty * conv.theoretical_weight_per_site_unit
+    if normalize_unit(registered) == "吨":
+        suggested = (weight_kg / 1000).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+    else:
+        suggested = weight_kg.quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+    hint = f"{qty} {excel_unit} × {conv.theoretical_weight_per_site_unit} 千克/{conv.site_unit}"
+    if normalize_unit(registered) == "吨":
+        hint += " ÷ 1000"
+    hint += f" ≈ {suggested} {registered}"
+    return {"suggested_qty": suggested, "hint": hint}
+
+
+def judge_import_row_unit(
+    qty: Decimal,
+    excel_unit: str,
+    material: "MaterialMaster",
+) -> dict[str, Any]:
+    registered = get_registered_unit(material)
+    norm_excel = normalize_unit(excel_unit)
+    norm_registered = normalize_unit(registered)
+    if not norm_excel or norm_excel == norm_registered:
+        return {"needs_qty_confirm": False, "suggested_qty": None, "hint": ""}
+    conversion = compute_conversion_hint(qty, excel_unit, material)
+    if conversion:
+        return {
+            "needs_qty_confirm": True,
+            "suggested_qty": conversion["suggested_qty"],
+            "hint": f"表格：{qty} {excel_unit} → 登记单位：{registered}；按理论重量折算约 {conversion['suggested_qty']} {registered}",
+        }
     return {
-        "qty": str(qty),
-        "from_unit": used_unit,
-        "weight": str(weight),
-        "to_unit": base_unit,
+        "needs_qty_confirm": True,
+        "suggested_qty": None,
+        "hint": f"表格单位 {excel_unit} 与登记单位 {registered} 不一致，没有换算数据，请自行填写{registered}数",
     }
