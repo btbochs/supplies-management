@@ -13,7 +13,10 @@
 function computeRowStatus(rd) {
     if (rd.isExcluded) return 'excluded';
     if (rd.hasErrors) return 'error';
-    if (rd.matchStatus === 'matched') return 'processed';
+    if (rd.matchStatus === 'matched') {
+        if (rd.needsQtyConfirm && !rd.qtyFilled) return 'needs_qty_confirm';
+        return 'processed';
+    }
     if (rd.matchStatus === 'needs_unit_selection') {
         return rd.hasUnitSelection ? 'processed' : 'needs_selection';
     }
@@ -23,14 +26,11 @@ function computeRowStatus(rd) {
     if (rd.matchStatus === 'unmatched') {
         return rd.hasSelection ? 'processed' : 'unmatched';
     }
-    if (rd.matchStatus === 'needs_qty_confirm') {
-        return 'processed';
-    }
     return rd.matchStatus || 'error';
 }
 
 function computeSummary(rowStatuses, rowWarningFlags) {
-    var r = { total: rowStatuses.length, matched: 0, needsSelection: 0, unmatched: 0, errors: 0, warnings: 0, excluded: 0 };
+    var r = { total: rowStatuses.length, matched: 0, needsSelection: 0, unmatched: 0, errors: 0, warnings: 0, excluded: 0, needsQtyConfirm: 0 };
     for (var i = 0; i < rowStatuses.length; i++) {
         var s = rowStatuses[i];
         if (s === 'processed') r.matched++;
@@ -38,6 +38,7 @@ function computeSummary(rowStatuses, rowWarningFlags) {
         else if (s === 'unmatched') r.unmatched++;
         else if (s === 'error') r.errors++;
         else if (s === 'excluded') r.excluded++;
+        else if (s === 'needs_qty_confirm') r.needsQtyConfirm++;
     }
     if (rowWarningFlags) {
         for (var j = 0; j < rowWarningFlags.length; j++) {
@@ -60,6 +61,9 @@ function canConfirm(summary, opts) {
     }
     if (summary.errors > 0) {
         return { ok: false, message: '有 ' + summary.errors + ' 行错误，请排除后再确认' };
+    }
+    if (summary.needsQtyConfirm > 0) {
+        return { ok: false, message: '还有 ' + summary.needsQtyConfirm + ' 行需确认数量' };
     }
     return { ok: true, message: '' };
 }
@@ -107,7 +111,11 @@ function getRowData(tr) {
     var hus = false;
     var us = tr.querySelector('.unit-selection');
     if (us && us.value !== '') hus = true;
-    return { matchStatus: ms, hasErrors: he, hasWarnings: hw, isExcluded: ex, hasSelection: hs, hasUnitSelection: hus, excelRow: er };
+    var needsQtyConfirm = tr.getAttribute('data-needs-qty-confirm') === '1';
+    var qtyFilled = false;
+    var qi = tr.querySelector('.qty-confirm-input');
+    if (qi && qi.value !== '' && parseFloat(qi.value) > 0) qtyFilled = true;
+    return { matchStatus: ms, hasErrors: he, hasWarnings: hw, isExcluded: ex, hasSelection: hs, hasUnitSelection: hus, needsQtyConfirm: needsQtyConfirm, qtyFilled: qtyFilled, excelRow: er };
 }
 
 function updateRowVisuals(tr) {
@@ -122,10 +130,11 @@ function updateRowVisuals(tr) {
         else if (status === 'unmatched') { badge.classList.add('bg-danger'); badge.textContent = '未匹配'; }
         else if (status === 'error') { badge.classList.add('bg-danger'); badge.textContent = '错误'; }
         else if (status === 'excluded') { badge.classList.add('bg-dark'); badge.textContent = '已排除'; }
+        else if (status === 'needs_qty_confirm') { badge.classList.add('bg-warning', 'text-dark'); badge.textContent = '需确认数量'; }
     }
     tr.classList.remove('table-danger', 'table-warning');
     if (status === 'error' || status === 'unmatched') tr.classList.add('table-danger');
-    else if (status === 'needs_selection') tr.classList.add('table-warning');
+    else if (status === 'needs_selection' || status === 'needs_qty_confirm') tr.classList.add('table-warning');
     tr.style.opacity = status === 'excluded' ? '0.5' : '1';
 }
 
@@ -135,7 +144,7 @@ function updateSummary(summary, doc) {
         ['cnt-total', summary.total], ['cnt-matched', summary.matched],
         ['cnt-needs-selection', summary.needsSelection], ['cnt-unmatched', summary.unmatched],
         ['cnt-errors', summary.errors], ['cnt-warnings', summary.warnings],
-        ['cnt-excluded', summary.excluded],
+        ['cnt-excluded', summary.excluded], ['cnt-needs-qty-confirm', summary.needsQtyConfirm],
     ];
     pairs.forEach(function (p) {
         var el = doc.getElementById(p[0]);
@@ -320,6 +329,7 @@ function applyUnitHint(tr, data, doc) {
     if (data.needs_qty_confirm) {
         var excelQty = tr.getAttribute('data-excel-qty') || '';
         var excelUnit = tr.getAttribute('data-excel-unit') || '';
+        var er = tr.getAttribute('data-excel-row');
         html += '<small class="text-muted d-block">表格：' + escapeIp(excelQty) + ' ' + escapeIp(excelUnit) + '</small>';
         html += '<strong class="text-primary">' + escapeIp(data.registered_unit) + '</strong>';
         if (data.hint) {
@@ -327,7 +337,10 @@ function applyUnitHint(tr, data, doc) {
         }
         if (data.suggested_qty) {
             html += '<small class="text-muted d-block">建议数量：' + escapeIp(data.suggested_qty) + '</small>';
+            html += '<button type="button" class="btn btn-sm btn-outline-primary mt-1 apply-suggested-qty" data-row="' + er + '" data-suggested="' + escapeIp(data.suggested_qty) + '">采用折算值</button>';
         }
+        html += '<input type="number" name="qty_' + er + '" class="form-control form-control-sm mt-1 qty-confirm-input" data-row="' + er + '" step="0.0001" min="0.0001" placeholder="填写数量">';
+        html += '<small class="text-warning d-block mt-1">已更换物资，请重新确认数量</small>';
         tr.setAttribute('data-needs-qty-confirm', '1');
     } else {
         html = escapeIp(data.registered_unit);
@@ -394,6 +407,45 @@ function initImportPreview(doc) {
             if (tr) { updateRowVisuals(tr); updateConfirmButton(doc); }
         });
     });
+
+    doc.querySelectorAll('.qty-confirm-input').forEach(function (inp) {
+        inp.addEventListener('input', function () {
+            var tr = inp.closest('.import-row');
+            if (tr) { updateRowVisuals(tr); updateConfirmButton(doc); }
+        });
+    });
+
+    doc.querySelectorAll('.apply-suggested-qty').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var row = btn.getAttribute('data-row');
+            var suggested = btn.getAttribute('data-suggested');
+            var tr = doc.getElementById('row-' + row);
+            if (!tr) return;
+            var inp = tr.querySelector('.qty-confirm-input');
+            if (inp) {
+                inp.value = suggested;
+                updateRowVisuals(tr);
+                updateConfirmButton(doc);
+            }
+        });
+    });
+
+    var applyAllBtn = doc.getElementById('apply-all-suggested-btn');
+    if (applyAllBtn) {
+        applyAllBtn.addEventListener('click', function () {
+            doc.querySelectorAll('.import-row').forEach(function (tr) {
+                if (tr.getAttribute('data-needs-qty-confirm') !== '1') return;
+                var inp = tr.querySelector('.qty-confirm-input');
+                if (!inp) return;
+                if (inp.value && parseFloat(inp.value) > 0) return;
+                var sugBtn = tr.querySelector('.apply-suggested-qty');
+                if (sugBtn) {
+                    inp.value = sugBtn.getAttribute('data-suggested');
+                }
+            });
+            refreshAll(doc);
+        });
+    }
 
     doc.querySelectorAll('.unmatched-clear-btn').forEach(function (btn) {
         btn.addEventListener('click', function () { clearUnmatchedSelection(btn.getAttribute('data-row'), doc); });

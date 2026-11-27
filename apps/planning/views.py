@@ -1104,6 +1104,9 @@ def import_download_excluded(request, batch_id):
 @login_required
 @require_http_methods(["GET"])
 def import_unit_hint(request):
+    if not _check_import_perm(request.user):
+        return HttpResponseForbidden("无导入权限")
+
     material_id = request.GET.get("material_id")
     excel_unit = request.GET.get("excel_unit", "")
     excel_qty = request.GET.get("excel_qty", "")
@@ -1124,7 +1127,7 @@ def import_unit_hint(request):
         try:
             qty = Decimal(excel_qty)
         except (InvalidOperation, ValueError):
-            qty = None
+            return JsonResponse({"error": "数量不是有效数字"}, status=400)
 
     if qty is None or qty <= 0:
         return JsonResponse(

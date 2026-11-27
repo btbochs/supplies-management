@@ -428,6 +428,9 @@ def parse_import_excel(
         row_data["grade_code"] = grade_text
         row_data["grade_id"] = grade_obj.pk if grade_obj else None
 
+        row_data["excel_unit"] = unit_text
+        row_data["excel_qty"] = str(qty) if qty else ""
+
         if name_text and spec_text and not row_data["errors"]:
             candidates = mat_index.find_candidates(name_text, spec_text, texture_text, std_text)
             if len(candidates) == 1:
@@ -437,8 +440,6 @@ def parse_import_excel(
                 row_data["candidates"] = [_material_to_dict(m)]
                 row_data["registered_unit"] = m.base_unit
                 unit_judge = judge_import_row_unit(qty, unit_text, m)
-                row_data["excel_unit"] = unit_text
-                row_data["excel_qty"] = str(qty) if qty else ""
                 row_data["needs_qty_confirm"] = unit_judge["needs_qty_confirm"]
                 row_data["suggested_qty"] = str(unit_judge["suggested_qty"]) if unit_judge["suggested_qty"] else None
                 row_data["hint"] = unit_judge["hint"]
@@ -851,7 +852,12 @@ def confirm_import(
             need_date = datetime.strptime(need_date_str, "%Y-%m-%d").date() if need_date_str else None
 
             item_unit = material.base_unit
-            if row.get("needs_qty_confirm"):
+            from apps.core.services.units import judge_import_row_unit
+
+            excel_unit = row.get("excel_unit", "")
+            qty_decimal = Decimal(str(qty)) if qty else Decimal("0")
+            unit_judge = judge_import_row_unit(qty_decimal, excel_unit, material)
+            if unit_judge["needs_qty_confirm"]:
                 confirmed_str = qty_confirmed.get(excel_row)
                 if not confirmed_str:
                     raise ValidationError(f"第 {excel_row} 行：单位与登记单位不一致，需确认数量")

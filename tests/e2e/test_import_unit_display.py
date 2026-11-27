@@ -169,8 +169,8 @@ def test_unit_display_and_conversion_hint(
         f"unexpected badge text: '{badge_text}'"
     )
 
-    cnt_matched = page.locator("#cnt-matched").inner_text()
-    assert int(cnt_matched) >= 1, f"summary matched count should be >=1, got {cnt_matched}"
+    cnt_qty_confirm = page.locator("#cnt-needs-qty-confirm").inner_text()
+    assert int(cnt_qty_confirm) >= 1, f"需确认数量计数应 >=1，实际 {cnt_qty_confirm}"
 
 
 def test_unit_mismatch_no_conversion_hint(
@@ -238,3 +238,227 @@ def test_unit_consistent_no_hint(
     assert "折算" not in unit_text
     assert "没有换算" not in unit_text
     assert "表格" not in unit_text
+
+
+def test_select_candidate_shows_unit_hint(
+    page,
+    live_server,
+    e2e_project,
+    e2e_planner,
+    e2e_team,
+    e2e_drawing,
+    e2e_standard,
+    tmp_path,
+    settings,
+):
+    """需选择物资的行选了候选之后出现单位和提示。"""
+    from apps.core.models import MaterialMaster, MaterialUnitConversion
+
+    mat_old = MaterialMaster(
+        name="无缝钢管",
+        spec_model="Φ159×6",
+        material_texture="20",
+        standard_reference=e2e_standard,
+        base_unit="吨",
+        has_theoretical_weight=True,
+        status="active",
+    )
+    mat_old.save()
+    MaterialUnitConversion.objects.create(
+        material=mat_old,
+        site_unit="米",
+        base_unit="吨",
+        theoretical_weight_per_site_unit=Decimal("22.64"),
+        is_active=True,
+    )
+
+    from apps.core.models import StandardReference
+
+    std_new = StandardReference.objects.create(
+        standard_no="GB/T 8163-2008",
+        standard_name="输送流体用无缝钢管",
+        status="active",
+        standard_family_code="GB 8163",
+    )
+    mat_new = MaterialMaster(
+        name="无缝钢管",
+        spec_model="Φ159×6",
+        material_texture="20",
+        standard_reference=std_new,
+        base_unit="吨",
+        has_theoretical_weight=True,
+        status="active",
+    )
+    mat_new.save()
+
+    settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+    login_as_planner(page, live_server)
+
+    rows = [_row(std="", texture="", unit="米", qty="100")]
+    content = _make_workbook(rows)
+    file_path = _save_excel(content, tmp_path)
+
+    _upload(page, live_server, file_path)
+    page.wait_for_selector("#preview-table", timeout=15000)
+    page.wait_for_timeout(500)
+
+    row_tr = page.locator("#row-2")
+    select_el = row_tr.locator("select.needs-selection")
+    expect(select_el).to_be_visible(timeout=5000)
+
+    select_el.select_option(value=str(mat_old.pk))
+    page.wait_for_timeout(1000)
+
+    unit_cell = row_tr.locator(".unit-cell")
+    expect(unit_cell).to_contain_text("吨", timeout=5000)
+    expect(unit_cell).to_contain_text(re.compile(r"折算|按理论重量"), timeout=5000)
+
+
+def test_unmatched_search_select_shows_unit_hint(
+    page,
+    live_server,
+    e2e_project,
+    e2e_planner,
+    e2e_team,
+    e2e_drawing,
+    e2e_standard,
+    tmp_path,
+    settings,
+):
+    """未匹配的行用搜索选了物资之后出现单位和提示。"""
+    from apps.core.models import MaterialMaster, MaterialUnitConversion
+
+    mat = MaterialMaster(
+        name="特殊钢管",
+        spec_model="Φ219×8",
+        material_texture="30",
+        standard_reference=e2e_standard,
+        base_unit="吨",
+        has_theoretical_weight=True,
+        status="active",
+    )
+    mat.save()
+    MaterialUnitConversion.objects.create(
+        material=mat,
+        site_unit="米",
+        base_unit="吨",
+        theoretical_weight_per_site_unit=Decimal("30.5"),
+        is_active=True,
+    )
+
+    settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+    login_as_planner(page, live_server)
+
+    rows = [_row(name="特殊钢管", spec="Φ219×8", texture="30", std="GB/T 9999", unit="米", qty="50")]
+    content = _make_workbook(rows)
+    file_path = _save_excel(content, tmp_path)
+
+    _upload(page, live_server, file_path)
+    page.wait_for_selector("#preview-table", timeout=15000)
+    page.wait_for_timeout(500)
+
+    row_tr = page.locator("#row-2")
+    search_input = row_tr.locator(".unmatched-search-input")
+    expect(search_input).to_be_visible(timeout=5000)
+
+    search_input.fill("特殊钢管")
+    page.wait_for_timeout(1000)
+
+    dropdown = row_tr.locator(".unmatched-dropdown")
+    expect(dropdown).to_be_visible(timeout=5000)
+    dropdown.locator(".ip-search-item").first.click()
+    page.wait_for_timeout(1000)
+
+    unit_cell = row_tr.locator(".unit-cell")
+    expect(unit_cell).to_contain_text("吨", timeout=5000)
+    expect(unit_cell).to_contain_text(re.compile(r"折算|按理论重量"), timeout=5000)
+
+
+def test_full_flow_qty_confirm(
+    page,
+    live_server,
+    e2e_project,
+    e2e_planner,
+    e2e_team,
+    e2e_drawing,
+    e2e_standard,
+    tmp_path,
+    settings,
+):
+    """e2e 全流程：单位混合数据 → 填写数量或点"采用折算值"→ 确认 → 查数据库。"""
+    from apps.core.models import MaterialMaster, MaterialUnitConversion
+    from apps.planning.models import DemandPlan
+
+    mat = MaterialMaster(
+        name="无缝钢管",
+        spec_model="Φ159×6",
+        material_texture="20",
+        standard_reference=e2e_standard,
+        base_unit="吨",
+        has_theoretical_weight=True,
+        status="active",
+    )
+    mat.save()
+    MaterialUnitConversion.objects.create(
+        material=mat,
+        site_unit="米",
+        base_unit="吨",
+        theoretical_weight_per_site_unit=Decimal("22.64"),
+        is_active=True,
+    )
+
+    settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+    login_as_planner(page, live_server)
+
+    rows = [
+        _row(unit="吨", qty="5"),
+        _row(unit="米", qty="100"),
+    ]
+    content = _make_workbook(rows)
+    file_path = _save_excel(content, tmp_path)
+
+    _upload(page, live_server, file_path)
+    page.wait_for_selector("#preview-table", timeout=15000)
+    page.wait_for_timeout(500)
+
+    row2 = page.locator("#row-2")
+    row3 = page.locator("#row-3")
+
+    row2_unit = row2.locator(".unit-cell")
+    expect(row2_unit).to_contain_text("吨", timeout=5000)
+    row2_text = row2_unit.inner_text()
+    assert "折算" not in row2_text
+
+    row3_unit = row3.locator(".unit-cell")
+    expect(row3_unit).to_contain_text("吨", timeout=5000)
+    expect(row3_unit).to_contain_text(re.compile(r"折算|按理论重量"), timeout=5000)
+
+    confirm_btn = page.locator("#confirm-btn")
+    expect(confirm_btn).to_be_disabled(timeout=3000)
+
+    hint = page.locator("#confirm-hint")
+    expect(hint).to_contain_text("需确认数量", timeout=3000)
+
+    apply_btn = row3.locator(".apply-suggested-qty")
+    expect(apply_btn).to_be_visible(timeout=3000)
+    apply_btn.click()
+    page.wait_for_timeout(300)
+
+    qty_input = row3.locator(".qty-confirm-input")
+    expect(qty_input).to_have_value(re.compile(r"2\.264"), timeout=3000)
+
+    expect(confirm_btn).to_be_enabled(timeout=3000)
+
+    confirm_btn.click()
+    page.wait_for_url(re.compile(r"import/result"), timeout=15000)
+
+    plan = DemandPlan.objects.filter(project=e2e_project).order_by("-pk").first()
+    assert plan is not None, "导入后应创建草稿"
+    items = list(plan.items.order_by("line_no"))
+    assert len(items) == 2
+
+    assert items[0].unit == "吨", f"第1行单位应为'吨'，实际为'{items[0].unit}'"
+    assert items[0].qty == Decimal("5"), f"第1行数量应为5，实际为{items[0].qty}"
+
+    assert items[1].unit == "吨", f"第2行单位应为'吨'，实际为'{items[1].unit}'"
+    assert items[1].qty == Decimal("2.264"), f"第2行数量应为用户确认的2.264，实际为{items[1].qty}"

@@ -737,3 +737,165 @@ describe('DOM: showError', function () {
     env.dom.window.close();
   });
 });
+
+describe('DOM: 数量确认（T4-4b2 红灯）', function () {
+  function setupQtyConfirmDOM(rows) {
+    var tbody = '';
+    rows.forEach(function (r) {
+      var needsQtyConfirm = r.needsQtyConfirm ? '1' : '0';
+      var matchStatus = r.matchStatus || 'matched';
+      var unitCell = '';
+      if (r.needsQtyConfirm) {
+        unitCell = '<small class="text-muted d-block">表格：100 米</small>' +
+          '<strong class="text-primary">吨</strong>' +
+          '<small class="text-info d-block">按理论重量折算约 2.264 吨</small>' +
+          (r.suggestedQty ? '<small class="text-muted d-block suggest-qty" data-suggested="' + r.suggestedQty + '">建议数量：' + r.suggestedQty + '</small>' : '') +
+          '<input type="number" name="qty_' + r.excelRow + '" class="form-control form-control-sm mt-1 qty-confirm-input" data-row="' + r.excelRow + '" step="0.0001" min="0.0001" placeholder="填写数量"' +
+          (r.qtyValue ? ' value="' + r.qtyValue + '"' : '') + '>';
+      } else {
+        unitCell = '吨<input type="hidden" name="qty_' + r.excelRow + '" value="100">';
+      }
+      var materialCell = '<strong>无缝钢管</strong><input type="hidden" name="select_' + r.excelRow + '" value="1" class="selection-input" data-row="' + r.excelRow + '">';
+      tbody +=
+        '<tr class="import-row" data-match-status="' + matchStatus + '" data-excel-row="' + r.excelRow + '" data-has-errors="0" data-has-warnings="0" data-needs-qty-confirm="' + needsQtyConfirm + '" data-excel-unit="米" data-excel-qty="100" id="row-' + r.excelRow + '">' +
+        '<td>' + r.excelRow + '</td>' +
+        '<td class="material-cell">' + materialCell + '</td>' +
+        '<td>100</td><td class="unit-cell">' + unitCell + '</td><td>2026-12-01</td><td>否</td>' +
+        '<td><span class="badge status-badge bg-success" id="status-' + r.excelRow + '" data-row="' + r.excelRow + '">已处理</span></td>' +
+        '<td><div class="form-check"><input type="checkbox" name="exclude_' + r.excelRow + '" value="1" class="form-check-input exclude-checkbox" data-row="' + r.excelRow + '"><label class="form-check-label">排除</label></div></td>' +
+        '</tr>';
+    });
+
+    var html =
+      '<div id="import-error-container" style="display:none;"><div id="import-error-msg"></div></div>' +
+      '<div id="summary">' +
+      '<span class="badge summary-badge" data-filter="all">总行数: <span id="cnt-total">' + rows.length + '</span></span>' +
+      '<span class="badge summary-badge" data-filter="processed">已匹配: <span id="cnt-matched">0</span></span>' +
+      '<span class="badge summary-badge" data-filter="needs_selection">需选择: <span id="cnt-needs-selection">0</span></span>' +
+      '<span class="badge summary-badge" data-filter="unmatched">未匹配: <span id="cnt-unmatched">0</span></span>' +
+      '<span class="badge summary-badge" data-filter="error">错误: <span id="cnt-errors">0</span></span>' +
+      '<span class="badge summary-badge" data-filter="warning">警告: <span id="cnt-warnings">0</span></span>' +
+      '<span class="badge summary-badge" data-filter="excluded">排除: <span id="cnt-excluded">0</span></span>' +
+      '<span class="badge summary-badge" data-filter="needs_qty_confirm">需确认数量: <span id="cnt-needs-qty-confirm">0</span></span>' +
+      '</div>' +
+      '<form id="import-confirm-form" method="post" action="/planning/import/confirm/test/">' +
+      '<input type="hidden" name="csrfmiddlewaretoken" value="test-token">' +
+      '<table id="preview-table"><thead><tr><th>行号</th></tr></thead><tbody>' + tbody + '</tbody></table>' +
+      '<button type="submit" id="confirm-btn">确认导入</button>' +
+      '<span id="confirm-hint" style="display:none;"></span>' +
+      '</form>';
+
+    var dom = new JSDOM('<!DOCTYPE html><html><body>' + html + '</body></html>', {
+      url: 'http://localhost/',
+      pretendToBeVisual: true,
+      runScripts: 'dangerously',
+    });
+    var win = dom.window;
+    win.fetch = function () {
+      return Promise.resolve({
+        ok: true,
+        json: function () { return Promise.resolve([]); },
+      });
+    };
+    var script = win.document.createElement('script');
+    script.textContent = jsSource;
+    win.document.head.appendChild(script);
+    win.IMPORT_PREVIEW_CONFIG = {
+      confirmUrl: '/planning/import/confirm/test/',
+      searchApiUrl: '/planning/api/material-search/',
+      unitHintUrl: '/planning/api/import-unit-hint/',
+      csrfToken: 'test-token',
+    };
+    win.ImportPreview.initImportPreview(win.document);
+    return { dom: dom, win: win, document: win.document };
+  }
+
+  test('computeRowStatus: needs_qty_confirm 未填数量 → needs_qty_confirm', function () {
+    var mod = eval(jsSource + '; module.exports;');
+    var rd = {
+      matchStatus: 'matched',
+      hasErrors: false,
+      hasWarnings: false,
+      isExcluded: false,
+      hasSelection: true,
+      needsQtyConfirm: true,
+      qtyFilled: false,
+    };
+    var status = mod.computeRowStatus(rd);
+    assert.strictEqual(status, 'needs_qty_confirm',
+      'needs_qty_confirm 未填数量时应返回 needs_qty_confirm，实际: ' + status);
+  });
+
+  test('computeRowStatus: needs_qty_confirm 已填数量 → processed', function () {
+    var mod = eval(jsSource + '; module.exports;');
+    var rd = {
+      matchStatus: 'matched',
+      hasErrors: false,
+      hasWarnings: false,
+      isExcluded: false,
+      hasSelection: true,
+      needsQtyConfirm: true,
+      qtyFilled: true,
+    };
+    assert.strictEqual(mod.computeRowStatus(rd), 'processed');
+  });
+
+  test('canConfirm: 有需确认数量行 → not ok', function () {
+    var mod = eval(jsSource + '; module.exports;');
+    var r = mod.canConfirm({
+      matched: 3,
+      needsSelection: 0,
+      unmatched: 0,
+      errors: 0,
+      excluded: 0,
+      warnings: 0,
+      needsQtyConfirm: 1,
+      total: 4,
+    });
+    assert.strictEqual(r.ok, false, '有需确认数量行时 canConfirm 应返回 false');
+    assert.ok(r.message.indexOf('需确认数量') !== -1,
+      '提示消息应包含"需确认数量"，实际: ' + r.message);
+  });
+
+  test('confirm button 禁用当有需确认数量行未填', function () {
+    var env = setupQtyConfirmDOM([
+      { excelRow: 2, matchStatus: 'matched' },
+      { excelRow: 3, matchStatus: 'matched', needsQtyConfirm: true, suggestedQty: '2.264' },
+    ]);
+    var btn = env.document.getElementById('confirm-btn');
+    assert.strictEqual(btn.disabled, true,
+      '有需确认数量行未填数量时，确认按钮应禁用');
+    var hint = env.document.getElementById('confirm-hint');
+    assert.ok(hint.textContent.indexOf('需确认数量') !== -1,
+      '提示应包含"需确认数量"，实际: ' + hint.textContent);
+    env.dom.window.close();
+  });
+
+  test('填入数量后确认按钮启用', function () {
+    var env = setupQtyConfirmDOM([
+      { excelRow: 2, matchStatus: 'matched' },
+      { excelRow: 3, matchStatus: 'matched', needsQtyConfirm: true, suggestedQty: '2.264' },
+    ]);
+    var input = env.document.querySelector('.qty-confirm-input[data-row="3"]');
+    assert.ok(input, '应有 qty-confirm-input');
+    input.value = '2.264';
+    input.dispatchEvent(new env.win.Event('input'));
+
+    var btn = env.document.getElementById('confirm-btn');
+    assert.strictEqual(btn.disabled, false,
+      '填入有效数量后，确认按钮应启用');
+    env.dom.window.close();
+  });
+
+  test('汇总条显示需确认数量计数', function () {
+    var env = setupQtyConfirmDOM([
+      { excelRow: 2, matchStatus: 'matched' },
+      { excelRow: 3, matchStatus: 'matched', needsQtyConfirm: true },
+    ]);
+    var cnt = env.document.getElementById('cnt-needs-qty-confirm');
+    assert.ok(cnt, '应有 cnt-needs-qty-confirm 元素');
+    assert.strictEqual(cnt.textContent, '1',
+      '需确认数量计数应为 1，实际: ' + cnt.textContent);
+    env.dom.window.close();
+  });
+});

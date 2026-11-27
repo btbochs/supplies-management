@@ -48,6 +48,10 @@
                 <span class="badge bg-secondary summary-badge" data-filter="error" style="cursor:pointer;">错误: <span id="cnt-errors">0</span></span>
                 <span class="badge bg-info summary-badge" data-filter="warning" style="cursor:pointer;">警告: <span id="cnt-warnings">0</span></span>
                 <span class="badge bg-dark summary-badge" data-filter="excluded" style="cursor:pointer;">排除: <span id="cnt-excluded">0</span></span>
+                <span class="badge bg-warning text-dark summary-badge" data-filter="needs_qty_confirm" style="cursor:pointer;">需确认数量: <span id="cnt-needs-qty-confirm">0</span></span>
+            </div>
+            <div class="mt-2">
+                <button type="button" class="btn btn-sm btn-outline-primary" id="apply-all-suggested-btn">全部采用折算值</button>
             </div>
         </div>
 
@@ -132,6 +136,7 @@
                                 {% endif %}
                                 {% if row.suggested_qty %}
                                     <small class="text-muted d-block">建议数量：{{ row.suggested_qty }}</small>
+                                    <button type="button" class="btn btn-sm btn-outline-primary mt-1 apply-suggested-qty" data-row="{{ row.excel_row }}" data-suggested="{{ row.suggested_qty }}">采用折算值</button>
                                 {% endif %}
                                 <input type="number" name="qty_{{ row.excel_row }}" class="form-control form-control-sm mt-1 qty-confirm-input" data-row="{{ row.excel_row }}" step="0.0001" min="0.0001" placeholder="填写数量">
                             {% else %}
@@ -148,10 +153,10 @@
                             {% endif %}
                         </td>
                         <td>
-                            <span class="badge status-badge {% if row.errors %}bg-danger{% elif row.match_status == 'matched' or row.saved_selection %}bg-success{% elif row.match_status == 'needs_selection' %}bg-warning text-dark{% elif row.match_status == 'needs_qty_confirm' %}bg-warning text-dark{% elif row.match_status == 'unmatched' %}bg-danger{% endif %}"
+                            <span class="badge status-badge {% if row.errors %}bg-danger{% elif row.match_status == 'matched' and not row.needs_qty_confirm or row.saved_selection and not row.needs_qty_confirm %}bg-success{% elif row.needs_qty_confirm %}bg-warning text-dark{% elif row.match_status == 'needs_selection' %}bg-warning text-dark{% elif row.match_status == 'unmatched' %}bg-danger{% endif %}"
                                   id="status-{{ row.excel_row }}"
                                   data-row="{{ row.excel_row }}">
-                                {% if row.errors %}错误{% elif row.match_status == 'matched' or row.saved_selection %}已处理{% elif row.match_status == 'needs_qty_confirm' %}需确认数量{% elif row.match_status == 'needs_selection' %}需选择{% elif row.match_status == 'unmatched' %}未匹配{% endif %}
+                                {% if row.errors %}错误{% elif row.needs_qty_confirm %}需确认数量{% elif row.match_status == 'matched' or row.saved_selection %}已处理{% elif row.match_status == 'needs_selection' %}需选择{% elif row.match_status == 'unmatched' %}未匹配{% endif %}
                             </span>
                             {% if row.warnings %}
                                 <br><small class="text-warning">
