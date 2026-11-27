@@ -1099,3 +1099,49 @@ def import_download_excluded(request, batch_id):
     )
     response["Content-Disposition"] = f'attachment; filename="excluded_rows_{batch.pk}.xlsx"'
     return response
+
+
+@login_required
+@require_http_methods(["GET"])
+def import_unit_hint(request):
+    material_id = request.GET.get("material_id")
+    excel_unit = request.GET.get("excel_unit", "")
+    excel_qty = request.GET.get("excel_qty", "")
+
+    if not material_id:
+        return JsonResponse({"error": "缺少 material_id"}, status=400)
+
+    from apps.core.models import MaterialMaster, MaterialStatus
+
+    material = MaterialMaster.objects.filter(pk=material_id, status=MaterialStatus.ACTIVE).first()
+    if not material:
+        return JsonResponse({"error": "物资不存在"}, status=404)
+
+    from apps.core.services.units import judge_import_row_unit
+
+    qty = None
+    if excel_qty:
+        try:
+            qty = Decimal(excel_qty)
+        except (InvalidOperation, ValueError):
+            qty = None
+
+    if qty is None or qty <= 0:
+        return JsonResponse(
+            {
+                "registered_unit": material.base_unit,
+                "needs_qty_confirm": False,
+                "suggested_qty": None,
+                "hint": "",
+            }
+        )
+
+    result = judge_import_row_unit(qty, excel_unit, material)
+    return JsonResponse(
+        {
+            "registered_unit": material.base_unit,
+            "needs_qty_confirm": result["needs_qty_confirm"],
+            "suggested_qty": str(result["suggested_qty"]) if result["suggested_qty"] else None,
+            "hint": result["hint"],
+        }
+    )

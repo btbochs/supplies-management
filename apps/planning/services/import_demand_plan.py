@@ -442,8 +442,6 @@ def parse_import_excel(
                 row_data["needs_qty_confirm"] = unit_judge["needs_qty_confirm"]
                 row_data["suggested_qty"] = str(unit_judge["suggested_qty"]) if unit_judge["suggested_qty"] else None
                 row_data["hint"] = unit_judge["hint"]
-                if unit_judge["needs_qty_confirm"]:
-                    row_data["match_status"] = "needs_qty_confirm"
                 if purpose_text and drawing_text:
                     drawing_obj = drawings_map.get(norm_drawing)
                     if (

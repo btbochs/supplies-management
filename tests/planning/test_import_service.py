@@ -562,7 +562,7 @@ class TestMaterialMatching:
         content = _make_workbook(rows, DEFAULT_HEADERS)
         result = parse_import_excel(content, "test.xlsx", import_project)
         row = result["rows"][0]
-        assert row["match_status"] == "needs_qty_confirm"
+        assert row["match_status"] == "matched"
         assert row["needs_qty_confirm"] is True
         assert row["suggested_qty"] is None
         assert "没有换算数据" in row["hint"]

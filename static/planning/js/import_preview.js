@@ -23,6 +23,9 @@ function computeRowStatus(rd) {
     if (rd.matchStatus === 'unmatched') {
         return rd.hasSelection ? 'processed' : 'unmatched';
     }
+    if (rd.matchStatus === 'needs_qty_confirm') {
+        return 'processed';
+    }
     return rd.matchStatus || 'error';
 }
 
@@ -240,7 +243,11 @@ function applyUnmatchedSelection(row, material, doc) {
     if (sel) sel.style.display = '';
     if (disp) disp.textContent = formatMaterialDisplay({ code: material.code, name: material.name, spec: material.spec, texture: material.texture, standard: material.standard });
     var tr = doc.getElementById('row-' + row);
-    if (tr) { updateRowVisuals(tr); updateConfirmButton(doc); }
+    if (tr) {
+        updateRowVisuals(tr);
+        updateConfirmButton(doc);
+        onMaterialSelected(tr, material.id, doc);
+    }
 }
 
 function clearUnmatchedSelection(row, doc) {
@@ -293,6 +300,62 @@ function showError(message, doc) {
     }
 }
 
+function fetchUnitHint(materialId, excelUnit, excelQty, callback) {
+    var cfg = typeof IMPORT_PREVIEW_CONFIG !== 'undefined' ? IMPORT_PREVIEW_CONFIG : {};
+    var url = (cfg.unitHintUrl || '/planning/api/import-unit-hint/')
+        + '?material_id=' + encodeURIComponent(materialId)
+        + '&excel_unit=' + encodeURIComponent(excelUnit || '')
+        + '&excel_qty=' + encodeURIComponent(excelQty || '');
+    fetch(url).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+    }).then(function (d) { callback(null, d); }).catch(function (e) { callback(e, null); });
+}
+
+function applyUnitHint(tr, data, doc) {
+    doc = doc || document;
+    var unitCell = tr.querySelector('.unit-cell');
+    if (!unitCell) return;
+    var html = '';
+    if (data.needs_qty_confirm) {
+        var excelQty = tr.getAttribute('data-excel-qty') || '';
+        var excelUnit = tr.getAttribute('data-excel-unit') || '';
+        html += '<small class="text-muted d-block">表格：' + escapeIp(excelQty) + ' ' + escapeIp(excelUnit) + '</small>';
+        html += '<strong class="text-primary">' + escapeIp(data.registered_unit) + '</strong>';
+        if (data.hint) {
+            html += '<small class="text-info d-block">' + escapeIp(data.hint) + '</small>';
+        }
+        if (data.suggested_qty) {
+            html += '<small class="text-muted d-block">建议数量：' + escapeIp(data.suggested_qty) + '</small>';
+        }
+        tr.setAttribute('data-needs-qty-confirm', '1');
+    } else {
+        html = escapeIp(data.registered_unit);
+        tr.setAttribute('data-needs-qty-confirm', '0');
+    }
+    unitCell.innerHTML = html;
+    tr.classList.remove('table-warning', 'table-danger');
+    var rd = getRowData(tr);
+    var status = computeRowStatus(rd);
+    if (status === 'needs_selection' || status === 'unmatched') tr.classList.add(status === 'unmatched' ? 'table-danger' : 'table-warning');
+    else if (data.needs_qty_confirm) tr.classList.add('table-warning');
+}
+
+function onMaterialSelected(tr, materialId, doc) {
+    doc = doc || document;
+    var excelUnit = tr.getAttribute('data-excel-unit') || '';
+    var excelQty = tr.getAttribute('data-excel-qty') || '';
+    fetchUnitHint(materialId, excelUnit, excelQty, function (err, data) {
+        if (err) {
+            showError('获取单位提示失败：' + err.message, doc);
+            return;
+        }
+        applyUnitHint(tr, data, doc);
+        updateRowVisuals(tr);
+        updateConfirmButton(doc);
+    });
+}
+
 // ===== 初始化 =====
 
 function initImportPreview(doc) {
@@ -301,7 +364,13 @@ function initImportPreview(doc) {
     doc.querySelectorAll('.needs-selection').forEach(function (sel) {
         sel.addEventListener('change', function () {
             var tr = sel.closest('.import-row');
-            if (tr) { updateRowVisuals(tr); updateConfirmButton(doc); }
+            if (tr) {
+                updateRowVisuals(tr);
+                updateConfirmButton(doc);
+                if (sel.value) {
+                    onMaterialSelected(tr, sel.value, doc);
+                }
+            }
         });
     });
 
@@ -425,6 +494,9 @@ if (typeof module !== 'undefined' && module.exports) {
         showError: showError,
         submitConfirmForm: submitConfirmForm,
         fetchSearchResults: fetchSearchResults,
+        fetchUnitHint: fetchUnitHint,
+        applyUnitHint: applyUnitHint,
+        onMaterialSelected: onMaterialSelected,
     };
 }
 
@@ -443,6 +515,9 @@ if (typeof window !== 'undefined') {
         updateConfirmButton: updateConfirmButton,
         refreshAll: refreshAll,
         fetchSearchResults: fetchSearchResults,
+        fetchUnitHint: fetchUnitHint,
+        applyUnitHint: applyUnitHint,
+        onMaterialSelected: onMaterialSelected,
     };
     if (typeof document !== 'undefined') {
         document.addEventListener('DOMContentLoaded', function () { initImportPreview(document); });

@@ -73,6 +73,8 @@
                         data-has-errors="{% if row.errors %}1{% else %}0{% endif %}"
                         data-has-warnings="{% if row.warnings %}1{% else %}0{% endif %}"
                         data-needs-qty-confirm="{% if row.needs_qty_confirm %}1{% else %}0{% endif %}"
+                        data-excel-unit="{{ row.excel_unit|default:'' }}"
+                        data-excel-qty="{{ row.excel_qty|default:'' }}"
                         id="row-{{ row.excel_row }}">
                         <td>{{ row.excel_row }}</td>
                         <td class="material-cell">
@@ -83,13 +85,6 @@
                                     {% endfor %}
                                 </span>
                             {% elif row.match_status == 'matched' %}
-                                {% with mat=row.candidates.0 %}
-                                <strong>{{ mat.name }}</strong> {{ mat.spec_model }} {{ mat.material_texture }}
-                                {% if mat.standard_no %}{{ mat.standard_no }}{% endif %}
-                                <input type="hidden" name="select_{{ row.excel_row }}" value="{{ mat.pk }}" class="selection-input" data-row="{{ row.excel_row }}">
-                                <br><small class="text-muted">{{ mat.material_code }}</small>
-                                {% endwith %}
-                            {% elif row.match_status == 'needs_qty_confirm' %}
                                 {% with mat=row.candidates.0 %}
                                 <strong>{{ mat.name }}</strong> {{ mat.spec_model }} {{ mat.material_texture }}
                                 {% if mat.standard_no %}{{ mat.standard_no }}{% endif %}
@@ -191,6 +186,7 @@
         confirmUrl: "{% url 'planning:import_confirm' staging_id %}",
         resultBaseUrl: "{% url 'planning:import_result' 0 %}",
         searchApiUrl: "{% url 'planning:material_search_api' %}",
+        unitHintUrl: "{% url 'planning:import_unit_hint' %}",
         csrfToken: "{{ csrf_token }}",
         hasDuplicate: {% if duplicate %}true{% else %}false{% endif %},
     };
