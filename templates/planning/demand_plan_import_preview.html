@@ -163,6 +163,9 @@
                                     {% for w in row.warnings %}{{ w.warning }}<br>{% endfor %}
                                 </small>
                             {% endif %}
+                            {% if row.remark_trace %}
+                                <br><small class="text-info" title="确认导入后将写入备注列">将写入备注：{{ row.remark_trace }}</small>
+                            {% endif %}
                         </td>
                         <td>
                             <div class="form-check">

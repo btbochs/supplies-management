@@ -443,6 +443,15 @@ def parse_import_excel(
                 row_data["needs_qty_confirm"] = unit_judge["needs_qty_confirm"]
                 row_data["suggested_qty"] = str(unit_judge["suggested_qty"]) if unit_judge["suggested_qty"] else None
                 row_data["hint"] = unit_judge["hint"]
+                from apps.core.services.units import normalize_unit as _norm_unit
+
+                norm_excel = _norm_unit(unit_text)
+                norm_registered = _norm_unit(m.base_unit)
+                if norm_excel and norm_excel != norm_registered:
+                    qty_display = str(qty) if qty else qty_text
+                    row_data["remark_trace"] = f"表格原值：{qty_display} {unit_text}"
+                else:
+                    row_data["remark_trace"] = ""
                 if purpose_text and drawing_text:
                     drawing_obj = drawings_map.get(norm_drawing)
                     if (
@@ -459,8 +468,13 @@ def parse_import_excel(
             elif len(candidates) > 1:
                 row_data["match_status"] = "needs_selection"
                 row_data["candidates"] = [_material_to_dict(c) for c in candidates]
+                row_data["remark_trace"] = ""
             else:
                 row_data["match_status"] = "unmatched"
+                row_data["remark_trace"] = ""
+        elif not row_data["errors"]:
+            row_data["match_status"] = "unmatched"
+            row_data["remark_trace"] = ""
         elif not row_data["errors"]:
             row_data["match_status"] = "unmatched"
 
@@ -852,9 +866,10 @@ def confirm_import(
             need_date = datetime.strptime(need_date_str, "%Y-%m-%d").date() if need_date_str else None
 
             item_unit = material.base_unit
-            from apps.core.services.units import judge_import_row_unit
+            from apps.core.services.units import judge_import_row_unit, normalize_unit
 
             excel_unit = row.get("excel_unit", "")
+            excel_qty_text = row.get("qty_text", "")
             qty_decimal = Decimal(str(qty)) if qty else Decimal("0")
             unit_judge = judge_import_row_unit(qty_decimal, excel_unit, material)
             if unit_judge["needs_qty_confirm"]:
@@ -869,6 +884,17 @@ def confirm_import(
                     raise ValidationError(f"第 {excel_row} 行：数量必须大于 0")
                 qty = confirmed_qty
 
+            original_remark = row.get("remark", "")
+            trace_text = ""
+            norm_excel = normalize_unit(excel_unit)
+            norm_registered = normalize_unit(material.base_unit)
+            if norm_excel and norm_excel != norm_registered:
+                trace_text = f"表格原值：{excel_qty_text} {excel_unit}"
+            if trace_text and trace_text not in original_remark:
+                brand_text = f"{original_remark}；{trace_text}" if original_remark else trace_text
+            else:
+                brand_text = original_remark
+
             DemandPlanItem.objects.create(
                 demand_plan=plan,
                 line_no=line_no,
@@ -880,7 +906,7 @@ def confirm_import(
                 pressure_pipe_grade=grade,
                 required_documents_note=required_docs,
                 approval_status=ApprovalStatus.PENDING,
-                remark=row.get("remark", ""),
+                brand_or_special_requirement=brand_text,
                 import_batch=batch,
             )
 
