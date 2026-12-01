@@ -130,7 +130,6 @@
                         <td>{{ row.qty_text }}</td>
                         <td class="unit-cell">
                             {% if row.needs_qty_confirm %}
-                                <small class="text-muted d-block">表格：{{ row.excel_qty }} {{ row.excel_unit }}</small>
                                 <strong class="text-primary">{{ row.registered_unit }}</strong>
                                 {% if row.hint %}
                                     <small class="text-info d-block">{{ row.hint }}</small>

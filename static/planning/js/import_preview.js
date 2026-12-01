@@ -344,10 +344,7 @@ function applyUnitHint(tr, data, doc) {
     if (!unitCell) return;
     var html = '';
     if (data.needs_qty_confirm) {
-        var excelQty = tr.getAttribute('data-excel-qty') || '';
-        var excelUnit = tr.getAttribute('data-excel-unit') || '';
         var er = tr.getAttribute('data-excel-row');
-        html += '<small class="text-muted d-block">表格：' + escapeIp(excelQty) + ' ' + escapeIp(excelUnit) + '</small>';
         html += '<strong class="text-primary">' + escapeIp(data.registered_unit) + '</strong>';
         if (data.hint) {
             html += '<small class="text-info d-block">' + escapeIp(data.hint) + '</small>';
