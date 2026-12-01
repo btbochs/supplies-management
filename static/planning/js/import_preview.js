@@ -338,6 +338,30 @@ function _updateRemarkTrace(tr, remarkTrace, doc) {
     }
 }
 
+function _bindQtyListeners(scope, doc) {
+    doc = doc || document;
+    scope.querySelectorAll('.qty-confirm-input').forEach(function (inp) {
+        inp.addEventListener('input', function () {
+            var tr = inp.closest('.import-row');
+            if (tr) { updateRowVisuals(tr); updateConfirmButton(doc); }
+        });
+    });
+    scope.querySelectorAll('.apply-suggested-qty').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var row = btn.getAttribute('data-row');
+            var suggested = btn.getAttribute('data-suggested');
+            var tr = doc.getElementById('row-' + row);
+            if (!tr) return;
+            var inp = tr.querySelector('.qty-confirm-input');
+            if (inp) {
+                inp.value = suggested;
+                updateRowVisuals(tr);
+                updateConfirmButton(doc);
+            }
+        });
+    });
+}
+
 function applyUnitHint(tr, data, doc) {
     doc = doc || document;
     var unitCell = tr.querySelector('.unit-cell');
@@ -361,6 +385,8 @@ function applyUnitHint(tr, data, doc) {
         tr.setAttribute('data-needs-qty-confirm', '0');
     }
     unitCell.innerHTML = html;
+
+    _bindQtyListeners(unitCell, doc);
 
     _updateRemarkTrace(tr, data.remark_trace || '', doc);
 
