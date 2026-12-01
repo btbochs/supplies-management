@@ -484,7 +484,6 @@ function initImportPreview(doc) {
                 if (tr.getAttribute('data-needs-qty-confirm') !== '1') return;
                 var inp = tr.querySelector('.qty-confirm-input');
                 if (!inp) return;
-                if (inp.value && parseFloat(inp.value) > 0) return;
                 var sugBtn = tr.querySelector('.apply-suggested-qty');
                 if (sugBtn) {
                     inp.value = sugBtn.getAttribute('data-suggested');
