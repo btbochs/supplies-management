@@ -797,6 +797,20 @@ def confirm_import(
         row["_material"] = material
         valid_rows.append(row)
 
+    pre_errors: list[str] = []
+    for row in valid_rows:
+        excel_row = row["excel_row"]
+        line_no = row.get("line_no", excel_row)
+        row_label = f"序号 {line_no}（Excel 第 {excel_row} 行）"
+        if not row.get("need_date"):
+            pre_errors.append(f"{row_label}：需用日期不能为空")
+        if row.get("qty") is None:
+            pre_errors.append(f"{row_label}：数量不能为空")
+        if not row.get("unit_text", "").strip() and not row["_material"].base_unit:
+            pre_errors.append(f"{row_label}：单位不能为空")
+    if pre_errors:
+        raise ValidationError("；".join(pre_errors))
+
     if not valid_rows:
         raise ValidationError("没有可导入的有效行")
 

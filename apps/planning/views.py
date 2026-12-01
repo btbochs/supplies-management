@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import contextlib
+import uuid
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
@@ -628,7 +629,6 @@ def material_search_api(request):
 @login_required
 def demand_plan_cancel(request, pk):
     """作废需求计划。"""
-    import uuid
 
     from django.conf import settings
 
@@ -1034,6 +1034,19 @@ def import_confirm(request, staging_id):
         if is_ajax:
             return JsonResponse({"ok": False, "error": str(e)}, status=400)
         messages.error(request, str(e))
+        return redirect("planning:import_preview", staging_id=staging_id)
+    except Exception:
+        import logging
+        import uuid as _uuid
+
+        error_id = _uuid.uuid4().hex[:8]
+        logging.getLogger(__name__).exception("导入确认异常 [%s]", error_id)
+        if is_ajax:
+            return JsonResponse(
+                {"ok": False, "error": f"服务器内部错误，请联系管理员（错误编号 {error_id}）"},
+                status=500,
+            )
+        messages.error(request, f"服务器内部错误，请联系管理员（错误编号 {error_id}）")
         return redirect("planning:import_preview", staging_id=staging_id)
 
 

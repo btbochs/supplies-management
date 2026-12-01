@@ -682,6 +682,62 @@ describe('DOM: 确认请求失败保留选择', function () {
   });
 });
 
+describe('DOM: fetch 返回非 JSON（如 HTML 500）时友好提示', function () {
+  test('页面显示友好错误信息，不显示 JSON 解析原始报错，选择不丢失', async function () {
+    var env = setupDOM([
+      { excelRow: 2, matchStatus: 'matched' },
+      { excelRow: 3, matchStatus: 'needs_selection', savedSelection: 100 },
+      { excelRow: 4, matchStatus: '', errors: '数量错误', excluded: true },
+    ]);
+
+    // Mock fetch to return non-JSON HTML (like Django 500 error page)
+    env.win.fetch = function () {
+      return Promise.resolve({
+        ok: false,
+        status: 500,
+        headers: { get: function () { return 'text/html'; } },
+        text: function () {
+          return Promise.resolve('<html><body><h1>Server Error (500)</h1></body></html>');
+        },
+        json: function () {
+          return Promise.reject(new SyntaxError('Unexpected token \'<\', "<!DOCTYPE "... is not valid JSON'));
+        },
+      });
+    };
+
+    var form = env.document.getElementById('import-confirm-form');
+    form.dispatchEvent(new env.win.Event('submit', { bubbles: true, cancelable: true }));
+
+    await new Promise(function (resolve) { setTimeout(resolve, 300); });
+
+    var errContainer = env.document.getElementById('import-error-container');
+    assert.notStrictEqual(errContainer.style.display, 'none', '错误容器应显示');
+    var errMsg = env.document.getElementById('import-error-msg');
+    var msgText = errMsg.textContent;
+    assert.ok(msgText.indexOf('HTTP 500') !== -1 || msgText.indexOf('服务器') !== -1,
+      '错误消息应包含 HTTP 500 或"服务器"提示，实际: ' + msgText);
+    assert.ok(msgText.indexOf('Unexpected token') === -1,
+      '不应显示 JSON 解析原始报错，实际: ' + msgText);
+    assert.ok(msgText.indexOf('网络错误') === -1,
+      '不应显示"网络错误"，实际: ' + msgText);
+
+    // Selection still present
+    var sel = env.document.querySelector('.needs-selection');
+    assert.strictEqual(sel.value, '100', '选择不丢失');
+
+    // Exclusion still present
+    var cb = env.document.querySelectorAll('.exclude-checkbox')[2];
+    assert.strictEqual(cb.checked, true, '排除勾选不丢失');
+
+    // Button re-enabled
+    var btn = env.document.getElementById('confirm-btn');
+    assert.strictEqual(btn.disabled, false, '确认按钮应恢复可用');
+    assert.strictEqual(btn.textContent, '确认导入', '确认按钮文字应恢复');
+
+    env.dom.window.close();
+  });
+});
+
 describe('DOM: 搜索 API 失败', function () {
   test('API 返回错误时回调传入 err', async function () {
     var env = setupDOM([

@@ -295,9 +295,12 @@ function submitConfirmForm(form, callback) {
     }).then(function (r) {
         return r.json().then(function (d) { return { ok: r.ok, data: d, status: r.status }; });
     }).then(function (res) {
+        if (!res) return;
         if (res.ok && res.data && res.data.ok) callback(null, res.data);
         else callback((res.data && res.data.error) || '导入失败，请重试', null);
-    }).catch(function (e) { callback('网络错误，请重试：' + e.message, null); });
+    }).catch(function () {
+        callback('服务器返回了异常内容，请重试或联系管理员', null);
+    });
 }
 
 function showError(message, doc) {
