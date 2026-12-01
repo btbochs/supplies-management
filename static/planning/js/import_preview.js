@@ -271,6 +271,8 @@ function clearUnmatchedSelection(row, doc) {
     if (sa) sa.style.display = '';
     if (sel) sel.style.display = 'none';
     if (si) si.value = '';
+    var rtEl = doc.querySelector('.remark-trace-display[data-row="' + row + '"]');
+    if (rtEl) rtEl.innerHTML = '';
     var tr = doc.getElementById('row-' + row);
     if (tr) { updateRowVisuals(tr); updateConfirmButton(doc); }
 }
@@ -321,6 +323,21 @@ function fetchUnitHint(materialId, excelUnit, excelQty, callback) {
     }).then(function (d) { callback(null, d); }).catch(function (e) { callback(e, null); });
 }
 
+function _updateRemarkTrace(tr, remarkTrace, doc) {
+    doc = doc || document;
+    var er = tr.getAttribute('data-excel-row');
+    var el = doc.querySelector('.remark-trace-display[data-row="' + er + '"]');
+    if (!el) return;
+    var originalRemark = tr.getAttribute('data-original-remark') || '';
+    var fullText = '';
+    if (remarkTrace) {
+        fullText = originalRemark ? (originalRemark + '；' + remarkTrace) : remarkTrace;
+        el.innerHTML = '<br><small class="text-info" title="确认导入后将写入备注列">将写入备注：' + escapeIp(fullText) + '</small>';
+    } else {
+        el.innerHTML = '';
+    }
+}
+
 function applyUnitHint(tr, data, doc) {
     doc = doc || document;
     var unitCell = tr.querySelector('.unit-cell');
@@ -347,6 +364,9 @@ function applyUnitHint(tr, data, doc) {
         tr.setAttribute('data-needs-qty-confirm', '0');
     }
     unitCell.innerHTML = html;
+
+    _updateRemarkTrace(tr, data.remark_trace || '', doc);
+
     tr.classList.remove('table-warning', 'table-danger');
     var rd = getRowData(tr);
     var status = computeRowStatus(rd);
@@ -382,6 +402,10 @@ function initImportPreview(doc) {
                 updateConfirmButton(doc);
                 if (sel.value) {
                     onMaterialSelected(tr, sel.value, doc);
+                } else {
+                    var er = tr.getAttribute('data-excel-row');
+                    var rtEl = doc.querySelector('.remark-trace-display[data-row="' + er + '"]');
+                    if (rtEl) rtEl.innerHTML = '';
                 }
             }
         });

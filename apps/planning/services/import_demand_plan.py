@@ -324,7 +324,7 @@ def parse_import_excel(
     max_rows = getattr(settings, "IMPORT_MAX_ROWS", 1000)
     data_row_count = 0
 
-    for row in ws.iter_rows(min_row=header_row + 1, values_only=False):
+    for actual_row_idx, row in enumerate(ws.iter_rows(min_row=header_row + 1, values_only=False), header_row + 1):
         vals = [_cell_to_text(c) for c in row]
         if not any(v.strip() for v in vals):
             continue
@@ -334,7 +334,7 @@ def parse_import_excel(
             errors.append({"row": data_row_count, "column": "", "error": f"数据行数超过限制（最多 {max_rows} 行）"})
             break
 
-        excel_row = header_row + data_row_count
+        excel_row = actual_row_idx
         row_data: dict[str, Any] = {
             "excel_row": excel_row,
             "line_no": data_row_count,
@@ -734,6 +734,8 @@ def confirm_import(
     excluded_rows = []
     for row in rows:
         excel_row = row["excel_row"]
+        line_no = row.get("line_no", excel_row)
+        row_label = f"序号 {line_no}（Excel 第 {excel_row} 行）"
         if excel_row in exclusions:
             excluded_rows.append(row)
             continue
@@ -759,38 +761,38 @@ def confirm_import(
                     if mat:
                         material = mat
                     else:
-                        raise ValidationError(f"第 {excel_row} 行：提交的物资不在候选列表中")
+                        raise ValidationError(f"{row_label}：提交的物资不在候选列表中")
                 else:
-                    raise ValidationError(f"第 {excel_row} 行：多个候选物资，请选择一个")
+                    raise ValidationError(f"{row_label}：多个候选物资，请选择一个")
             else:
                 if excel_row in selections:
                     mat = MaterialMaster.objects.filter(pk=selections[excel_row], status=MaterialStatus.ACTIVE).first()
                     if mat:
                         material = mat
                     else:
-                        raise ValidationError(f"第 {excel_row} 行：选择的物资无效")
+                        raise ValidationError(f"{row_label}：选择的物资无效")
                 else:
-                    raise ValidationError(f"第 {excel_row} 行：物资匹配失败，请重新上传")
+                    raise ValidationError(f"{row_label}：物资匹配失败，请重新上传")
 
         elif match_status == "needs_selection":
             if excel_row not in selections:
-                raise ValidationError(f"第 {excel_row} 行：需要选择物资")
+                raise ValidationError(f"{row_label}：需要选择物资")
             orig_candidates = [c["pk"] for c in row.get("candidates", [])]
             if selections[excel_row] not in orig_candidates:
-                raise ValidationError(f"第 {excel_row} 行：选择的物资不在候选列表中")
+                raise ValidationError(f"{row_label}：选择的物资不在候选列表中")
             material = MaterialMaster.objects.filter(pk=selections[excel_row], status=MaterialStatus.ACTIVE).first()
             if not material:
-                raise ValidationError(f"第 {excel_row} 行：选择的物资无效")
+                raise ValidationError(f"{row_label}：选择的物资无效")
 
         elif match_status == "unmatched":
             if excel_row not in selections:
-                raise ValidationError(f"第 {excel_row} 行：未匹配物资，请选择或排除")
+                raise ValidationError(f"{row_label}：未匹配物资，请选择或排除")
             material = MaterialMaster.objects.filter(pk=selections[excel_row], status=MaterialStatus.ACTIVE).first()
             if not material:
-                raise ValidationError(f"第 {excel_row} 行：选择的物资无效或已停用")
+                raise ValidationError(f"{row_label}：选择的物资无效或已停用")
 
         if material is None:
-            raise ValidationError(f"第 {excel_row} 行：无法确定物资")
+            raise ValidationError(f"{row_label}：无法确定物资")
 
         row["_material"] = material
         valid_rows.append(row)
@@ -875,13 +877,13 @@ def confirm_import(
             if unit_judge["needs_qty_confirm"]:
                 confirmed_str = qty_confirmed.get(excel_row)
                 if not confirmed_str:
-                    raise ValidationError(f"第 {excel_row} 行：单位与登记单位不一致，需确认数量")
+                    raise ValidationError(f"{row_label}：单位与登记单位不一致，需确认数量")
                 try:
                     confirmed_qty = Decimal(confirmed_str)
                 except (InvalidOperation, ValueError):
-                    raise ValidationError(f"第 {excel_row} 行：数量格式无效") from None
+                    raise ValidationError(f"{row_label}：数量格式无效") from None
                 if confirmed_qty <= 0:
-                    raise ValidationError(f"第 {excel_row} 行：数量必须大于 0")
+                    raise ValidationError(f"{row_label}：数量必须大于 0")
                 qty = confirmed_qty
 
             original_remark = row.get("remark", "")

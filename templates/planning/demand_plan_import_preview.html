@@ -59,7 +59,7 @@
             <table class="table table-sm table-bordered" id="preview-table">
                 <thead class="table-light sticky-top">
                     <tr>
-                        <th style="width: 50px;">行号</th>
+                        <th style="width: 80px;">序号</th>
                         <th style="min-width: 350px;">物资（名称 规格 材质 标准号）</th>
                         <th style="width: 80px;">数量</th>
                         <th style="width: 100px;">单位</th>
@@ -79,8 +79,9 @@
                         data-needs-qty-confirm="{% if row.needs_qty_confirm %}1{% else %}0{% endif %}"
                         data-excel-unit="{{ row.excel_unit|default:'' }}"
                         data-excel-qty="{{ row.excel_qty|default:'' }}"
+                        data-original-remark="{{ row.remark|default:'' }}"
                         id="row-{{ row.excel_row }}">
-                        <td>{{ row.excel_row }}</td>
+                        <td><span class="seq-no">{{ row.line_no }}</span><br><small class="text-muted excel-row-hint">Excel 第 {{ row.excel_row }} 行</small></td>
                         <td class="material-cell">
                             {% if row.errors %}
                                 <span class="text-danger">
@@ -163,9 +164,11 @@
                                     {% for w in row.warnings %}{{ w.warning }}<br>{% endfor %}
                                 </small>
                             {% endif %}
-                            {% if row.remark_trace %}
+                            <div class="remark-trace-display" data-row="{{ row.excel_row }}">
+                                {% if row.remark_trace %}
                                 <br><small class="text-info" title="确认导入后将写入备注列">将写入备注：{{ row.remark_trace }}</small>
-                            {% endif %}
+                                {% endif %}
+                            </div>
                         </td>
                         <td>
                             <div class="form-check">

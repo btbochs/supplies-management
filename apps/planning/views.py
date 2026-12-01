@@ -1136,15 +1136,27 @@ def import_unit_hint(request):
                 "needs_qty_confirm": False,
                 "suggested_qty": None,
                 "hint": "",
+                "remark_trace": "",
             }
         )
 
     result = judge_import_row_unit(qty, excel_unit, material)
+
+    from apps.core.services.units import normalize_unit as _norm_unit
+
+    norm_excel = _norm_unit(excel_unit)
+    norm_registered = _norm_unit(material.base_unit)
+    remark_trace = ""
+    if norm_excel and norm_excel != norm_registered:
+        qty_display = str(qty)
+        remark_trace = f"表格原值：{qty_display} {excel_unit}"
+
     return JsonResponse(
         {
             "registered_unit": material.base_unit,
             "needs_qty_confirm": result["needs_qty_confirm"],
             "suggested_qty": str(result["suggested_qty"]) if result["suggested_qty"] else None,
             "hint": result["hint"],
+            "remark_trace": remark_trace,
         }
     )
