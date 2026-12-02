@@ -85,11 +85,53 @@ function createPreviewDOM(rows) {
     } else {
       unitCell = '米';
     }
+    var needsQtyConfirm = r.needsQtyConfirm ? '1' : '0';
+    var needsQtyFix = r.needsQtyFix ? '1' : '0';
+    var needsDateFix = r.needsDateFix ? '1' : '0';
+    var needsPpFix = r.needsPpFix ? '1' : '0';
+
+    var qtyCell = '';
+    if (r.needsQtyConfirm) {
+      qtyCell = '<input type="number" name="qty_' + r.excelRow + '" class="form-control form-control-sm mt-1 qty-confirm-input" data-row="' + r.excelRow + '" step="0.0001" min="0.0001" placeholder="填写数量">';
+    } else if (r.needsQtyFix) {
+      qtyCell = '<small class="text-warning d-block">数量有误，请重新填写</small>' +
+        '<input type="number" name="qty_' + r.excelRow + '" class="form-control form-control-sm mt-1 qty-fix-input" data-row="' + r.excelRow + '" step="0.0001" min="0.0001" placeholder="填写数量">';
+    } else {
+      qtyCell = '100';
+    }
+
+    var dateCell = '';
+    if (r.needsDateFix) {
+      dateCell = '<small class="text-warning d-block">原值：abc</small>' +
+        '<input type="date" name="date_' + r.excelRow + '" class="form-control form-control-sm date-fix-input" data-row="' + r.excelRow + '">';
+    } else {
+      dateCell = '2026-12-01';
+    }
+
+    var ppCell = '';
+    if (r.needsPpFix) {
+      ppCell = '<div class="pp-fix-area" data-row="' + r.excelRow + '">' +
+        '<small class="text-warning d-block">原值：压力管道=abc，等级=</small>' +
+        '<div class="btn-group btn-group-sm mt-1" role="group">' +
+        '<input type="radio" name="pp_' + r.excelRow + '" value="是" class="btn-check pp-radio" id="pp-yes-' + r.excelRow + '" data-row="' + r.excelRow + '" autocomplete="off">' +
+        '<label class="btn btn-outline-danger" for="pp-yes-' + r.excelRow + '">是</label>' +
+        '<input type="radio" name="pp_' + r.excelRow + '" value="否" class="btn-check pp-radio" id="pp-no-' + r.excelRow + '" data-row="' + r.excelRow + '" autocomplete="off">' +
+        '<label class="btn btn-outline-secondary" for="pp-no-' + r.excelRow + '">否</label>' +
+        '</div>' +
+        '<select name="grade_' + r.excelRow + '" class="form-select form-select-sm mt-1 pp-grade-select" data-row="' + r.excelRow + '" disabled>' +
+        '<option value="">请选择等级...</option>' +
+        '<option value="GC1" data-docs="合格证">GC1</option>' +
+        '<option value="GC2" data-docs="">GC2</option>' +
+        '</select></div>';
+    } else {
+      ppCell = '否';
+    }
+
     tbody +=
-      '<tr class="' + rowClass + '" data-match-status="' + matchStatus + '" data-excel-row="' + r.excelRow + '" data-has-errors="' + hasErrors + '" data-has-warnings="' + hasWarnings + '" id="row-' + r.excelRow + '">' +
+      '<tr class="' + rowClass + '" data-match-status="' + matchStatus + '" data-excel-row="' + r.excelRow + '" data-has-errors="' + hasErrors + '" data-has-warnings="' + hasWarnings + '" data-needs-qty-confirm="' + needsQtyConfirm + '" data-needs-qty-fix="' + needsQtyFix + '" data-needs-date-fix="' + needsDateFix + '" data-needs-pp-fix="' + needsPpFix + '" id="row-' + r.excelRow + '">' +
       '<td>' + r.excelRow + '</td>' +
       '<td class="material-cell">' + materialCell + '</td>' +
-      '<td>100</td><td class="unit-cell">' + unitCell + '</td><td>2026-12-01</td><td>否</td>' +
+      '<td class="qty-cell">' + qtyCell + '</td><td class="unit-cell">' + unitCell + '</td><td class="date-cell">' + dateCell + '</td><td>' + ppCell + '</td>' +
       '<td><span class="badge status-badge ' + statusClass + '" id="status-' + r.excelRow + '" data-row="' + r.excelRow + '">' + statusText + '</span>' +
       (r.warnings ? '<br><small class="text-warning">' + r.warnings + '</small>' : '') +
       '</td>' +
@@ -107,6 +149,8 @@ function createPreviewDOM(rows) {
     '<span class="badge summary-badge" data-filter="error">错误: <span id="cnt-errors">0</span></span>' +
     '<span class="badge summary-badge" data-filter="warning">警告: <span id="cnt-warnings">0</span></span>' +
     '<span class="badge summary-badge" data-filter="excluded">排除: <span id="cnt-excluded">0</span></span>' +
+    '<span class="badge summary-badge" data-filter="needs_qty_confirm">需确认数量: <span id="cnt-needs-qty-confirm">0</span></span>' +
+    '<span class="badge summary-badge" data-filter="needs_fix">需修正: <span id="cnt-needs-fix">0</span></span>' +
     '</div>' +
     '<form id="import-confirm-form" method="post" action="/planning/import/confirm/test/">' +
     '<input type="hidden" name="csrfmiddlewaretoken" value="test-token">' +
@@ -952,6 +996,319 @@ describe('DOM: 数量确认（T4-4b2 红灯）', function () {
     assert.ok(cnt, '应有 cnt-needs-qty-confirm 元素');
     assert.strictEqual(cnt.textContent, '1',
       '需确认数量计数应为 1，实际: ' + cnt.textContent);
+    env.dom.window.close();
+  });
+});
+
+describe('第 13 节：预览页行状态判定规则（纯函数）', function () {
+  var mod = eval(jsSource + '; module.exports;');
+
+  function baseRD(overrides) {
+    var rd = {
+      matchStatus: 'matched', hasErrors: false, hasWarnings: false,
+      isExcluded: false, hasSelection: true, hasUnitSelection: false,
+      needsQtyConfirm: false, qtyFilled: false,
+      needsQtyFix: false, qtyFixFilled: false,
+      needsDateFix: false, dateFilled: false,
+      needsPpFix: false, ppFixFilled: false,
+    };
+    if (overrides) {
+      for (var k in overrides) rd[k] = overrides[k];
+    }
+    return rd;
+  }
+
+  test('优先级 1：勾选排除 → excluded（覆盖错误）', function () {
+    assert.strictEqual(mod.computeRowStatus(baseRD({ isExcluded: true, hasErrors: true })), 'excluded');
+  });
+
+  test('优先级 1：勾选排除 → excluded（覆盖未匹配）', function () {
+    assert.strictEqual(mod.computeRowStatus(baseRD({ isExcluded: true, matchStatus: 'unmatched' })), 'excluded');
+  });
+
+  test('优先级 2：不可修正错误 → error', function () {
+    assert.strictEqual(mod.computeRowStatus(baseRD({ hasErrors: true })), 'error');
+  });
+
+  test('优先级 3：物资未选定（needs_selection）→ needs_selection', function () {
+    assert.strictEqual(mod.computeRowStatus(baseRD({ matchStatus: 'needs_selection', hasSelection: false })), 'needs_selection');
+  });
+
+  test('优先级 3：物资未选定（unmatched）→ unmatched', function () {
+    assert.strictEqual(mod.computeRowStatus(baseRD({ matchStatus: 'unmatched', hasSelection: false })), 'unmatched');
+  });
+
+  test('优先级 3：已选定物资 → 不返回 needs_selection', function () {
+    assert.strictEqual(mod.computeRowStatus(baseRD({ matchStatus: 'needs_selection', hasSelection: true })), 'processed');
+  });
+
+  test('优先级 4：数量当前值不合法 → needs_qty_fix', function () {
+    assert.strictEqual(mod.computeRowStatus(baseRD({ needsQtyFix: true, qtyFixFilled: false })), 'needs_qty_fix');
+  });
+
+  test('优先级 4：需用日期当前值不合法 → needs_date_fix', function () {
+    assert.strictEqual(mod.computeRowStatus(baseRD({ needsDateFix: true, dateFilled: false })), 'needs_date_fix');
+  });
+
+  test('优先级 4：压力管道当前值不合法 → needs_pp_fix', function () {
+    assert.strictEqual(mod.computeRowStatus(baseRD({ needsPpFix: true, ppFixFilled: false })), 'needs_pp_fix');
+  });
+
+  test('优先级 4：数量优先于日期（两者都需修正）', function () {
+    assert.strictEqual(mod.computeRowStatus(baseRD({ needsQtyFix: true, qtyFixFilled: false, needsDateFix: true, dateFilled: false })), 'needs_qty_fix');
+  });
+
+  test('优先级 4：日期优先于压力管道（两者都需修正）', function () {
+    assert.strictEqual(mod.computeRowStatus(baseRD({ needsDateFix: true, dateFilled: false, needsPpFix: true, ppFixFilled: false })), 'needs_date_fix');
+  });
+
+  test('优先级 5：单位不一致且数量未填 → needs_qty_confirm', function () {
+    assert.strictEqual(mod.computeRowStatus(baseRD({ needsQtyConfirm: true, qtyFilled: false })), 'needs_qty_confirm');
+  });
+
+  test('优先级 6：所有条件均满足 → processed', function () {
+    assert.strictEqual(mod.computeRowStatus(baseRD({})), 'processed');
+  });
+
+  test('输入合法值后立刻变为已处理：qty-fix-input 填入有效数量', function () {
+    var rd = baseRD({ needsQtyFix: true, qtyFixFilled: true });
+    assert.strictEqual(mod.computeRowStatus(rd), 'processed');
+  });
+
+  test('清空后回到需修正：qty-fix-input 清空', function () {
+    var rd = baseRD({ needsQtyFix: true, qtyFixFilled: false });
+    assert.strictEqual(mod.computeRowStatus(rd), 'needs_qty_fix');
+  });
+
+  test('输入合法值后立刻变为已处理：date-fix-input 填入有效日期', function () {
+    var rd = baseRD({ needsDateFix: true, dateFilled: true });
+    assert.strictEqual(mod.computeRowStatus(rd), 'processed');
+  });
+
+  test('清空后回到需修正：date-fix-input 清空', function () {
+    var rd = baseRD({ needsDateFix: true, dateFilled: false });
+    assert.strictEqual(mod.computeRowStatus(rd), 'needs_date_fix');
+  });
+
+  test('输入合法值后立刻变为已处理：pp-fix 选择"否"', function () {
+    var rd = baseRD({ needsPpFix: true, ppFixFilled: true });
+    assert.strictEqual(mod.computeRowStatus(rd), 'processed');
+  });
+
+  test('清空后回到需修正：pp-fix 未选择', function () {
+    var rd = baseRD({ needsPpFix: true, ppFixFilled: false });
+    assert.strictEqual(mod.computeRowStatus(rd), 'needs_pp_fix');
+  });
+
+  test('数量框共用：needsQtyFix 和 needsQtyConfirm 同时为 true，填入大于 0 的数，两个条件同时解除', function () {
+    var before = baseRD({ needsQtyConfirm: true, qtyFilled: false, needsQtyFix: true, qtyFixFilled: false });
+    assert.strictEqual(mod.computeRowStatus(before), 'needs_qty_confirm');
+    var after = baseRD({ needsQtyConfirm: true, qtyFilled: true, needsQtyFix: true, qtyFixFilled: true });
+    assert.strictEqual(mod.computeRowStatus(after), 'processed');
+  });
+
+  test('数量框共用：只填 qtyFilled 但 qtyFixFilled 未填，仍为 needs_qty_fix', function () {
+    var rd = baseRD({ needsQtyConfirm: true, qtyFilled: true, needsQtyFix: true, qtyFixFilled: false });
+    assert.strictEqual(mod.computeRowStatus(rd), 'needs_qty_fix');
+  });
+
+  test('数量框共用：只填 qtyFixFilled 但 qtyFilled 未填，仍为 needs_qty_confirm', function () {
+    var rd = baseRD({ needsQtyConfirm: true, qtyFilled: false, needsQtyFix: true, qtyFixFilled: true });
+    assert.strictEqual(mod.computeRowStatus(rd), 'needs_qty_confirm');
+  });
+
+  test('排除优先于一切', function () {
+    var rd = baseRD({
+      isExcluded: true, hasErrors: true, matchStatus: 'unmatched',
+      needsQtyFix: true, needsDateFix: true, needsPpFix: true,
+    });
+    assert.strictEqual(mod.computeRowStatus(rd), 'excluded');
+  });
+});
+
+describe('第 13 节：jsdom 行内修正交互', function () {
+  function setupFixDOM(rows) {
+    var dom = new JSDOM('<!DOCTYPE html><html><body>' + createPreviewDOM(rows) + '</body></html>', {
+      url: 'http://localhost/',
+      pretendToBeVisual: true,
+      runScripts: 'dangerously',
+    });
+    var win = dom.window;
+    win.fetch = function () {
+      return Promise.resolve({ ok: true, json: function () { return Promise.resolve([]); } });
+    };
+    var script = win.document.createElement('script');
+    script.textContent = jsSource;
+    win.document.head.appendChild(script);
+    win.IMPORT_PREVIEW_CONFIG = {
+      confirmUrl: '/planning/import/confirm/test/',
+      searchApiUrl: '/planning/api/material-search/',
+      unitHintUrl: '/planning/api/import-unit-hint/',
+      csrfToken: 'test-token',
+    };
+    win.ImportPreview.initImportPreview(win.document);
+    return { dom: dom, win: win, document: win.document };
+  }
+
+  test('qty-fix-input：输入合法值后状态立刻变为已处理', function () {
+    var env = setupFixDOM([
+      { excelRow: 2, matchStatus: 'matched', needsQtyFix: true },
+    ]);
+    var badge = env.document.getElementById('status-2');
+    assert.strictEqual(badge.textContent, '需修正', '初始化后应为需修正');
+
+    var inp = env.document.querySelector('.qty-fix-input');
+    inp.value = '10';
+    inp.dispatchEvent(new env.win.Event('input', { bubbles: true }));
+
+    assert.strictEqual(badge.textContent, '已处理', '填入有效数量后应变为已处理');
+    env.dom.window.close();
+  });
+
+  test('qty-fix-input：清空后回到需修正', function () {
+    var env = setupFixDOM([
+      { excelRow: 2, matchStatus: 'matched', needsQtyFix: true },
+    ]);
+    var inp = env.document.querySelector('.qty-fix-input');
+    inp.value = '10';
+    inp.dispatchEvent(new env.win.Event('input', { bubbles: true }));
+
+    inp.value = '';
+    inp.dispatchEvent(new env.win.Event('input', { bubbles: true }));
+
+    var badge = env.document.getElementById('status-2');
+    assert.strictEqual(badge.textContent, '需修正', '清空后应回到需修正');
+    env.dom.window.close();
+  });
+
+  test('qty-fix-input：输入 0 或负数仍为需修正', function () {
+    var env = setupFixDOM([
+      { excelRow: 2, matchStatus: 'matched', needsQtyFix: true },
+    ]);
+    var inp = env.document.querySelector('.qty-fix-input');
+
+    inp.value = '0';
+    inp.dispatchEvent(new env.win.Event('input', { bubbles: true }));
+    assert.strictEqual(env.document.getElementById('status-2').textContent, '需修正');
+
+    inp.value = '-5';
+    inp.dispatchEvent(new env.win.Event('input', { bubbles: true }));
+    assert.strictEqual(env.document.getElementById('status-2').textContent, '需修正');
+    env.dom.window.close();
+  });
+
+  test('date-fix-input：填入日期后状态变为已处理', function () {
+    var env = setupFixDOM([
+      { excelRow: 3, matchStatus: 'matched', needsDateFix: true },
+    ]);
+    var inp = env.document.querySelector('.date-fix-input');
+    inp.value = '2026-12-15';
+    inp.dispatchEvent(new env.win.Event('change', { bubbles: true }));
+
+    var badge = env.document.getElementById('status-3');
+    assert.strictEqual(badge.textContent, '已处理', '填入有效日期后应变为已处理');
+    env.dom.window.close();
+  });
+
+  test('date-fix-input：清空后回到需修正', function () {
+    var env = setupFixDOM([
+      { excelRow: 3, matchStatus: 'matched', needsDateFix: true },
+    ]);
+    var inp = env.document.querySelector('.date-fix-input');
+    inp.value = '2026-12-15';
+    inp.dispatchEvent(new env.win.Event('change', { bubbles: true }));
+
+    inp.value = '';
+    inp.dispatchEvent(new env.win.Event('change', { bubbles: true }));
+    assert.strictEqual(env.document.getElementById('status-3').textContent, '需修正');
+    env.dom.window.close();
+  });
+
+  test('pp-fix：选择"否"后状态变为已处理', function () {
+    var env = setupFixDOM([
+      { excelRow: 4, matchStatus: 'matched', needsPpFix: true },
+    ]);
+    var noRadio = env.document.querySelector('.pp-radio[value="否"]');
+    noRadio.checked = true;
+    noRadio.dispatchEvent(new env.win.Event('change', { bubbles: true }));
+
+    var badge = env.document.getElementById('status-4');
+    assert.strictEqual(badge.textContent, '已处理', '选择"否"后应变为已处理');
+    env.dom.window.close();
+  });
+
+  test('pp-fix：选择"是"并选等级后状态变为已处理', function () {
+    var env = setupFixDOM([
+      { excelRow: 4, matchStatus: 'matched', needsPpFix: true },
+    ]);
+    var yesRadio = env.document.querySelector('.pp-radio[value="是"]');
+    yesRadio.checked = true;
+    yesRadio.dispatchEvent(new env.win.Event('change', { bubbles: true }));
+
+    assert.strictEqual(env.document.getElementById('status-4').textContent, '需修正',
+      '选"是"但没选等级时仍为需修正');
+
+    var gradeSelect = env.document.querySelector('.pp-grade-select');
+    gradeSelect.value = 'GC1';
+    gradeSelect.dispatchEvent(new env.win.Event('change', { bubbles: true }));
+
+    assert.strictEqual(env.document.getElementById('status-4').textContent, '已处理',
+      '选"是"并选等级后应变为已处理');
+    env.dom.window.close();
+  });
+
+  test('汇总条：需修正计数包含 needs_qty_fix、needs_date_fix、needs_pp_fix', function () {
+    var env = setupFixDOM([
+      { excelRow: 2, matchStatus: 'matched', needsQtyFix: true },
+      { excelRow: 3, matchStatus: 'matched', needsDateFix: true },
+      { excelRow: 4, matchStatus: 'matched', needsPpFix: true },
+      { excelRow: 5, matchStatus: 'matched' },
+    ]);
+    var cnt = env.document.getElementById('cnt-needs-fix');
+    assert.ok(cnt, '应有 cnt-needs-fix 元素');
+    assert.strictEqual(cnt.textContent, '3',
+      '需修正计数应为 3，实际: ' + cnt.textContent);
+    env.dom.window.close();
+  });
+
+  test('汇总过滤：点击"需修正"显示所有 fix 类型的行', function () {
+    var env = setupFixDOM([
+      { excelRow: 2, matchStatus: 'matched', needsQtyFix: true },
+      { excelRow: 3, matchStatus: 'matched', needsDateFix: true },
+      { excelRow: 4, matchStatus: 'matched', needsPpFix: true },
+      { excelRow: 5, matchStatus: 'matched' },
+    ]);
+    var badges = env.document.querySelectorAll('.summary-badge');
+    var fixBadge = null;
+    badges.forEach(function (b) {
+      if (b.getAttribute('data-filter') === 'needs_fix') fixBadge = b;
+    });
+    assert.ok(fixBadge, '应有 data-filter=needs_fix 的汇总徽章');
+    fixBadge.click();
+
+    var row2 = env.document.getElementById('row-2');
+    var row3 = env.document.getElementById('row-3');
+    var row4 = env.document.getElementById('row-4');
+    var row5 = env.document.getElementById('row-5');
+    assert.strictEqual(row2.style.display, '', 'qty-fix 行应可见');
+    assert.strictEqual(row3.style.display, '', 'date-fix 行应可见');
+    assert.strictEqual(row4.style.display, '', 'pp-fix 行应可见');
+    assert.strictEqual(row5.style.display, 'none', '已处理行应隐藏');
+    env.dom.window.close();
+  });
+
+  test('确认按钮：有需修正行时禁用，全部修正后启用', function () {
+    var env = setupFixDOM([
+      { excelRow: 2, matchStatus: 'matched', needsQtyFix: true },
+    ]);
+    var btn = env.document.getElementById('confirm-btn');
+    assert.strictEqual(btn.disabled, true, '有需修正行时确认按钮应禁用');
+
+    var inp = env.document.querySelector('.qty-fix-input');
+    inp.value = '5';
+    inp.dispatchEvent(new env.win.Event('input', { bubbles: true }));
+
+    assert.strictEqual(btn.disabled, false, '全部修正后确认按钮应启用');
     env.dom.window.close();
   });
 });

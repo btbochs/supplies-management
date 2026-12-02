@@ -49,7 +49,7 @@
                 <span class="badge bg-info summary-badge" data-filter="warning" style="cursor:pointer;">警告: <span id="cnt-warnings">0</span></span>
                 <span class="badge bg-dark summary-badge" data-filter="excluded" style="cursor:pointer;">排除: <span id="cnt-excluded">0</span></span>
                 <span class="badge bg-warning text-dark summary-badge" data-filter="needs_qty_confirm" style="cursor:pointer;">需确认数量: <span id="cnt-needs-qty-confirm">0</span></span>
-                <span class="badge bg-warning text-dark summary-badge" data-filter="needs_date_fix" style="cursor:pointer;">需修正: <span id="cnt-needs-date-fix">0</span></span>
+                <span class="badge bg-warning text-dark summary-badge" data-filter="needs_fix" style="cursor:pointer;">需修正: <span id="cnt-needs-fix">0</span></span>
             </div>
             <div class="mt-2">
                 <button type="button" class="btn btn-sm btn-outline-primary" id="apply-all-suggested-btn">全部采用折算值</button>
@@ -198,10 +198,10 @@
                             {% endif %}
                         </td>
                         <td>
-                            <span class="badge status-badge {% if row.errors %}bg-danger{% elif row.match_status == 'matched' and not row.needs_qty_confirm and not row.needs_date_fix and not row.needs_pp_fix or row.saved_selection and not row.needs_qty_confirm and not row.needs_date_fix and not row.needs_pp_fix %}bg-success{% elif row.needs_qty_confirm or row.needs_date_fix or row.needs_pp_fix %}bg-warning text-dark{% elif row.match_status == 'needs_selection' %}bg-warning text-dark{% elif row.match_status == 'unmatched' %}bg-danger{% endif %}"
+                            <span class="badge status-badge {% if row.errors %}bg-danger{% elif row.match_status == 'matched' and not row.needs_qty_confirm and not row.needs_qty_fix and not row.needs_date_fix and not row.needs_pp_fix or row.saved_selection and not row.needs_qty_confirm and not row.needs_qty_fix and not row.needs_date_fix and not row.needs_pp_fix %}bg-success{% elif row.needs_qty_confirm or row.needs_qty_fix or row.needs_date_fix or row.needs_pp_fix %}bg-warning text-dark{% elif row.match_status == 'needs_selection' %}bg-warning text-dark{% elif row.match_status == 'unmatched' %}bg-danger{% endif %}"
                                   id="status-{{ row.excel_row }}"
                                   data-row="{{ row.excel_row }}">
-                                {% if row.errors %}错误{% elif row.needs_qty_confirm %}需确认数量{% elif row.needs_date_fix %}需修正{% elif row.needs_pp_fix %}需修正{% elif row.match_status == 'matched' or row.saved_selection %}已处理{% elif row.match_status == 'needs_selection' %}需选择{% elif row.match_status == 'unmatched' %}未匹配{% endif %}
+                                {% if row.errors %}错误{% elif row.needs_qty_confirm %}需确认数量{% elif row.needs_qty_fix %}需修正{% elif row.needs_date_fix %}需修正{% elif row.needs_pp_fix %}需修正{% elif row.match_status == 'matched' or row.saved_selection %}已处理{% elif row.match_status == 'needs_selection' %}需选择{% elif row.match_status == 'unmatched' %}未匹配{% endif %}
                             </span>
                             {% if row.warnings %}
                                 <br><small class="text-warning">
