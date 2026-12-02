@@ -33,7 +33,7 @@ function computeRowStatus(rd) {
 }
 
 function computeSummary(rowStatuses, rowWarningFlags) {
-    var r = { total: rowStatuses.length, matched: 0, needsSelection: 0, unmatched: 0, errors: 0, warnings: 0, excluded: 0, needsQtyConfirm: 0, needsDateFix: 0 };
+    var r = { total: rowStatuses.length, matched: 0, needsSelection: 0, unmatched: 0, errors: 0, warnings: 0, excluded: 0, needsQtyConfirm: 0, needsFix: 0 };
     for (var i = 0; i < rowStatuses.length; i++) {
         var s = rowStatuses[i];
         if (s === 'processed') r.matched++;
@@ -42,7 +42,7 @@ function computeSummary(rowStatuses, rowWarningFlags) {
         else if (s === 'error') r.errors++;
         else if (s === 'excluded') r.excluded++;
         else if (s === 'needs_qty_confirm') r.needsQtyConfirm++;
-        else if (s === 'needs_date_fix' || s === 'needs_qty_fix' || s === 'needs_pp_fix') r.needsDateFix++;
+        else if (s === 'needs_date_fix' || s === 'needs_qty_fix' || s === 'needs_pp_fix') r.needsFix++;
     }
     if (rowWarningFlags) {
         for (var j = 0; j < rowWarningFlags.length; j++) {
@@ -69,8 +69,8 @@ function canConfirm(summary, opts) {
     if (summary.needsQtyConfirm > 0) {
         return { ok: false, message: '还有 ' + summary.needsQtyConfirm + ' 行需确认数量' };
     }
-    if (summary.needsDateFix > 0) {
-        return { ok: false, message: '还有 ' + summary.needsDateFix + ' 行需修正' };
+    if (summary.needsFix > 0) {
+        return { ok: false, message: '还有 ' + summary.needsFix + ' 行需修正' };
     }
     return { ok: true, message: '' };
 }
@@ -130,6 +130,7 @@ function getRowData(tr) {
     var qtyFixFilled = false;
     var qfi = tr.querySelector('.qty-fix-input');
     if (qfi && qfi.value !== '' && parseFloat(qfi.value) > 0) qtyFixFilled = true;
+    if (qtyFilled || qtyFixFilled) { qtyFilled = true; qtyFixFilled = true; }
     var needsPpFix = tr.getAttribute('data-needs-pp-fix') === '1';
     var ppFixFilled = false;
     if (needsPpFix) {
@@ -174,7 +175,7 @@ function updateSummary(summary, doc) {
         ['cnt-needs-selection', summary.needsSelection], ['cnt-unmatched', summary.unmatched],
         ['cnt-errors', summary.errors], ['cnt-warnings', summary.warnings],
         ['cnt-excluded', summary.excluded], ['cnt-needs-qty-confirm', summary.needsQtyConfirm],
-        ['cnt-needs-date-fix', summary.needsDateFix],
+        ['cnt-needs-fix', summary.needsFix],
     ];
     pairs.forEach(function (p) {
         var el = doc.getElementById(p[0]);
@@ -605,6 +606,7 @@ function initImportPreview(doc) {
                     if (filter === 'all') show = true;
                     else if (filter === 'warning') show = rd.hasWarnings;
                     else if (filter === 'processed') show = status === 'processed';
+                    else if (filter === 'needs_fix') show = (status === 'needs_date_fix' || status === 'needs_qty_fix' || status === 'needs_pp_fix');
                     else show = status === filter;
                     tr.style.display = show ? '' : 'none';
                 });
