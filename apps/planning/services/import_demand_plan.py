@@ -417,20 +417,31 @@ def parse_import_excel(
         row_data["need_date"] = need_date.isoformat() if need_date else None
 
         pp_val = _is_pressure_pipe_yes(pp_text)
+        needs_pp_fix = False
+        pp_fix_fields: list[str] = []
+
         if pp_val is None and pp_text:
-            row_data["errors"].append({"column": "压力管道", "error": f"压力管道只能填'是'或'否'：{pp_text}"})
+            needs_pp_fix = True
+            pp_fix_fields.append("压力管道")
         is_pp = pp_val if pp_val is not None else False
         row_data["is_pressure_pipe"] = is_pp
 
         grade_obj = None
         if is_pp:
             if not grade_text:
-                row_data["errors"].append({"column": "压力管道等级", "error": "压力管道为'是'时必须填写等级"})
+                needs_pp_fix = True
+                pp_fix_fields.append("压力管道等级")
             else:
                 norm_grade = normalize_for_lineage(grade_text)
                 grade_obj = grades_map.get(norm_grade)
                 if grade_obj is None:
-                    row_data["errors"].append({"column": "压力管道等级", "error": f"等级代号未找到：{grade_text}"})
+                    needs_pp_fix = True
+                    pp_fix_fields.append("压力管道等级")
+
+        row_data["needs_pp_fix"] = needs_pp_fix
+        row_data["pp_fix_fields"] = pp_fix_fields
+        row_data["pp_original_text"] = pp_text
+        row_data["grade_original_text"] = grade_text
         row_data["grade_code"] = grade_text
         row_data["grade_id"] = grade_obj.pk if grade_obj else None
 
@@ -696,6 +707,8 @@ def confirm_import(
     selections: dict[int, int],
     qty_confirmed: dict[int, str] | None = None,
     date_confirmed: dict[int, str] | None = None,
+    pp_confirmed: dict[int, str] | None = None,
+    grade_confirmed: dict[int, str] | None = None,
 ) -> dict[str, Any]:
     """确认导入：创建批次、草稿、明细，挂原始文件附件。
 
@@ -710,6 +723,8 @@ def confirm_import(
 
     qty_confirmed = qty_confirmed or {}
     date_confirmed = date_confirmed or {}
+    pp_confirmed = pp_confirmed or {}
+    grade_confirmed = grade_confirmed or {}
 
     from apps.attachments.models import AttachmentType
     from apps.attachments.services.attachment import upload_attachment
@@ -836,6 +851,19 @@ def confirm_import(
             pre_errors.append(f"{row_label}：数量不能为空")
         if not row.get("unit_text", "").strip() and not row["_material"].base_unit:
             pre_errors.append(f"{row_label}：单位不能为空")
+        if row.get("needs_pp_fix"):
+            pp_val_str = pp_confirmed.get(excel_row, "").strip()
+            pp_result = _is_pressure_pipe_yes(pp_val_str)
+            if pp_result is None:
+                pre_errors.append(f"{row_label}：压力管道需修正，请填写'是'或'否'")
+            elif pp_result:
+                grade_str = grade_confirmed.get(excel_row, "").strip()
+                if not grade_str:
+                    pre_errors.append(f"{row_label}：压力管道为'是'时必须选择等级")
+                else:
+                    norm_g = normalize_for_lineage(grade_str)
+                    if norm_g not in grades_map:
+                        pre_errors.append(f"{row_label}：等级代号未找到：{grade_str}")
     if pre_errors:
         raise ValidationError("；".join(pre_errors))
 
@@ -886,6 +914,31 @@ def confirm_import(
                     "new_value": confirmed_qty_str,
                 }
             )
+        if row.get("needs_pp_fix"):
+            pp_old = row.get("pp_original_text", "")
+            grade_old = row.get("grade_original_text", "")
+            pp_new = pp_confirmed.get(excel_row, "").strip()
+            grade_new = grade_confirmed.get(excel_row, "").strip()
+            if pp_new and _is_pressure_pipe_yes(pp_old) is None:
+                corrections.append(
+                    {
+                        "line_no": line_no,
+                        "excel_row": excel_row,
+                        "field": "压力管道",
+                        "old_value": pp_old,
+                        "new_value": pp_new,
+                    }
+                )
+            if grade_new and grade_new != grade_old:
+                corrections.append(
+                    {
+                        "line_no": line_no,
+                        "excel_row": excel_row,
+                        "field": "压力管道等级",
+                        "old_value": grade_old,
+                        "new_value": grade_new,
+                    }
+                )
 
     with transaction.atomic():
         batch = DemandPlanImportBatch.objects.create(
@@ -924,12 +977,20 @@ def confirm_import(
         for line_no, row in enumerate(valid_rows, 1):
             excel_row = row["excel_row"]
             material = row["_material"]
-            is_pp = row.get("is_pressure_pipe", False)
+            if row.get("needs_pp_fix"):
+                pp_val_str = pp_confirmed.get(excel_row, "").strip()
+                is_pp = _is_pressure_pipe_yes(pp_val_str) or False
+            else:
+                is_pp = row.get("is_pressure_pipe", False)
             grade = None
             required_docs = ""
             if is_pp:
-                grade_code = row.get("grade_code", "")
-                grade = grades_map.get(normalize_for_lineage(grade_code))
+                if row.get("needs_pp_fix"):
+                    grade_str = grade_confirmed.get(excel_row, "").strip()
+                    grade = grades_map.get(normalize_for_lineage(grade_str))
+                else:
+                    grade_code = row.get("grade_code", "")
+                    grade = grades_map.get(normalize_for_lineage(grade_code))
                 if grade:
                     required_docs = grade.default_required_documents
 

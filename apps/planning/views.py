@@ -947,6 +947,10 @@ def import_preview(request, staging_id):
         if sel_pk and sel_pk in saved_materials:
             row["saved_material_detail"] = saved_materials[sel_pk]
 
+    from apps.core.models import DictPressurePipeGrade
+
+    grades = list(DictPressurePipeGrade.objects.filter(is_active=True).order_by("grade_code"))
+
     return render(
         request,
         "planning/demand_plan_import_preview.html",
@@ -960,6 +964,7 @@ def import_preview(request, staging_id):
             "total_rows": parse_result["total_rows"],
             "duplicate": dup,
             "candidates_map": candidates_map,
+            "grades": grades,
         },
     )
 
@@ -1032,9 +1037,35 @@ def import_confirm(request, staging_id):
                 if date_val:
                     date_confirmed[row_num] = date_val
 
+    pp_confirmed = {}
+    for key in request.POST:
+        if key.startswith("pp_"):
+            with contextlib.suppress(ValueError, IndexError):
+                row_num = int(key.split("_")[1])
+                pp_val = request.POST[key].strip()
+                if pp_val:
+                    pp_confirmed[row_num] = pp_val
+
+    grade_confirmed = {}
+    for key in request.POST:
+        if key.startswith("grade_"):
+            with contextlib.suppress(ValueError, IndexError):
+                row_num = int(key.split("_")[1])
+                grade_val = request.POST[key].strip()
+                if grade_val:
+                    grade_confirmed[row_num] = grade_val
+
     try:
         result = confirm_import(
-            staging_id, request.user, project, exclusions, selections, qty_confirmed, date_confirmed
+            staging_id,
+            request.user,
+            project,
+            exclusions,
+            selections,
+            qty_confirmed,
+            date_confirmed,
+            pp_confirmed,
+            grade_confirmed,
         )
         plan = result["plan"]
         if is_ajax:

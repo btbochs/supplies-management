@@ -17,6 +17,7 @@ function computeRowStatus(rd) {
         if (rd.needsQtyConfirm && !rd.qtyFilled) return 'needs_qty_confirm';
         if (rd.needsQtyFix && !rd.qtyFixFilled) return 'needs_qty_fix';
         if (rd.needsDateFix && !rd.dateFilled) return 'needs_date_fix';
+        if (rd.needsPpFix && !rd.ppFixFilled) return 'needs_pp_fix';
         return 'processed';
     }
     if (rd.matchStatus === 'needs_unit_selection') {
@@ -41,7 +42,7 @@ function computeSummary(rowStatuses, rowWarningFlags) {
         else if (s === 'error') r.errors++;
         else if (s === 'excluded') r.excluded++;
         else if (s === 'needs_qty_confirm') r.needsQtyConfirm++;
-        else if (s === 'needs_date_fix' || s === 'needs_qty_fix') r.needsDateFix++;
+        else if (s === 'needs_date_fix' || s === 'needs_qty_fix' || s === 'needs_pp_fix') r.needsDateFix++;
     }
     if (rowWarningFlags) {
         for (var j = 0; j < rowWarningFlags.length; j++) {
@@ -129,7 +130,20 @@ function getRowData(tr) {
     var qtyFixFilled = false;
     var qfi = tr.querySelector('.qty-fix-input');
     if (qfi && qfi.value !== '' && parseFloat(qfi.value) > 0) qtyFixFilled = true;
-    return { matchStatus: ms, hasErrors: he, hasWarnings: hw, isExcluded: ex, hasSelection: hs, hasUnitSelection: hus, needsQtyConfirm: needsQtyConfirm, qtyFilled: qtyFilled, needsDateFix: needsDateFix, dateFilled: dateFilled, needsQtyFix: needsQtyFix, qtyFixFilled: qtyFixFilled, excelRow: er };
+    var needsPpFix = tr.getAttribute('data-needs-pp-fix') === '1';
+    var ppFixFilled = false;
+    if (needsPpFix) {
+        var ppYes = tr.querySelector('.pp-radio[value="是"]');
+        var ppNo = tr.querySelector('.pp-radio[value="否"]');
+        var ppVal = (ppYes && ppYes.checked) ? '是' : (ppNo && ppNo.checked) ? '否' : '';
+        if (ppVal === '否') {
+            ppFixFilled = true;
+        } else if (ppVal === '是') {
+            var gradeSelect = tr.querySelector('.pp-grade-select');
+            if (gradeSelect && gradeSelect.value !== '') ppFixFilled = true;
+        }
+    }
+    return { matchStatus: ms, hasErrors: he, hasWarnings: hw, isExcluded: ex, hasSelection: hs, hasUnitSelection: hus, needsQtyConfirm: needsQtyConfirm, qtyFilled: qtyFilled, needsDateFix: needsDateFix, dateFilled: dateFilled, needsQtyFix: needsQtyFix, qtyFixFilled: qtyFixFilled, needsPpFix: needsPpFix, ppFixFilled: ppFixFilled, excelRow: er };
 }
 
 function updateRowVisuals(tr) {
@@ -145,11 +159,11 @@ function updateRowVisuals(tr) {
         else if (status === 'error') { badge.classList.add('bg-danger'); badge.textContent = '错误'; }
         else if (status === 'excluded') { badge.classList.add('bg-dark'); badge.textContent = '已排除'; }
         else if (status === 'needs_qty_confirm') { badge.classList.add('bg-warning', 'text-dark'); badge.textContent = '需确认数量'; }
-        else if (status === 'needs_date_fix' || status === 'needs_qty_fix') { badge.classList.add('bg-warning', 'text-dark'); badge.textContent = '需修正'; }
+        else if (status === 'needs_date_fix' || status === 'needs_qty_fix' || status === 'needs_pp_fix') { badge.classList.add('bg-warning', 'text-dark'); badge.textContent = '需修正'; }
     }
     tr.classList.remove('table-danger', 'table-warning');
     if (status === 'error' || status === 'unmatched') tr.classList.add('table-danger');
-    else if (status === 'needs_selection' || status === 'needs_qty_confirm' || status === 'needs_date_fix' || status === 'needs_qty_fix') tr.classList.add('table-warning');
+    else if (status === 'needs_selection' || status === 'needs_qty_confirm' || status === 'needs_date_fix' || status === 'needs_qty_fix' || status === 'needs_pp_fix') tr.classList.add('table-warning');
     tr.style.opacity = status === 'excluded' ? '0.5' : '1';
 }
 
@@ -491,6 +505,28 @@ function initImportPreview(doc) {
     doc.querySelectorAll('.qty-fix-input').forEach(function (inp) {
         inp.addEventListener('input', function () {
             var tr = inp.closest('.import-row');
+            if (tr) { updateRowVisuals(tr); updateConfirmButton(doc); }
+        });
+    });
+
+    doc.querySelectorAll('.pp-radio').forEach(function (radio) {
+        radio.addEventListener('change', function () {
+            var tr = radio.closest('.import-row');
+            if (!tr) return;
+            var gradeSelect = tr.querySelector('.pp-grade-select');
+            if (radio.value === '是' && radio.checked) {
+                if (gradeSelect) gradeSelect.disabled = false;
+            } else if (radio.value === '否' && radio.checked) {
+                if (gradeSelect) { gradeSelect.value = ''; gradeSelect.disabled = true; }
+            }
+            updateRowVisuals(tr);
+            updateConfirmButton(doc);
+        });
+    });
+
+    doc.querySelectorAll('.pp-grade-select').forEach(function (sel) {
+        sel.addEventListener('change', function () {
+            var tr = sel.closest('.import-row');
             if (tr) { updateRowVisuals(tr); updateConfirmButton(doc); }
         });
     });

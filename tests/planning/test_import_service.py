@@ -429,7 +429,8 @@ class TestPressurePipe:
         rows = [_good_row(pp="是", grade="")]
         content = _make_workbook(rows, DEFAULT_HEADERS)
         result = parse_import_excel(content, "test.xlsx", import_project)
-        assert any("等级" in e["error"] for e in result["rows"][0]["errors"])
+        assert result["rows"][0]["needs_pp_fix"] is True
+        assert "压力管道等级" in result["rows"][0]["pp_fix_fields"]
 
     def test_pressure_pipe_yes_with_grade(self, import_project, import_drawing, import_material, import_grade):
         rows = [_good_row(pp="是", grade="GC1")]
@@ -442,7 +443,8 @@ class TestPressurePipe:
         rows = [_good_row(pp="是", grade="INVALID")]
         content = _make_workbook(rows, DEFAULT_HEADERS)
         result = parse_import_excel(content, "test.xlsx", import_project)
-        assert any("等级代号未找到" in e["error"] for e in result["rows"][0]["errors"])
+        assert result["rows"][0]["needs_pp_fix"] is True
+        assert "压力管道等级" in result["rows"][0]["pp_fix_fields"]
 
     def test_pressure_pipe_no_default(self, import_project, import_drawing, import_material):
         rows = [_good_row(pp="否")]
@@ -460,7 +462,8 @@ class TestPressurePipe:
         rows = [_good_row(pp="maybe")]
         content = _make_workbook(rows, DEFAULT_HEADERS)
         result = parse_import_excel(content, "test.xlsx", import_project)
-        assert any("是" in e["error"] and "否" in e["error"] for e in result["rows"][0]["errors"])
+        assert result["rows"][0]["needs_pp_fix"] is True
+        assert "压力管道" in result["rows"][0]["pp_fix_fields"]
 
 
 class TestSingleDrawingCheck:

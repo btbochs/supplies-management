@@ -72,7 +72,7 @@
                 </thead>
                 <tbody>
                     {% for row in rows %}
-                    <tr class="{% if row.errors %}table-danger{% elif row.warnings %}table-warning{% elif row.match_status == 'unmatched' and not row.saved_selection %}table-danger{% elif row.match_status == 'needs_selection' and not row.saved_selection %}table-warning{% elif row.needs_qty_confirm %}table-warning{% elif row.needs_date_fix %}table-warning{% elif row.needs_qty_fix %}table-warning{% endif %} import-row"
+                    <tr class="{% if row.errors %}table-danger{% elif row.warnings %}table-warning{% elif row.match_status == 'unmatched' and not row.saved_selection %}table-danger{% elif row.match_status == 'needs_selection' and not row.saved_selection %}table-warning{% elif row.needs_qty_confirm %}table-warning{% elif row.needs_date_fix %}table-warning{% elif row.needs_qty_fix %}table-warning{% elif row.needs_pp_fix %}table-warning{% endif %} import-row"
                         data-match-status="{{ row.match_status }}"
                         data-excel-row="{{ row.excel_row }}"
                         data-has-errors="{% if row.errors %}1{% else %}0{% endif %}"
@@ -80,6 +80,7 @@
                         data-needs-qty-confirm="{% if row.needs_qty_confirm %}1{% else %}0{% endif %}"
                         data-needs-date-fix="{% if row.needs_date_fix %}1{% else %}0{% endif %}"
                         data-needs-qty-fix="{% if row.needs_qty_fix %}1{% else %}0{% endif %}"
+                        data-needs-pp-fix="{% if row.needs_pp_fix %}1{% else %}0{% endif %}"
                         data-excel-unit="{{ row.excel_unit|default:'' }}"
                         data-excel-qty="{{ row.excel_qty|default:'' }}"
                         data-original-remark="{{ row.remark|default:'' }}"
@@ -164,17 +165,43 @@
                             {% endif %}
                         </td>
                         <td>
-                            {% if row.is_pressure_pipe %}
-                                是 {% if row.grade_code %}({{ row.grade_code }}){% endif %}
+                            {% if row.needs_pp_fix %}
+                                <div class="pp-fix-area" data-row="{{ row.excel_row }}">
+                                    <small class="text-warning d-block">
+                                        原值：压力管道={{ row.pp_original_text|default:"（空）" }}，等级={{ row.grade_original_text|default:"（空）" }}
+                                    </small>
+                                    <div class="btn-group btn-group-sm mt-1" role="group">
+                                        <input type="radio" name="pp_{{ row.excel_row }}" value="是"
+                                               class="btn-check pp-radio" id="pp-yes-{{ row.excel_row }}"
+                                               data-row="{{ row.excel_row }}" autocomplete="off">
+                                        <label class="btn btn-outline-danger" for="pp-yes-{{ row.excel_row }}">是</label>
+                                        <input type="radio" name="pp_{{ row.excel_row }}" value="否"
+                                               class="btn-check pp-radio" id="pp-no-{{ row.excel_row }}"
+                                               data-row="{{ row.excel_row }}" autocomplete="off">
+                                        <label class="btn btn-outline-secondary" for="pp-no-{{ row.excel_row }}">否</label>
+                                    </div>
+                                    <select name="grade_{{ row.excel_row }}"
+                                            class="form-select form-select-sm mt-1 pp-grade-select"
+                                            data-row="{{ row.excel_row }}" disabled>
+                                        <option value="">请选择等级...</option>
+                                        {% for g in grades %}
+                                        <option value="{{ g.grade_code }}" data-docs="{{ g.default_required_documents }}">{{ g.grade_name }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
                             {% else %}
-                                否
+                                {% if row.is_pressure_pipe %}
+                                    是 {% if row.grade_code %}({{ row.grade_code }}){% endif %}
+                                {% else %}
+                                    否
+                                {% endif %}
                             {% endif %}
                         </td>
                         <td>
-                            <span class="badge status-badge {% if row.errors %}bg-danger{% elif row.match_status == 'matched' and not row.needs_qty_confirm and not row.needs_date_fix or row.saved_selection and not row.needs_qty_confirm and not row.needs_date_fix %}bg-success{% elif row.needs_qty_confirm or row.needs_date_fix %}bg-warning text-dark{% elif row.match_status == 'needs_selection' %}bg-warning text-dark{% elif row.match_status == 'unmatched' %}bg-danger{% endif %}"
+                            <span class="badge status-badge {% if row.errors %}bg-danger{% elif row.match_status == 'matched' and not row.needs_qty_confirm and not row.needs_date_fix and not row.needs_pp_fix or row.saved_selection and not row.needs_qty_confirm and not row.needs_date_fix and not row.needs_pp_fix %}bg-success{% elif row.needs_qty_confirm or row.needs_date_fix or row.needs_pp_fix %}bg-warning text-dark{% elif row.match_status == 'needs_selection' %}bg-warning text-dark{% elif row.match_status == 'unmatched' %}bg-danger{% endif %}"
                                   id="status-{{ row.excel_row }}"
                                   data-row="{{ row.excel_row }}">
-                                {% if row.errors %}错误{% elif row.needs_qty_confirm %}需确认数量{% elif row.needs_date_fix %}需修正{% elif row.match_status == 'matched' or row.saved_selection %}已处理{% elif row.match_status == 'needs_selection' %}需选择{% elif row.match_status == 'unmatched' %}未匹配{% endif %}
+                                {% if row.errors %}错误{% elif row.needs_qty_confirm %}需确认数量{% elif row.needs_date_fix %}需修正{% elif row.needs_pp_fix %}需修正{% elif row.match_status == 'matched' or row.saved_selection %}已处理{% elif row.match_status == 'needs_selection' %}需选择{% elif row.match_status == 'unmatched' %}未匹配{% endif %}
                             </span>
                             {% if row.warnings %}
                                 <br><small class="text-warning">
