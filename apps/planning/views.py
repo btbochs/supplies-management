@@ -300,13 +300,14 @@ def _parse_items_from_post(request) -> tuple[list[dict], list[dict], list[str]]:
                 errors.append(f"{row_label}：需用日期格式无效")
                 row_has_error = True
 
-            if not unit:
-                try:
-                    mat = MaterialMaster.objects.get(pk=mid)
-                    unit = mat.base_unit
-                except MaterialMaster.DoesNotExist:
-                    errors.append(f"{row_label}：物资不存在")
-                    row_has_error = True
+            if material_obj is None:
+                errors.append(f"{row_label}：物资不存在")
+                row_has_error = True
+            elif not unit:
+                unit = material_obj.base_unit
+            elif unit != material_obj.base_unit:
+                errors.append(f"{row_label}：单位必须为物资登记单位「{material_obj.base_unit}」")
+                row_has_error = True
 
             if is_pp_bool and not grade_id:
                 errors.append(f"{row_label}：压力管道为「是」时必须选择等级")
