@@ -392,31 +392,36 @@ class TestQuantityValidation:
         rows = [_good_row(qty="100.12345")]
         content = _make_workbook(rows, DEFAULT_HEADERS)
         result = parse_import_excel(content, "test.xlsx", import_project)
-        assert any("小数" in e["error"] for e in result["rows"][0]["errors"])
+        assert result["rows"][0]["needs_qty_fix"] is True
+        assert result["rows"][0]["qty_original_text"] == "100.12345"
 
     def test_negative_quantity(self, import_project, import_drawing, import_material):
         rows = [_good_row(qty="-10")]
         content = _make_workbook(rows, DEFAULT_HEADERS)
         result = parse_import_excel(content, "test.xlsx", import_project)
-        assert any("大于 0" in e["error"] for e in result["rows"][0]["errors"])
+        assert result["rows"][0]["needs_qty_fix"] is True
+        assert result["rows"][0]["qty_original_text"] == "-10"
 
     def test_zero_quantity(self, import_project, import_drawing, import_material):
         rows = [_good_row(qty="0")]
         content = _make_workbook(rows, DEFAULT_HEADERS)
         result = parse_import_excel(content, "test.xlsx", import_project)
-        assert any("大于 0" in e["error"] for e in result["rows"][0]["errors"])
+        assert result["rows"][0]["needs_qty_fix"] is True
+        assert result["rows"][0]["qty_original_text"] == "0"
 
     def test_non_numeric_quantity(self, import_project, import_drawing, import_material):
         rows = [_good_row(qty="abc")]
         content = _make_workbook(rows, DEFAULT_HEADERS)
         result = parse_import_excel(content, "test.xlsx", import_project)
-        assert any("大于 0" in e["error"] for e in result["rows"][0]["errors"])
+        assert result["rows"][0]["needs_qty_fix"] is True
+        assert result["rows"][0]["qty_original_text"] == "abc"
 
     def test_empty_quantity(self, import_project, import_drawing, import_material):
         rows = [_good_row(qty="")]
         content = _make_workbook(rows, DEFAULT_HEADERS)
         result = parse_import_excel(content, "test.xlsx", import_project)
-        assert any("大于 0" in e["error"] for e in result["rows"][0]["errors"])
+        assert result["rows"][0]["needs_qty_fix"] is True
+        assert result["rows"][0]["qty_original_text"] == ""
 
 
 class TestPressurePipe:

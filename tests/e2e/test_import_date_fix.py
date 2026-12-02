@@ -162,3 +162,80 @@ def test_date_unrecognized_shows_input_and_blocks_confirm(
     assert corr.get("field") == "需用日期", f"expected field='需用日期', got {corr!r}"
     assert corr.get("old_value") == "下周一", f"expected old_value='下周一', got {corr!r}"
     assert corr.get("new_value") == fixed_date, f"expected new_value={fixed_date}, got {corr!r}"
+
+
+def test_qty_non_numeric_shows_input_and_blocks_confirm(
+    page,
+    live_server,
+    e2e_project,
+    e2e_planner,
+    e2e_team,
+    e2e_drawing,
+    e2e_material_seamless,
+    tmp_path,
+    settings,
+):
+    """数量写"abc"的行：预览页数量列出现输入框；确认按钮灰色；
+    填入合法数量后按钮可用；确认后数据库里 qty 是填的数量，
+    batch.report 里有修正记录。
+    """
+    settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
+    login_as_planner(page, live_server)
+
+    rows = [_row(qty="abc")]
+    content = _make_workbook(rows)
+    file_path = _save_excel(content, tmp_path)
+
+    _upload(page, live_server, file_path)
+    page.wait_for_selector("#preview-table", timeout=15000)
+    page.wait_for_timeout(500)
+
+    row_tr = page.locator("#row-2")
+    qty_input = row_tr.locator(".qty-fix-input")
+    expect(qty_input).to_be_visible(timeout=5000)
+
+    confirm_btn = page.locator("#confirm-btn")
+    expect(confirm_btn).to_be_disabled(timeout=5000)
+
+    confirm_hint = page.locator("#confirm-hint")
+    hint_text = confirm_hint.inner_text()
+    assert "需修正" in hint_text or "修正" in hint_text, f"expected 需修正 in hint, got: {hint_text!r}"
+
+    fixed_qty = "50"
+    qty_input.fill(fixed_qty)
+    page.wait_for_timeout(300)
+
+    expect(confirm_btn).to_be_enabled(timeout=5000)
+
+    page.expect_response(
+        lambda resp: "/import/confirm" in resp.url or "/import/result" in resp.url,
+        timeout=30000,
+    )
+    confirm_btn.click()
+
+    page.wait_for_timeout(3000)
+
+    from decimal import Decimal
+
+    from apps.planning.models import DemandPlan, DemandPlanImportBatch, DemandPlanItem
+
+    plan = DemandPlan.objects.order_by("-id").first()
+    assert plan is not None, "import should have created a DemandPlan"
+
+    items = DemandPlanItem.objects.filter(demand_plan=plan)
+    assert items.count() == 1, f"expected 1 item, got {items.count()}"
+
+    item = items.first()
+    assert item.qty == Decimal(fixed_qty), f"expected qty={fixed_qty}, got {item.qty}"
+
+    batch = DemandPlanImportBatch.objects.filter(demand_plan=plan).first()
+    assert batch is not None, "expected a DemandPlanImportBatch"
+
+    report = batch.report or {}
+    corrections = report.get("corrections", [])
+    qty_corrections = [c for c in corrections if c.get("field") == "数量"]
+    assert len(qty_corrections) >= 1, f"expected qty correction in batch.report, got {corrections!r}"
+
+    corr = qty_corrections[0]
+    assert corr.get("old_value") == "abc", f"expected old_value='abc', got {corr!r}"
+    assert corr.get("new_value") == fixed_qty, f"expected new_value={fixed_qty}, got {corr!r}"

@@ -400,7 +400,11 @@ def parse_import_excel(
 
         qty = _parse_quantity(qty_text)
         if qty is None:
-            row_data["errors"].append({"column": "数量", "error": "数量必须大于 0，最多 4 位小数"})
+            row_data["needs_qty_fix"] = True
+            row_data["qty_original_text"] = qty_text
+        else:
+            row_data["needs_qty_fix"] = False
+            row_data["qty_original_text"] = ""
         row_data["qty"] = qty
 
         need_date = _parse_date(date_text)
@@ -817,7 +821,18 @@ def confirm_import(
                     pre_errors.append(f"{row_label}：修正的日期格式无效：{confirmed_date_str}")
         elif not row.get("need_date"):
             pre_errors.append(f"{row_label}：需用日期不能为空")
-        if row.get("qty") is None:
+        if row.get("needs_qty_fix"):
+            confirmed_qty_str = qty_confirmed.get(excel_row)
+            if not confirmed_qty_str:
+                pre_errors.append(f"{row_label}：数量需修正，请填写有效数量")
+            else:
+                try:
+                    confirmed_qty = Decimal(confirmed_qty_str)
+                    if confirmed_qty <= 0:
+                        pre_errors.append(f"{row_label}：修正的数量必须大于 0")
+                except (InvalidOperation, ValueError):
+                    pre_errors.append(f"{row_label}：修正的数量格式无效：{confirmed_qty_str}")
+        elif row.get("qty") is None:
             pre_errors.append(f"{row_label}：数量不能为空")
         if not row.get("unit_text", "").strip() and not row["_material"].base_unit:
             pre_errors.append(f"{row_label}：单位不能为空")
@@ -845,9 +860,9 @@ def confirm_import(
 
     corrections: list[dict[str, str]] = []
     for row in valid_rows:
+        excel_row = row["excel_row"]
+        line_no = row.get("line_no", excel_row)
         if row.get("needs_date_fix"):
-            excel_row = row["excel_row"]
-            line_no = row.get("line_no", excel_row)
             confirmed_date_str = date_confirmed.get(excel_row)
             original_text = row.get("date_original_text", "")
             corrections.append(
@@ -857,6 +872,18 @@ def confirm_import(
                     "field": "需用日期",
                     "old_value": original_text,
                     "new_value": confirmed_date_str,
+                }
+            )
+        if row.get("needs_qty_fix"):
+            confirmed_qty_str = qty_confirmed.get(excel_row)
+            original_text = row.get("qty_original_text", "")
+            corrections.append(
+                {
+                    "line_no": line_no,
+                    "excel_row": excel_row,
+                    "field": "数量",
+                    "old_value": original_text,
+                    "new_value": confirmed_qty_str,
                 }
             )
 
@@ -909,6 +936,22 @@ def confirm_import(
             qty = row.get("qty")
             if isinstance(qty, str):
                 qty = Decimal(qty)
+            if row.get("needs_qty_fix"):
+                confirmed_str = qty_confirmed.get(excel_row)
+                if not confirmed_str:
+                    row_label = f"序号 {line_no}（Excel 第 {excel_row} 行）"
+                    raise ValidationError(f"{row_label}：数量需修正，请填写有效数量")
+                try:
+                    qty = Decimal(confirmed_str)
+                except (InvalidOperation, ValueError):
+                    row_label = f"序号 {line_no}（Excel 第 {excel_row} 行）"
+                    raise ValidationError(f"{row_label}：修正的数量格式无效") from None
+                if qty <= 0:
+                    row_label = f"序号 {line_no}（Excel 第 {excel_row} 行）"
+                    raise ValidationError(f"{row_label}：修正的数量必须大于 0")
+                if qty.as_tuple().exponent < -4:
+                    row_label = f"序号 {line_no}（Excel 第 {excel_row} 行）"
+                    raise ValidationError(f"{row_label}：修正的数量最多 4 位小数")
             if row.get("needs_date_fix"):
                 confirmed_date_str = date_confirmed.get(excel_row)
                 need_date = _parse_date(confirmed_date_str)

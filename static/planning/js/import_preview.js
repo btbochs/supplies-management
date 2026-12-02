@@ -15,6 +15,7 @@ function computeRowStatus(rd) {
     if (rd.hasErrors) return 'error';
     if (rd.matchStatus === 'matched') {
         if (rd.needsQtyConfirm && !rd.qtyFilled) return 'needs_qty_confirm';
+        if (rd.needsQtyFix && !rd.qtyFixFilled) return 'needs_qty_fix';
         if (rd.needsDateFix && !rd.dateFilled) return 'needs_date_fix';
         return 'processed';
     }
@@ -40,7 +41,7 @@ function computeSummary(rowStatuses, rowWarningFlags) {
         else if (s === 'error') r.errors++;
         else if (s === 'excluded') r.excluded++;
         else if (s === 'needs_qty_confirm') r.needsQtyConfirm++;
-        else if (s === 'needs_date_fix') r.needsDateFix++;
+        else if (s === 'needs_date_fix' || s === 'needs_qty_fix') r.needsDateFix++;
     }
     if (rowWarningFlags) {
         for (var j = 0; j < rowWarningFlags.length; j++) {
@@ -124,7 +125,11 @@ function getRowData(tr) {
     var dateFilled = false;
     var di = tr.querySelector('.date-fix-input');
     if (di && di.value !== '') dateFilled = true;
-    return { matchStatus: ms, hasErrors: he, hasWarnings: hw, isExcluded: ex, hasSelection: hs, hasUnitSelection: hus, needsQtyConfirm: needsQtyConfirm, qtyFilled: qtyFilled, needsDateFix: needsDateFix, dateFilled: dateFilled, excelRow: er };
+    var needsQtyFix = tr.getAttribute('data-needs-qty-fix') === '1';
+    var qtyFixFilled = false;
+    var qfi = tr.querySelector('.qty-fix-input');
+    if (qfi && qfi.value !== '' && parseFloat(qfi.value) > 0) qtyFixFilled = true;
+    return { matchStatus: ms, hasErrors: he, hasWarnings: hw, isExcluded: ex, hasSelection: hs, hasUnitSelection: hus, needsQtyConfirm: needsQtyConfirm, qtyFilled: qtyFilled, needsDateFix: needsDateFix, dateFilled: dateFilled, needsQtyFix: needsQtyFix, qtyFixFilled: qtyFixFilled, excelRow: er };
 }
 
 function updateRowVisuals(tr) {
@@ -140,11 +145,11 @@ function updateRowVisuals(tr) {
         else if (status === 'error') { badge.classList.add('bg-danger'); badge.textContent = '错误'; }
         else if (status === 'excluded') { badge.classList.add('bg-dark'); badge.textContent = '已排除'; }
         else if (status === 'needs_qty_confirm') { badge.classList.add('bg-warning', 'text-dark'); badge.textContent = '需确认数量'; }
-        else if (status === 'needs_date_fix') { badge.classList.add('bg-warning', 'text-dark'); badge.textContent = '需修正'; }
+        else if (status === 'needs_date_fix' || status === 'needs_qty_fix') { badge.classList.add('bg-warning', 'text-dark'); badge.textContent = '需修正'; }
     }
     tr.classList.remove('table-danger', 'table-warning');
     if (status === 'error' || status === 'unmatched') tr.classList.add('table-danger');
-    else if (status === 'needs_selection' || status === 'needs_qty_confirm' || status === 'needs_date_fix') tr.classList.add('table-warning');
+    else if (status === 'needs_selection' || status === 'needs_qty_confirm' || status === 'needs_date_fix' || status === 'needs_qty_fix') tr.classList.add('table-warning');
     tr.style.opacity = status === 'excluded' ? '0.5' : '1';
 }
 
@@ -478,6 +483,13 @@ function initImportPreview(doc) {
 
     doc.querySelectorAll('.date-fix-input').forEach(function (inp) {
         inp.addEventListener('change', function () {
+            var tr = inp.closest('.import-row');
+            if (tr) { updateRowVisuals(tr); updateConfirmButton(doc); }
+        });
+    });
+
+    doc.querySelectorAll('.qty-fix-input').forEach(function (inp) {
+        inp.addEventListener('input', function () {
             var tr = inp.closest('.import-row');
             if (tr) { updateRowVisuals(tr); updateConfirmButton(doc); }
         });

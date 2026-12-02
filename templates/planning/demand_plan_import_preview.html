@@ -72,13 +72,14 @@
                 </thead>
                 <tbody>
                     {% for row in rows %}
-                    <tr class="{% if row.errors %}table-danger{% elif row.warnings %}table-warning{% elif row.match_status == 'unmatched' and not row.saved_selection %}table-danger{% elif row.match_status == 'needs_selection' and not row.saved_selection %}table-warning{% elif row.needs_qty_confirm %}table-warning{% elif row.needs_date_fix %}table-warning{% endif %} import-row"
+                    <tr class="{% if row.errors %}table-danger{% elif row.warnings %}table-warning{% elif row.match_status == 'unmatched' and not row.saved_selection %}table-danger{% elif row.match_status == 'needs_selection' and not row.saved_selection %}table-warning{% elif row.needs_qty_confirm %}table-warning{% elif row.needs_date_fix %}table-warning{% elif row.needs_qty_fix %}table-warning{% endif %} import-row"
                         data-match-status="{{ row.match_status }}"
                         data-excel-row="{{ row.excel_row }}"
                         data-has-errors="{% if row.errors %}1{% else %}0{% endif %}"
                         data-has-warnings="{% if row.warnings %}1{% else %}0{% endif %}"
                         data-needs-qty-confirm="{% if row.needs_qty_confirm %}1{% else %}0{% endif %}"
                         data-needs-date-fix="{% if row.needs_date_fix %}1{% else %}0{% endif %}"
+                        data-needs-qty-fix="{% if row.needs_qty_fix %}1{% else %}0{% endif %}"
                         data-excel-unit="{{ row.excel_unit|default:'' }}"
                         data-excel-qty="{{ row.excel_qty|default:'' }}"
                         data-original-remark="{{ row.remark|default:'' }}"
@@ -129,7 +130,9 @@
                                 </div>
                             {% endif %}
                         </td>
-                        <td>{{ row.qty_text }}</td>
+                        <td class="qty-cell">
+                            {{ row.qty_text|default:"（空）" }}
+                        </td>
                         <td class="unit-cell">
                             {% if row.needs_qty_confirm %}
                                 <strong class="text-primary">{{ row.registered_unit }}</strong>
@@ -141,6 +144,9 @@
                                     <button type="button" class="btn btn-sm btn-outline-primary mt-1 apply-suggested-qty" data-row="{{ row.excel_row }}" data-suggested="{{ row.suggested_qty }}">采用折算值</button>
                                 {% endif %}
                                 <input type="number" name="qty_{{ row.excel_row }}" class="form-control form-control-sm mt-1 qty-confirm-input" data-row="{{ row.excel_row }}" step="0.0001" min="0.0001" placeholder="填写数量">
+                            {% elif row.needs_qty_fix %}
+                                <small class="text-warning d-block">数量有误，请重新填写</small>
+                                <input type="number" name="qty_{{ row.excel_row }}" class="form-control form-control-sm mt-1 qty-fix-input" data-row="{{ row.excel_row }}" step="0.0001" min="0.0001" placeholder="填写数量">
                             {% else %}
                                 {{ row.registered_unit }}
                                 <input type="hidden" name="qty_{{ row.excel_row }}" value="{{ row.excel_qty }}">
