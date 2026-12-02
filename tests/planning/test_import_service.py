@@ -364,13 +364,15 @@ class TestDateFormats:
         rows = [_good_row(need_date="不是日期")]
         content = _make_workbook(rows, DEFAULT_HEADERS)
         result = parse_import_excel(content, "test.xlsx", import_project)
-        assert any("日期格式" in e["error"] for e in result["rows"][0]["errors"])
+        assert result["rows"][0]["needs_date_fix"] is True
+        assert result["rows"][0]["date_original_text"] == "不是日期"
 
     def test_missing_date(self, import_project, import_drawing, import_material):
         rows = [_good_row(need_date="")]
         content = _make_workbook(rows, DEFAULT_HEADERS)
         result = parse_import_excel(content, "test.xlsx", import_project)
-        assert any("不能为空" in e["error"] for e in result["rows"][0]["errors"])
+        assert result["rows"][0]["needs_date_fix"] is True
+        assert result["rows"][0]["date_original_text"] == ""
 
 
 class TestQuantityValidation:

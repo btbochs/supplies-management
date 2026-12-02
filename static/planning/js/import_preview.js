@@ -15,6 +15,7 @@ function computeRowStatus(rd) {
     if (rd.hasErrors) return 'error';
     if (rd.matchStatus === 'matched') {
         if (rd.needsQtyConfirm && !rd.qtyFilled) return 'needs_qty_confirm';
+        if (rd.needsDateFix && !rd.dateFilled) return 'needs_date_fix';
         return 'processed';
     }
     if (rd.matchStatus === 'needs_unit_selection') {
@@ -30,7 +31,7 @@ function computeRowStatus(rd) {
 }
 
 function computeSummary(rowStatuses, rowWarningFlags) {
-    var r = { total: rowStatuses.length, matched: 0, needsSelection: 0, unmatched: 0, errors: 0, warnings: 0, excluded: 0, needsQtyConfirm: 0 };
+    var r = { total: rowStatuses.length, matched: 0, needsSelection: 0, unmatched: 0, errors: 0, warnings: 0, excluded: 0, needsQtyConfirm: 0, needsDateFix: 0 };
     for (var i = 0; i < rowStatuses.length; i++) {
         var s = rowStatuses[i];
         if (s === 'processed') r.matched++;
@@ -39,6 +40,7 @@ function computeSummary(rowStatuses, rowWarningFlags) {
         else if (s === 'error') r.errors++;
         else if (s === 'excluded') r.excluded++;
         else if (s === 'needs_qty_confirm') r.needsQtyConfirm++;
+        else if (s === 'needs_date_fix') r.needsDateFix++;
     }
     if (rowWarningFlags) {
         for (var j = 0; j < rowWarningFlags.length; j++) {
@@ -64,6 +66,9 @@ function canConfirm(summary, opts) {
     }
     if (summary.needsQtyConfirm > 0) {
         return { ok: false, message: '还有 ' + summary.needsQtyConfirm + ' 行需确认数量' };
+    }
+    if (summary.needsDateFix > 0) {
+        return { ok: false, message: '还有 ' + summary.needsDateFix + ' 行需修正' };
     }
     return { ok: true, message: '' };
 }
@@ -115,7 +120,11 @@ function getRowData(tr) {
     var qtyFilled = false;
     var qi = tr.querySelector('.qty-confirm-input');
     if (qi && qi.value !== '' && parseFloat(qi.value) > 0) qtyFilled = true;
-    return { matchStatus: ms, hasErrors: he, hasWarnings: hw, isExcluded: ex, hasSelection: hs, hasUnitSelection: hus, needsQtyConfirm: needsQtyConfirm, qtyFilled: qtyFilled, excelRow: er };
+    var needsDateFix = tr.getAttribute('data-needs-date-fix') === '1';
+    var dateFilled = false;
+    var di = tr.querySelector('.date-fix-input');
+    if (di && di.value !== '') dateFilled = true;
+    return { matchStatus: ms, hasErrors: he, hasWarnings: hw, isExcluded: ex, hasSelection: hs, hasUnitSelection: hus, needsQtyConfirm: needsQtyConfirm, qtyFilled: qtyFilled, needsDateFix: needsDateFix, dateFilled: dateFilled, excelRow: er };
 }
 
 function updateRowVisuals(tr) {
@@ -131,10 +140,11 @@ function updateRowVisuals(tr) {
         else if (status === 'error') { badge.classList.add('bg-danger'); badge.textContent = '错误'; }
         else if (status === 'excluded') { badge.classList.add('bg-dark'); badge.textContent = '已排除'; }
         else if (status === 'needs_qty_confirm') { badge.classList.add('bg-warning', 'text-dark'); badge.textContent = '需确认数量'; }
+        else if (status === 'needs_date_fix') { badge.classList.add('bg-warning', 'text-dark'); badge.textContent = '需修正'; }
     }
     tr.classList.remove('table-danger', 'table-warning');
     if (status === 'error' || status === 'unmatched') tr.classList.add('table-danger');
-    else if (status === 'needs_selection' || status === 'needs_qty_confirm') tr.classList.add('table-warning');
+    else if (status === 'needs_selection' || status === 'needs_qty_confirm' || status === 'needs_date_fix') tr.classList.add('table-warning');
     tr.style.opacity = status === 'excluded' ? '0.5' : '1';
 }
 
@@ -145,6 +155,7 @@ function updateSummary(summary, doc) {
         ['cnt-needs-selection', summary.needsSelection], ['cnt-unmatched', summary.unmatched],
         ['cnt-errors', summary.errors], ['cnt-warnings', summary.warnings],
         ['cnt-excluded', summary.excluded], ['cnt-needs-qty-confirm', summary.needsQtyConfirm],
+        ['cnt-needs-date-fix', summary.needsDateFix],
     ];
     pairs.forEach(function (p) {
         var el = doc.getElementById(p[0]);
@@ -460,6 +471,13 @@ function initImportPreview(doc) {
 
     doc.querySelectorAll('.qty-confirm-input').forEach(function (inp) {
         inp.addEventListener('input', function () {
+            var tr = inp.closest('.import-row');
+            if (tr) { updateRowVisuals(tr); updateConfirmButton(doc); }
+        });
+    });
+
+    doc.querySelectorAll('.date-fix-input').forEach(function (inp) {
+        inp.addEventListener('change', function () {
             var tr = inp.closest('.import-row');
             if (tr) { updateRowVisuals(tr); updateConfirmButton(doc); }
         });

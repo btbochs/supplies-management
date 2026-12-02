@@ -1023,8 +1023,19 @@ def import_confirm(request, staging_id):
                 if qty_val:
                     qty_confirmed[row_num] = qty_val
 
+    date_confirmed = {}
+    for key in request.POST:
+        if key.startswith("date_"):
+            with contextlib.suppress(ValueError, IndexError):
+                row_num = int(key.split("_", 1)[1])
+                date_val = request.POST[key].strip()
+                if date_val:
+                    date_confirmed[row_num] = date_val
+
     try:
-        result = confirm_import(staging_id, request.user, project, exclusions, selections, qty_confirmed)
+        result = confirm_import(
+            staging_id, request.user, project, exclusions, selections, qty_confirmed, date_confirmed
+        )
         plan = result["plan"]
         if is_ajax:
             return JsonResponse({"ok": True, "redirect": reverse("planning:import_result", args=[plan.pk])})

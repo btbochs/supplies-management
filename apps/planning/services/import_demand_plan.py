@@ -404,10 +404,12 @@ def parse_import_excel(
         row_data["qty"] = qty
 
         need_date = _parse_date(date_text)
-        if need_date is None and date_text:
-            row_data["errors"].append({"column": "需用日期", "error": f"日期格式无法识别：{date_text}"})
-        elif not date_text:
-            row_data["errors"].append({"column": "需用日期", "error": "需用日期不能为空"})
+        if need_date is None:
+            row_data["needs_date_fix"] = True
+            row_data["date_original_text"] = date_text
+        else:
+            row_data["needs_date_fix"] = False
+            row_data["date_original_text"] = ""
         row_data["need_date"] = need_date.isoformat() if need_date else None
 
         pp_val = _is_pressure_pipe_yes(pp_text)
@@ -689,18 +691,21 @@ def confirm_import(
     exclusions: list[int],
     selections: dict[int, int],
     qty_confirmed: dict[int, str] | None = None,
+    date_confirmed: dict[int, str] | None = None,
 ) -> dict[str, Any]:
     """确认导入：创建批次、草稿、明细，挂原始文件附件。
 
     exclusions: 被排除的行号列表
     selections: 用户选择的物资 {excel_row: material_pk}
     qty_confirmed: 用户确认的数量 {excel_row: qty_str}，用于 needs_qty_confirm 行
+    date_confirmed: 用户修正的日期 {excel_row: date_str}，用于 needs_date_fix 行
 
     返回 {"batch": DemandPlanImportBatch, "plan": DemandPlan, "excluded_count": int}
     """
     from django.db import transaction
 
     qty_confirmed = qty_confirmed or {}
+    date_confirmed = date_confirmed or {}
 
     from apps.attachments.models import AttachmentType
     from apps.attachments.services.attachment import upload_attachment
@@ -802,7 +807,15 @@ def confirm_import(
         excel_row = row["excel_row"]
         line_no = row.get("line_no", excel_row)
         row_label = f"序号 {line_no}（Excel 第 {excel_row} 行）"
-        if not row.get("need_date"):
+        if row.get("needs_date_fix"):
+            confirmed_date_str = date_confirmed.get(excel_row)
+            if not confirmed_date_str:
+                pre_errors.append(f"{row_label}：需用日期需修正，请填写日期")
+            else:
+                parsed = _parse_date(confirmed_date_str)
+                if parsed is None:
+                    pre_errors.append(f"{row_label}：修正的日期格式无效：{confirmed_date_str}")
+        elif not row.get("need_date"):
             pre_errors.append(f"{row_label}：需用日期不能为空")
         if row.get("qty") is None:
             pre_errors.append(f"{row_label}：数量不能为空")
@@ -830,6 +843,23 @@ def confirm_import(
     if not team:
         raise ValidationError("班组不存在或不属于当前项目")
 
+    corrections: list[dict[str, str]] = []
+    for row in valid_rows:
+        if row.get("needs_date_fix"):
+            excel_row = row["excel_row"]
+            line_no = row.get("line_no", excel_row)
+            confirmed_date_str = date_confirmed.get(excel_row)
+            original_text = row.get("date_original_text", "")
+            corrections.append(
+                {
+                    "line_no": line_no,
+                    "excel_row": excel_row,
+                    "field": "需用日期",
+                    "old_value": original_text,
+                    "new_value": confirmed_date_str,
+                }
+            )
+
     with transaction.atomic():
         batch = DemandPlanImportBatch.objects.create(
             project=project,
@@ -849,6 +879,7 @@ def confirm_import(
                     }
                     for r in excluded_rows
                 ],
+                "corrections": corrections,
             },
         )
 
@@ -878,8 +909,15 @@ def confirm_import(
             qty = row.get("qty")
             if isinstance(qty, str):
                 qty = Decimal(qty)
-            need_date_str = row.get("need_date")
-            need_date = datetime.strptime(need_date_str, "%Y-%m-%d").date() if need_date_str else None
+            if row.get("needs_date_fix"):
+                confirmed_date_str = date_confirmed.get(excel_row)
+                need_date = _parse_date(confirmed_date_str)
+                if need_date is None:
+                    row_label = f"序号 {line_no}（Excel 第 {excel_row} 行）"
+                    raise ValidationError(f"{row_label}：修正的日期格式无效：{confirmed_date_str}")
+            else:
+                need_date_str = row.get("need_date")
+                need_date = datetime.strptime(need_date_str, "%Y-%m-%d").date() if need_date_str else None
 
             item_unit = material.base_unit
             from apps.core.services.units import judge_import_row_unit, normalize_unit
