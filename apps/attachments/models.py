@@ -22,6 +22,7 @@ class AttachmentType(models.TextChoices):
     RETURN_RECEIPT_SCAN = "return_receipt_scan", "退料单扫描件"
     TRANSFER_RECEIPT_SCAN = "transfer_receipt_scan", "调拨单扫描件"
     INVENTORY_COUNT_SCAN = "inventory_count_scan", "盘点表扫描件"
+    IMPORT_SOURCE = "import_source", "导入原始文件"
     OTHER = "other", "其他"
 
 

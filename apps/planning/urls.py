@@ -18,4 +18,11 @@ urlpatterns = [
     path("demand-plan/<int:pk>/resubmit/", views.demand_plan_resubmit, name="demand_plan_resubmit"),
     path("demand-plan/<int:pk>/delete/", views.demand_plan_delete, name="demand_plan_delete"),
     path("api/material-search/", views.material_search_api, name="material_search_api"),
+    path("api/import-unit-hint/", views.import_unit_hint, name="import_unit_hint"),
+    path("import/", views.import_upload, name="import_upload"),
+    path("import/template/", views.import_download_template, name="import_download_template"),
+    path("import/preview/<str:staging_id>/", views.import_preview, name="import_preview"),
+    path("import/confirm/<str:staging_id>/", views.import_confirm, name="import_confirm"),
+    path("import/result/<int:plan_id>/", views.import_result, name="import_result"),
+    path("import/excluded/<int:batch_id>/", views.import_download_excluded, name="import_download_excluded"),
 ]

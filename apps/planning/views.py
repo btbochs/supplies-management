@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import contextlib
+import uuid
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
@@ -20,7 +21,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q
-from django.http import HttpResponseForbidden, HttpResponseRedirect, JsonResponse
+from django.http import HttpResponse, HttpResponseForbidden, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
@@ -299,13 +300,14 @@ def _parse_items_from_post(request) -> tuple[list[dict], list[dict], list[str]]:
                 errors.append(f"{row_label}：需用日期格式无效")
                 row_has_error = True
 
-            if not unit:
-                try:
-                    mat = MaterialMaster.objects.get(pk=mid)
-                    unit = mat.base_unit
-                except MaterialMaster.DoesNotExist:
-                    errors.append(f"{row_label}：物资不存在")
-                    row_has_error = True
+            if material_obj is None:
+                errors.append(f"{row_label}：物资不存在")
+                row_has_error = True
+            elif not unit:
+                unit = material_obj.base_unit
+            elif unit != material_obj.base_unit:
+                errors.append(f"{row_label}：单位必须为物资登记单位「{material_obj.base_unit}」")
+                row_has_error = True
 
             if is_pp_bool and not grade_id:
                 errors.append(f"{row_label}：压力管道为「是」时必须选择等级")
@@ -617,6 +619,7 @@ def material_search_api(request):
                 "texture": m.material_texture,
                 "standard": m.standard_reference.standard_no if m.standard_reference else "",
                 "unit": m.base_unit,
+                "siteUnit": m.site_unit or "",
             }
         )
 
@@ -627,7 +630,6 @@ def material_search_api(request):
 @login_required
 def demand_plan_cancel(request, pk):
     """作废需求计划。"""
-    import uuid
 
     from django.conf import settings
 
@@ -788,3 +790,429 @@ def demand_plan_delete(request, pk):
         return redirect("planning:demand_plan_list")
 
     return render(request, "planning/demand_plan_delete.html", {"plan": plan})
+
+
+# ===== T4: 需求计划 Excel 导入 =====
+
+
+def _check_import_perm(user) -> bool:
+    """检查用户是否有导入权限（计划员或信息管理员）。"""
+    return _user_is_planner(user) or _user_is_info_admin(user)
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def import_upload(request):
+    """上传导入文件。"""
+    if not _check_import_perm(request.user):
+        return HttpResponseForbidden("无导入权限")
+
+    from apps.core.utils.project import get_current_project
+
+    project = get_current_project(request)
+    if not project:
+        messages.error(request, "请先选择项目")
+        return redirect("planning:demand_plan_list")
+
+    if request.method == "POST":
+        team_id = request.POST.get("team_id")
+        applicant = request.POST.get("applicant", "").strip()
+        file = request.FILES.get("file")
+
+        if not team_id:
+            messages.error(request, "请选择班组")
+            return _render_upload(request, project)
+        if not applicant:
+            messages.error(request, "请填写申报人")
+            return _render_upload(request, project)
+        if not file:
+            messages.error(request, "请选择文件")
+            return _render_upload(request, project)
+
+        from apps.core.models import Team
+
+        team = Team.objects.filter(pk=team_id, project=project).first()
+        if not team:
+            messages.error(request, "班组不存在或不属于当前项目")
+            return _render_upload(request, project)
+
+        try:
+            file_content = file.read()
+            from apps.planning.services.import_demand_plan import (
+                parse_import_excel,
+                save_staging,
+            )
+
+            parse_result = parse_import_excel(file_content, file.name, project)
+
+            if not parse_result["drawing_check"]["ok"]:
+                return render(
+                    request,
+                    "planning/demand_plan_import_rejected.html",
+                    {
+                        "drawing_check": parse_result["drawing_check"],
+                        "filename": file.name,
+                    },
+                )
+
+            staging_id = save_staging(parse_result, file_content, request.user, project, team.pk, applicant)
+            return redirect("planning:import_preview", staging_id=staging_id)
+
+        except DjangoValidationError as e:
+            messages.error(request, str(e))
+            return _render_upload(request, project)
+
+    return _render_upload(request, project)
+
+
+def _render_upload(request, project):
+    from apps.core.models import Team
+
+    return render(
+        request,
+        "planning/demand_plan_import_upload.html",
+        {"teams": Team.objects.filter(project=project, is_active=True)},
+    )
+
+
+@login_required
+@require_http_methods(["GET"])
+def import_download_template(request):
+    """下载导入模板。"""
+    from apps.planning.services.import_demand_plan import generate_import_template
+
+    content = generate_import_template()
+    response = HttpResponse(
+        content,
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    response["Content-Disposition"] = "attachment; filename=demand_plan_import_template.xlsx"
+    return response
+
+
+@login_required
+@require_http_methods(["GET"])
+def import_preview(request, staging_id):
+    """预览导入数据。"""
+    if not _check_import_perm(request.user):
+        return HttpResponseForbidden("无导入权限")
+
+    from apps.core.utils.project import get_current_project
+
+    project = get_current_project(request)
+    if not project:
+        messages.error(request, "请先选择项目")
+        return redirect("planning:demand_plan_list")
+
+    from apps.planning.services.import_demand_plan import check_duplicate_file, load_staging
+
+    data = load_staging(staging_id, request.user, project)
+    if data is None:
+        messages.error(request, "导入数据已过期或不存在，请重新上传")
+        return redirect("planning:import_upload")
+
+    parse_result = data["parse_result"]
+    dup = check_duplicate_file(data["file_sha256"], project)
+
+    saved_selections = {int(k): v for k, v in data.get("user_selections", {}).items()}
+    saved_exclusions = set(data.get("user_exclusions", []))
+
+    # For unmatched rows with saved selections, look up the material details
+    saved_materials = {}
+    unmatched_pks = []
+    for row in parse_result["rows"]:
+        if row.get("match_status") == "needs_selection":
+            pass  # candidates already in row
+        if row.get("match_status") in ("unmatched", "needs_selection"):
+            sel_pk = saved_selections.get(row["excel_row"])
+            if sel_pk:
+                unmatched_pks.append(sel_pk)
+    if unmatched_pks:
+        for m in MaterialMaster.objects.filter(pk__in=unmatched_pks).select_related("standard_reference"):
+            saved_materials[m.pk] = {
+                "pk": m.pk,
+                "material_code": m.material_code,
+                "name": m.name,
+                "spec_model": m.spec_model,
+                "material_texture": m.material_texture,
+                "standard_no": m.standard_reference.standard_no if m.standard_reference else "",
+            }
+
+    candidates_map = {}
+    for row in parse_result["rows"]:
+        if row.get("match_status") == "needs_selection":
+            candidates_map[row["excel_row"]] = row.get("candidates", [])
+        sel_pk = saved_selections.get(row["excel_row"])
+        row["saved_selection"] = sel_pk
+        row["saved_excluded"] = row["excel_row"] in saved_exclusions
+        if sel_pk and sel_pk in saved_materials:
+            row["saved_material_detail"] = saved_materials[sel_pk]
+
+    from apps.core.models import DictPressurePipeGrade
+
+    grades = list(DictPressurePipeGrade.objects.filter(is_active=True).order_by("grade_code"))
+
+    return render(
+        request,
+        "planning/demand_plan_import_preview.html",
+        {
+            "staging_id": staging_id,
+            "filename": data.get("parse_result", {}).get("filename", ""),
+            "team_id": data.get("team_id"),
+            "applicant": data.get("applicant"),
+            "rows": parse_result["rows"],
+            "drawing_check": parse_result["drawing_check"],
+            "total_rows": parse_result["total_rows"],
+            "duplicate": dup,
+            "candidates_map": candidates_map,
+            "grades": grades,
+        },
+    )
+
+
+@login_required
+@require_http_methods(["POST"])
+def import_confirm(request, staging_id):
+    """确认导入。"""
+    if not _check_import_perm(request.user):
+        return HttpResponseForbidden("无导入权限")
+
+    from apps.core.utils.project import get_current_project
+
+    project = get_current_project(request)
+    if not project:
+        return JsonResponse({"error": "请先选择项目"}, status=400)
+
+    from apps.planning.services.import_demand_plan import (
+        check_duplicate_file,
+        confirm_import,
+        load_staging,
+        save_user_choices,
+    )
+
+    is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest" or request.headers.get(
+        "Accept", ""
+    ).startswith("application/json")
+
+    staging_data = load_staging(staging_id, request.user, project)
+    if staging_data is not None:
+        file_sha256 = staging_data["file_sha256"]
+        dup = check_duplicate_file(file_sha256, project)
+        if dup and request.POST.get("confirm_duplicate") != "1":
+            error_msg = "此文件已导入过，请勾选'确认重复导入'"
+            if is_ajax:
+                return JsonResponse({"ok": False, "error": error_msg}, status=400)
+            messages.error(request, error_msg)
+            return redirect("planning:import_preview", staging_id=staging_id)
+
+    exclusions = []
+    for key in request.POST:
+        if key.startswith("exclude_"):
+            with contextlib.suppress(ValueError, IndexError):
+                exclusions.append(int(key.split("_")[1]))
+
+    selections = {}
+    for key in request.POST:
+        if key.startswith("select_"):
+            with contextlib.suppress(ValueError, IndexError):
+                row_num = int(key.split("_")[1])
+                with contextlib.suppress(ValueError):
+                    mat_pk = int(request.POST[key])
+                    selections[row_num] = mat_pk
+
+    qty_confirmed = {}
+    for key in request.POST:
+        if key.startswith("qty_"):
+            with contextlib.suppress(ValueError, IndexError):
+                row_num = int(key.split("_")[1])
+                qty_val = request.POST[key].strip()
+                if qty_val:
+                    qty_confirmed[row_num] = qty_val
+
+    date_confirmed = {}
+    for key in request.POST:
+        if key.startswith("date_"):
+            with contextlib.suppress(ValueError, IndexError):
+                row_num = int(key.split("_", 1)[1])
+                date_val = request.POST[key].strip()
+                if date_val:
+                    date_confirmed[row_num] = date_val
+
+    pp_confirmed = {}
+    for key in request.POST:
+        if key.startswith("pp_"):
+            with contextlib.suppress(ValueError, IndexError):
+                row_num = int(key.split("_")[1])
+                pp_val = request.POST[key].strip()
+                if pp_val:
+                    pp_confirmed[row_num] = pp_val
+
+    grade_confirmed = {}
+    for key in request.POST:
+        if key.startswith("grade_"):
+            with contextlib.suppress(ValueError, IndexError):
+                row_num = int(key.split("_")[1])
+                grade_val = request.POST[key].strip()
+                if grade_val:
+                    grade_confirmed[row_num] = grade_val
+
+    try:
+        result = confirm_import(
+            staging_id,
+            request.user,
+            project,
+            exclusions,
+            selections,
+            qty_confirmed,
+            date_confirmed,
+            pp_confirmed,
+            grade_confirmed,
+        )
+        plan = result["plan"]
+        if is_ajax:
+            return JsonResponse({"ok": True, "redirect": reverse("planning:import_result", args=[plan.pk])})
+        return redirect("planning:import_result", plan_id=plan.pk)
+    except DjangoValidationError as e:
+        save_user_choices(staging_id, request.user, selections, exclusions)
+        if is_ajax:
+            return JsonResponse({"ok": False, "error": str(e)}, status=400)
+        messages.error(request, str(e))
+        return redirect("planning:import_preview", staging_id=staging_id)
+    except Exception:
+        import logging
+        import uuid as _uuid
+
+        error_id = _uuid.uuid4().hex[:8]
+        logging.getLogger(__name__).exception("导入确认异常 [%s]", error_id)
+        if is_ajax:
+            return JsonResponse(
+                {"ok": False, "error": f"服务器内部错误，请联系管理员（错误编号 {error_id}）"},
+                status=500,
+            )
+        messages.error(request, f"服务器内部错误，请联系管理员（错误编号 {error_id}）")
+        return redirect("planning:import_preview", staging_id=staging_id)
+
+
+@login_required
+@require_http_methods(["GET"])
+def import_result(request, plan_id):
+    """显示导入结果。"""
+    if not _check_import_perm(request.user):
+        return HttpResponseForbidden("无导入权限")
+
+    from apps.planning.models import DemandPlan
+
+    plan = get_object_or_404(DemandPlan, pk=plan_id)
+
+    batch = getattr(plan, "import_batch", None)
+    excluded_rows = []
+    if batch:
+        report = batch.report or {}
+        excluded_rows = report.get("excluded", [])
+
+    return render(
+        request,
+        "planning/demand_plan_import_result.html",
+        {
+            "plan": plan,
+            "batch": batch,
+            "excluded_rows": excluded_rows,
+        },
+    )
+
+
+@login_required
+@require_http_methods(["GET"])
+def import_download_excluded(request, batch_id):
+    """下载未导入的行。"""
+    if not _check_import_perm(request.user):
+        return HttpResponseForbidden("无导入权限")
+
+    from apps.planning.models import DemandPlanImportBatch
+
+    batch = get_object_or_404(DemandPlanImportBatch, pk=batch_id)
+    report = batch.report or {}
+    excluded = report.get("excluded", [])
+
+    from openpyxl import Workbook
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "未导入的行"
+    ws.append(["原始行号", "原因"])
+    for row in excluded:
+        ws.append([row.get("excel_row", ""), row.get("reason", "")])
+
+    import io
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+
+    response = HttpResponse(
+        buf.read(),
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    response["Content-Disposition"] = f'attachment; filename="excluded_rows_{batch.pk}.xlsx"'
+    return response
+
+
+@login_required
+@require_http_methods(["GET"])
+def import_unit_hint(request):
+    if not _check_import_perm(request.user):
+        return HttpResponseForbidden("无导入权限")
+
+    material_id = request.GET.get("material_id")
+    excel_unit = request.GET.get("excel_unit", "")
+    excel_qty = request.GET.get("excel_qty", "")
+
+    if not material_id:
+        return JsonResponse({"error": "缺少 material_id"}, status=400)
+
+    from apps.core.models import MaterialMaster, MaterialStatus
+
+    material = MaterialMaster.objects.filter(pk=material_id, status=MaterialStatus.ACTIVE).first()
+    if not material:
+        return JsonResponse({"error": "物资不存在"}, status=404)
+
+    from apps.core.services.units import judge_import_row_unit
+
+    qty = None
+    if excel_qty:
+        try:
+            qty = Decimal(excel_qty)
+        except (InvalidOperation, ValueError):
+            return JsonResponse({"error": "数量不是有效数字"}, status=400)
+
+    if qty is None or qty <= 0:
+        return JsonResponse(
+            {
+                "registered_unit": material.base_unit,
+                "needs_qty_confirm": False,
+                "suggested_qty": None,
+                "hint": "",
+                "remark_trace": "",
+            }
+        )
+
+    result = judge_import_row_unit(qty, excel_unit, material)
+
+    from apps.core.services.units import normalize_unit as _norm_unit
+
+    norm_excel = _norm_unit(excel_unit)
+    norm_registered = _norm_unit(material.base_unit)
+    remark_trace = ""
+    if norm_excel and norm_excel != norm_registered:
+        qty_display = str(qty)
+        remark_trace = f"表格原值：{qty_display} {excel_unit}"
+
+    return JsonResponse(
+        {
+            "registered_unit": material.base_unit,
+            "needs_qty_confirm": result["needs_qty_confirm"],
+            "suggested_qty": str(result["suggested_qty"]) if result["suggested_qty"] else None,
+            "hint": result["hint"],
+            "remark_trace": remark_trace,
+        }
+    )

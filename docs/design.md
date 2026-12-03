@@ -253,7 +253,7 @@
 | material_id | FK→material_master | **必填**：保存草稿时就必须选择物资编码。物资还没有编码的，先请计划员新建编码（信息管理员无权新建），再录入需求计划 |
 | spec_text_snapshot | varchar | 申报时的规格文字快照：**提交时由系统自动生成**，内容是所关联物资的"名称 规格型号 材质 完整标准号"（如"无缝钢管 Φ159×6 20 GB/T 8163-2018"），之后即使物资编码被修改，历史计划仍显示当时的描述；提交后锁定。草稿阶段不填，界面实时显示所关联物资的当前描述 |
 | qty | decimal | |
-| unit | varchar | |
+| unit | varchar | 计量单位：**一律是物资编码里登记的单位**（基本单位，如钢材用吨），不可选择；导入时表格里写的是其他单位的，系统只给数量折算提示，数量由导入人员确认。详见 T4 要求文档第 11 节 |
 | need_date | date | |
 | is_pressure_pipe | bool | 是否压力管道材料 |
 | pressure_pipe_grade_id | FK→dict_pressure_pipe_grade，可空 | 压力管道等级，仅 is_pressure_pipe=true 时填写 |
@@ -267,16 +267,23 @@
 > 报审相关的凭证（监理报审表、监检报告、退回意见等）作为附件挂在本条明细（`related_table='demand_plan_item'`），方便点开状态直接看到对应材料。
 
 ### 2.2a demand_plan_import_batch 需求计划Excel导入批次记录
+> 一次导入 = 一个班组 + 一个文件 = 一份需求计划草稿（文件里出现多个图号则整个文件退回，由计划员拆分后再导）。批次与草稿一对一：批次指向它生成的草稿，明细（`demand_plan_item.import_batch`）也指向批次。原始 Excel 作为"导入原始文件"类型的附件挂在批次上，任何网页角色都不能删除。
+
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | id | PK | |
 | project_id | FK→project | |
-| demand_plan_id | FK→demand_plan | |
-| source_file_name | varchar | |
-| imported_by | varchar | |
+| team_id | FK→team | 导入时选择的班组 |
+| applicant | varchar | 申报人（导入时填写） |
+| source_file_name | varchar | 原始文件名 |
+| source_sha256 | varchar(64) | 文件哈希，用于发现重复导入 |
+| imported_by | FK→user | |
 | import_date | datetime | |
-| total_rows / success_rows / fail_rows | int | |
-| error_log | text | |
+| total_rows | int | 数据行总数 |
+| imported_rows | int | 实际导入的行数 |
+| excluded_rows | int | 用户排除的行数 |
+| demand_plan_id | FK→demand_plan | 生成的那份草稿（一对一） |
+| report | JSON | 被排除的行及原因、警告汇总 |
 
 ### 2.3 demand_plan_cancellation 需求计划取消/作废记录
 | 字段 | 类型 | 说明 |
@@ -350,6 +357,8 @@
 | id | PK | |
 | procurement_plan_id | FK→procurement_plan | |
 | material_id | FK→material_master | |
+| line_no | int | 序号，保存时按页面顺序重新编号，从 1 开始 |
+| discipline | enum | 专业：土建 / 安装，取自来源需求计划的班组。预算价土建、安装可能不同，所以同一物资按专业分条汇总；同一采购计划内（物资、专业）不重复 |
 | qty_needed_total | decimal | |
 | qty_from_stock_balance | decimal | 库存平衡抵扣数量 |
 | qty_to_purchase | decimal | = qty_needed_total − qty_from_stock_balance |
@@ -795,7 +804,7 @@
 | id | PK | |
 | related_table | varchar | |
 | related_id | int | |
-| attachment_type | enum | 合同 / 厂家资质 / 质保书 / 监检报告 / 变更依据 / 送货单扫描件 / 到货照片 / 领料单扫描件 / 退料单扫描件 / 调拨单扫描件 / 盘点表扫描件 / 发票 / 微信聊天记录 / 其他 |
+| attachment_type | enum | 合同 / 厂家资质 / 质保书 / 监检报告 / 变更依据 / 送货单扫描件 / 到货照片 / 领料单扫描件 / 退料单扫描件 / 调拨单扫描件 / 盘点表扫描件 / 发票 / 微信聊天记录 / 导入原始文件 / 其他 |
 | file_name | varchar | |
 | file_url | varchar | |
 | upload_by | varchar | |

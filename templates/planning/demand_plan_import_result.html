@@ -1,0 +1,73 @@
+{% extends "core/base.html" %}
+
+{% block title %}导入结果{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <h2>导入完成</h2>
+
+    <div class="alert alert-success">
+        <h5>导入成功！</h5>
+        <p>已生成需求计划草稿 <strong>{{ plan.plan_no }}</strong>，共 {{ plan.items.count }} 行明细。</p>
+    </div>
+
+    <div class="card mb-4 p-4">
+        <div class="row">
+            <div class="col-md-6">
+                <p><strong>计划编号：</strong>{{ plan.plan_no }}</p>
+                <p><strong>班组：</strong>{{ plan.team.team_name }}</p>
+                <p><strong>图号：</strong>{{ plan.drawing.drawing_no }}</p>
+                <p><strong>申报人：</strong>{{ plan.submitted_by }}</p>
+            </div>
+            <div class="col-md-6">
+                <p><strong>明细行数：</strong>{{ plan.items.count }}</p>
+                {% if batch %}
+                <p><strong>排除行数：</strong>{{ batch.excluded_rows }}</p>
+                {% endif %}
+                <p><strong>状态：</strong><span class="badge bg-secondary">草稿</span></p>
+            </div>
+        </div>
+    </div>
+
+    {% if excluded_rows %}
+    <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h5 class="mb-0">未导入的行（{{ excluded_rows|length }} 行）</h5>
+            {% if batch %}
+            <a href="{% url 'planning:import_download_excluded' batch.pk %}" class="btn btn-sm btn-outline-primary">
+                下载未导入的行
+            </a>
+            {% endif %}
+        </div>
+        <div class="card-body">
+            <table class="table table-sm">
+                <thead>
+                    <tr>
+                        <th>原始行号</th>
+                        <th>原因</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in excluded_rows %}
+                    <tr>
+                        <td>{{ row.excel_row }}</td>
+                        <td>{{ row.reason }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="alert alert-info">
+        <strong>提示：</strong>草稿需要核对后再提交。请前往草稿编辑页检查明细内容。
+    </div>
+
+    <div class="d-flex gap-2">
+        <a href="{% url 'planning:demand_plan_edit' plan.pk %}" class="btn btn-primary">编辑草稿</a>
+        <a href="{% url 'planning:demand_plan_detail' plan.pk %}" class="btn btn-outline-primary">查看草稿</a>
+        <a href="{% url 'planning:demand_plan_list' %}" class="btn btn-secondary">返回列表</a>
+    </div>
+</div>
+{% endblock %}

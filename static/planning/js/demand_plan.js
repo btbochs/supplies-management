@@ -58,6 +58,7 @@ function insertRowBelow(btn) {
     renumberRows();
     updateDeleteButtons();
     updateMoveButtons();
+    syncPressurePipeState();
     
     // 初始化新行的搜索功能
     var searchInput = newRow.querySelector('input[name="material_search"]');

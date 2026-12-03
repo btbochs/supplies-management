@@ -1,0 +1,93 @@
+"""计量单位共用模块。
+
+提供：物资登记单位、单位规范化、折算提示计算、导入行单位判断。
+录入页、导入、服务端校验都调用此模块，不要各写一份。
+"""
+
+from decimal import ROUND_HALF_UP, Decimal
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from apps.core.models import MaterialMaster
+
+
+UNIT_ALIASES: dict[str, str] = {
+    "m": "米",
+    "t": "吨",
+    "kg": "千克",
+    "公斤": "千克",
+    "g": "克",
+    "㎡": "平方米",
+    "m²": "平方米",
+    "m2": "平方米",
+}
+
+
+def normalize_unit(unit: str | None) -> str:
+    if not unit:
+        return ""
+    unit = unit.strip()
+    if not unit:
+        return ""
+    lowered = unit.lower()
+    return UNIT_ALIASES.get(lowered, lowered)
+
+
+def get_registered_unit(material: "MaterialMaster") -> str:
+    return (material.base_unit or "").strip()
+
+
+_WEIGHT_BASE_UNITS = frozenset({"吨", "千克"})
+
+
+def compute_conversion_hint(
+    qty: Decimal,
+    excel_unit: str,
+    material: "MaterialMaster",
+) -> dict[str, Any] | None:
+    if not excel_unit or not qty:
+        return None
+    if not getattr(material, "has_theoretical_weight", False):
+        return None
+    registered = get_registered_unit(material)
+    if normalize_unit(registered) not in _WEIGHT_BASE_UNITS:
+        return None
+    conv = material.unit_conversions.filter(is_active=True).first()
+    if not conv:
+        return None
+    if normalize_unit(excel_unit) != normalize_unit(conv.site_unit):
+        return None
+    weight_kg = qty * conv.theoretical_weight_per_site_unit
+    if normalize_unit(registered) == "吨":
+        suggested = (weight_kg / 1000).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+    else:
+        suggested = weight_kg.quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+    hint = f"{qty} {excel_unit} × {conv.theoretical_weight_per_site_unit} 千克/{conv.site_unit}"
+    if normalize_unit(registered) == "吨":
+        hint += " ÷ 1000"
+    hint += f" ≈ {suggested} {registered}"
+    return {"suggested_qty": suggested, "hint": hint}
+
+
+def judge_import_row_unit(
+    qty: Decimal,
+    excel_unit: str,
+    material: "MaterialMaster",
+) -> dict[str, Any]:
+    registered = get_registered_unit(material)
+    norm_excel = normalize_unit(excel_unit)
+    norm_registered = normalize_unit(registered)
+    if not norm_excel or norm_excel == norm_registered:
+        return {"needs_qty_confirm": False, "suggested_qty": None, "hint": ""}
+    conversion = compute_conversion_hint(qty, excel_unit, material)
+    if conversion:
+        return {
+            "needs_qty_confirm": True,
+            "suggested_qty": conversion["suggested_qty"],
+            "hint": f"表格：{qty} {excel_unit} → 登记单位：{registered}；按理论重量折算约 {conversion['suggested_qty']} {registered}",
+        }
+    return {
+        "needs_qty_confirm": True,
+        "suggested_qty": None,
+        "hint": f"表格单位 {excel_unit} 与登记单位 {registered} 不一致，没有换算数据，请自行填写{registered}数",
+    }

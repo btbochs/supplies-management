@@ -53,6 +53,8 @@ function renderAttachmentList(attachments) {
       if (att.is_cancellation_evidence) {
         var cancelDate = att.cancellation_date ? ' (' + escapeHtml(att.cancellation_date) + ')' : '';
         badge = '<span class="att-badge">作废依据' + cancelDate + '</span>';
+      } else if (att.is_import_source) {
+        badge = '<span class="att-badge">导入原始文件</span>';
       }
 
       var actions = '';
@@ -66,7 +68,7 @@ function renderAttachmentList(attachments) {
         '<button class="btn-sm btn-download" data-id="' +
         att.id +
         '" title="下载">下载</button>';
-      if (att.is_cancellation_evidence) {
+      if (att.is_protected) {
         actions += '<span class="att-no-delete">不可删除</span>';
       } else if (att.can_delete) {
         actions +=

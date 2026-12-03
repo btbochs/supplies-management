@@ -19,6 +19,8 @@ from apps.attachments.registry import get_config
 from apps.attachments.services.attachment import (
     check_can_delete_evidence,
     get_attachments_for_object,
+    get_protected_group_ids,
+    is_attachment_protected,
     soft_delete_attachment,
     upload_attachment,
 )
@@ -293,26 +295,31 @@ def attachment_list(request):
     can_upload = _check_upload_perm(request.user, config)
     can_delete = bool(_user_groups(request.user) & set(config["delete_groups"])) or request.user.is_superuser
 
-    # 预查询作废依据的分组信息
-    group_ids = {str(att.group_id) for att in attachments if att.group_id}
+    # 批量查询受保护的分组编号（避免 N+1）
+    protected_group_ids = get_protected_group_ids(attachments)
+
+    # 预查询作废依据的日期信息（用于显示）
+    group_ids = {att.group_id for att in attachments if att.group_id and att.attachment_type == "change_evidence"}
     cancellation_map = {}
     if group_ids:
         from apps.planning.models import DemandPlanCancellation
 
         cancellations = DemandPlanCancellation.objects.filter(group_id__in=group_ids).order_by("record_date")
         for c in cancellations:
-            cancellation_map[str(c.group_id)] = c.record_date.strftime("%Y-%m-%d %H:%M")
+            cancellation_map[c.group_id] = c.record_date.strftime("%Y-%m-%d %H:%M")
 
     items = []
     for att in attachments:
         d = _attachment_to_dict(att)
-        is_evidence = (
-            att.group_id and att.attachment_type == "change_evidence" and str(att.group_id) in cancellation_map
-        )
-        if is_evidence:
-            d["is_cancellation_evidence"] = True
-            d["cancellation_date"] = cancellation_map[str(att.group_id)]
+        protected = is_attachment_protected(att, protected_group_ids)
+        d["is_protected"] = protected
+        if protected:
             d["can_delete"] = False
+            if att.group_id and att.attachment_type == "change_evidence":
+                d["is_cancellation_evidence"] = True
+                d["cancellation_date"] = cancellation_map.get(att.group_id, "")
+            if att.attachment_type == "import_source":
+                d["is_import_source"] = True
         else:
             d["can_delete"] = can_delete or att.uploaded_by_id == request.user.pk
         d["can_preview"] = att.mime_type in PREVIEWABLE_TYPES

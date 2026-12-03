@@ -1,0 +1,250 @@
+{% extends "core/base.html" %}
+
+{% block title %}预览导入数据{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-4">
+    <h2>预览导入数据</h2>
+
+    <div id="import-error-container" style="display:none;">
+        <div class="alert alert-danger" id="import-error-msg"></div>
+    </div>
+
+    <div class="card mb-3 p-3">
+        <div class="row">
+            <div class="col-md-3"><strong>文件：</strong>{{ filename }}</div>
+            <div class="col-md-3"><strong>图号：</strong>
+                {% for drawing, range_text in drawing_check.drawings.items %}
+                    {{ drawing }}
+                {% endfor %}
+            </div>
+            <div class="col-md-3"><strong>申报人：</strong>{{ applicant }}</div>
+            <div class="col-md-3"><strong>总行数：</strong>{{ total_rows }}</div>
+        </div>
+    </div>
+
+    <form id="import-confirm-form" method="post" action="{% url 'planning:import_confirm' staging_id %}">
+        {% csrf_token %}
+
+        {% if duplicate %}
+        <div class="alert alert-warning" id="duplicate-banner">
+            <div class="d-flex align-items-center gap-3">
+                <strong>重复文件：</strong>
+                <span>此文件已于 {{ duplicate.import_date }} 由 {{ duplicate.imported_by }} 导入过。</span>
+                <div class="form-check ms-3">
+                    <input type="checkbox" class="form-check-input" id="confirm-duplicate-checkbox" name="confirm_duplicate" value="1">
+                    <label class="form-check-label" for="confirm-duplicate-checkbox">确认重复导入</label>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="card mb-3 p-3">
+            <div class="d-flex gap-3 flex-wrap" id="summary">
+                <span class="badge bg-primary summary-badge" data-filter="all" style="cursor:pointer;">总行数: <span id="cnt-total">{{ total_rows }}</span></span>
+                <span class="badge bg-success summary-badge" data-filter="processed" style="cursor:pointer;">已匹配: <span id="cnt-matched">0</span></span>
+                <span class="badge bg-warning text-dark summary-badge" data-filter="needs_selection" style="cursor:pointer;">需选择: <span id="cnt-needs-selection">0</span></span>
+                <span class="badge bg-danger summary-badge" data-filter="unmatched" style="cursor:pointer;">未匹配: <span id="cnt-unmatched">0</span></span>
+                <span class="badge bg-secondary summary-badge" data-filter="error" style="cursor:pointer;">错误: <span id="cnt-errors">0</span></span>
+                <span class="badge bg-info summary-badge" data-filter="warning" style="cursor:pointer;">警告: <span id="cnt-warnings">0</span></span>
+                <span class="badge bg-dark summary-badge" data-filter="excluded" style="cursor:pointer;">排除: <span id="cnt-excluded">0</span></span>
+                <span class="badge bg-warning text-dark summary-badge" data-filter="needs_qty_confirm" style="cursor:pointer;">需确认数量: <span id="cnt-needs-qty-confirm">0</span></span>
+                <span class="badge bg-warning text-dark summary-badge" data-filter="needs_fix" style="cursor:pointer;">需修正: <span id="cnt-needs-fix">0</span></span>
+            </div>
+            <div class="mt-2">
+                <button type="button" class="btn btn-sm btn-outline-primary" id="apply-all-suggested-btn">全部采用折算值</button>
+            </div>
+        </div>
+
+        <div class="table-responsive" style="max-height: 60vh; overflow-y: auto;">
+            <table class="table table-sm table-bordered" id="preview-table">
+                <thead class="table-light sticky-top">
+                    <tr>
+                        <th style="width: 80px;">序号</th>
+                        <th style="min-width: 350px;">物资（名称 规格 材质 标准号）</th>
+                        <th style="width: 80px;">数量</th>
+                        <th style="width: 100px;">单位</th>
+                        <th style="width: 100px;">需用日期</th>
+                        <th style="width: 120px;">压力管道/等级</th>
+                        <th style="width: 90px;">状态</th>
+                        <th style="width: 60px;">操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in rows %}
+                    <tr class="{% if row.errors %}table-danger{% elif row.warnings %}table-warning{% elif row.match_status == 'unmatched' and not row.saved_selection %}table-danger{% elif row.match_status == 'needs_selection' and not row.saved_selection %}table-warning{% elif row.needs_qty_confirm %}table-warning{% elif row.needs_date_fix %}table-warning{% elif row.needs_qty_fix %}table-warning{% elif row.needs_pp_fix %}table-warning{% endif %} import-row"
+                        data-match-status="{{ row.match_status }}"
+                        data-excel-row="{{ row.excel_row }}"
+                        data-has-errors="{% if row.errors %}1{% else %}0{% endif %}"
+                        data-has-warnings="{% if row.warnings %}1{% else %}0{% endif %}"
+                        data-needs-qty-confirm="{% if row.needs_qty_confirm %}1{% else %}0{% endif %}"
+                        data-needs-date-fix="{% if row.needs_date_fix %}1{% else %}0{% endif %}"
+                        data-needs-qty-fix="{% if row.needs_qty_fix %}1{% else %}0{% endif %}"
+                        data-needs-pp-fix="{% if row.needs_pp_fix %}1{% else %}0{% endif %}"
+                        data-excel-unit="{{ row.excel_unit|default:'' }}"
+                        data-excel-qty="{{ row.excel_qty|default:'' }}"
+                        data-original-remark="{{ row.remark|default:'' }}"
+                        id="row-{{ row.excel_row }}">
+                        <td><span class="seq-no">{{ row.line_no }}</span><br><small class="text-muted excel-row-hint">Excel 第 {{ row.excel_row }} 行</small></td>
+                        <td class="material-cell">
+                            {% if row.errors %}
+                                <span class="text-danger">
+                                    {% for e in row.errors %}
+                                        {{ e.column }}：{{ e.error }}<br>
+                                    {% endfor %}
+                                </span>
+                            {% elif row.match_status == 'matched' %}
+                                {% with mat=row.candidates.0 %}
+                                <strong>{{ mat.name }}</strong> {{ mat.spec_model }} {{ mat.material_texture }}
+                                {% if mat.standard_no %}{{ mat.standard_no }}{% endif %}
+                                <input type="hidden" name="select_{{ row.excel_row }}" value="{{ mat.pk }}" class="selection-input" data-row="{{ row.excel_row }}">
+                                <br><small class="text-muted">{{ mat.material_code }}</small>
+                                {% endwith %}
+                            {% elif row.match_status == 'needs_selection' %}
+                                <div class="needs-selection-container">
+                                    <select name="select_{{ row.excel_row }}" class="form-select form-select-sm needs-selection" data-row="{{ row.excel_row }}">
+                                        <option value="">请选择物资...</option>
+                                        {% for c in row.candidates %}
+                                        <option value="{{ c.pk }}" {% if row.saved_selection == c.pk %}selected{% endif %}>{{ c.material_code }} - {{ c.name }} {{ c.spec_model }} {{ c.material_texture }} {{ c.standard_no }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            {% elif row.match_status == 'unmatched' %}
+                                <div class="unmatched-container" data-row="{{ row.excel_row }}">
+                                    <em class="text-danger unmatched-hint">未匹配到物资</em>
+                                    <br><small>{{ row.material_name }} {{ row.spec_model }} {{ row.texture }} {{ row.std_no }}</small>
+                                    <div class="unmatched-search-area" {% if row.saved_selection %}style="display:none;"{% endif %}>
+                                        <input type="text" class="form-control form-control-sm unmatched-search-input"
+                                               placeholder="搜索物资..." data-row="{{ row.excel_row }}"
+                                               autocomplete="off">
+                                        <div class="unmatched-dropdown" data-row="{{ row.excel_row }}" style="display:none;"></div>
+                                    </div>
+                                    <div class="unmatched-selected-area" {% if not row.saved_selection %}style="display:none;"{% endif %}>
+                                        <span class="text-success unmatched-selected-display" data-row="{{ row.excel_row }}">
+                                            {% if row.saved_material_detail %}
+                                            <strong>{{ row.saved_material_detail.material_code }}</strong> - {{ row.saved_material_detail.name }} {{ row.saved_material_detail.spec_model }} {{ row.saved_material_detail.material_texture }} {{ row.saved_material_detail.standard_no }}
+                                            {% elif row.saved_selection %}已选择物资 #{{ row.saved_selection }}{% endif %}
+                                        </span>
+                                        <button type="button" class="btn btn-sm btn-outline-danger ms-1 unmatched-clear-btn" data-row="{{ row.excel_row }}" title="清除选择">&times;</button>
+                                    </div>
+                                    <input type="hidden" name="select_{{ row.excel_row }}" value="{{ row.saved_selection|default:'' }}" class="selection-input unmatched-input" data-row="{{ row.excel_row }}">
+                                </div>
+                            {% endif %}
+                        </td>
+                        <td class="qty-cell">
+                            {{ row.qty_text|default:"（空）" }}
+                        </td>
+                        <td class="unit-cell">
+                            {% if row.needs_qty_confirm %}
+                                <strong class="text-primary">{{ row.registered_unit }}</strong>
+                                {% if row.hint %}
+                                    <small class="text-info d-block">{{ row.hint }}</small>
+                                {% endif %}
+                                {% if row.suggested_qty %}
+                                    <small class="text-muted d-block">建议数量：{{ row.suggested_qty }}</small>
+                                    <button type="button" class="btn btn-sm btn-outline-primary mt-1 apply-suggested-qty" data-row="{{ row.excel_row }}" data-suggested="{{ row.suggested_qty }}">采用折算值</button>
+                                {% endif %}
+                                <input type="number" name="qty_{{ row.excel_row }}" class="form-control form-control-sm mt-1 qty-confirm-input" data-row="{{ row.excel_row }}" step="0.0001" min="0.0001" placeholder="填写数量">
+                            {% elif row.needs_qty_fix %}
+                                <small class="text-warning d-block">数量有误，请重新填写</small>
+                                <input type="number" name="qty_{{ row.excel_row }}" class="form-control form-control-sm mt-1 qty-fix-input" data-row="{{ row.excel_row }}" step="0.0001" min="0.0001" placeholder="填写数量">
+                            {% else %}
+                                {{ row.registered_unit }}
+                                <input type="hidden" name="qty_{{ row.excel_row }}" value="{{ row.excel_qty }}">
+                            {% endif %}
+                        </td>
+                        <td class="date-cell">
+                            {% if row.needs_date_fix %}
+                                <small class="text-warning d-block">原值：{{ row.need_date_text|default:"（空）" }}</small>
+                                <input type="date" name="date_{{ row.excel_row }}"
+                                       class="form-control form-control-sm date-fix-input"
+                                       data-row="{{ row.excel_row }}">
+                            {% else %}
+                                {{ row.need_date_text }}
+                                <input type="hidden" name="date_{{ row.excel_row }}" value="{{ row.need_date }}">
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if row.needs_pp_fix %}
+                                <div class="pp-fix-area" data-row="{{ row.excel_row }}">
+                                    <small class="text-warning d-block">
+                                        原值：压力管道={{ row.pp_original_text|default:"（空）" }}，等级={{ row.grade_original_text|default:"（空）" }}
+                                    </small>
+                                    <div class="btn-group btn-group-sm mt-1" role="group">
+                                        <input type="radio" name="pp_{{ row.excel_row }}" value="是"
+                                               class="btn-check pp-radio" id="pp-yes-{{ row.excel_row }}"
+                                               data-row="{{ row.excel_row }}" autocomplete="off">
+                                        <label class="btn btn-outline-danger" for="pp-yes-{{ row.excel_row }}">是</label>
+                                        <input type="radio" name="pp_{{ row.excel_row }}" value="否"
+                                               class="btn-check pp-radio" id="pp-no-{{ row.excel_row }}"
+                                               data-row="{{ row.excel_row }}" autocomplete="off">
+                                        <label class="btn btn-outline-secondary" for="pp-no-{{ row.excel_row }}">否</label>
+                                    </div>
+                                    <select name="grade_{{ row.excel_row }}"
+                                            class="form-select form-select-sm mt-1 pp-grade-select"
+                                            data-row="{{ row.excel_row }}" disabled>
+                                        <option value="">请选择等级...</option>
+                                        {% for g in grades %}
+                                        <option value="{{ g.grade_code }}" data-docs="{{ g.default_required_documents }}">{{ g.grade_name }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            {% else %}
+                                {% if row.is_pressure_pipe %}
+                                    是 {% if row.grade_code %}({{ row.grade_code }}){% endif %}
+                                {% else %}
+                                    否
+                                {% endif %}
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="badge status-badge {% if row.errors %}bg-danger{% elif row.match_status == 'matched' and not row.needs_qty_confirm and not row.needs_qty_fix and not row.needs_date_fix and not row.needs_pp_fix or row.saved_selection and not row.needs_qty_confirm and not row.needs_qty_fix and not row.needs_date_fix and not row.needs_pp_fix %}bg-success{% elif row.needs_qty_confirm or row.needs_qty_fix or row.needs_date_fix or row.needs_pp_fix %}bg-warning text-dark{% elif row.match_status == 'needs_selection' %}bg-warning text-dark{% elif row.match_status == 'unmatched' %}bg-danger{% endif %}"
+                                  id="status-{{ row.excel_row }}"
+                                  data-row="{{ row.excel_row }}">
+                                {% if row.errors %}错误{% elif row.needs_qty_confirm %}需确认数量{% elif row.needs_qty_fix %}需修正{% elif row.needs_date_fix %}需修正{% elif row.needs_pp_fix %}需修正{% elif row.match_status == 'matched' or row.saved_selection %}已处理{% elif row.match_status == 'needs_selection' %}需选择{% elif row.match_status == 'unmatched' %}未匹配{% endif %}
+                            </span>
+                            {% if row.warnings %}
+                                <br><small class="text-warning">
+                                    {% for w in row.warnings %}{{ w.warning }}<br>{% endfor %}
+                                </small>
+                            {% endif %}
+                            <div class="remark-trace-display" data-row="{{ row.excel_row }}">
+                                {% if row.remark_trace %}
+                                <br><small class="text-info" title="确认导入后将写入备注列">将写入备注：{{ row.remark_trace }}</small>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td>
+                            <div class="form-check">
+                                <input type="checkbox" name="exclude_{{ row.excel_row }}" value="1"
+                                       class="form-check-input exclude-checkbox" data-row="{{ row.excel_row }}"
+                                       {% if row.saved_excluded %}checked{% endif %}>
+                                <label class="form-check-label"><small>排除</small></label>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div class="d-flex gap-2 mt-3 align-items-center">
+            <button type="submit" class="btn btn-primary" id="confirm-btn">确认导入</button>
+            <span id="confirm-hint" class="text-danger ms-2" style="display:none;"></span>
+            <a href="{% url 'planning:import_upload' %}" class="btn btn-secondary ms-auto">返回重新上传</a>
+        </div>
+    </form>
+</div>
+
+<script>
+    var IMPORT_PREVIEW_CONFIG = {
+        confirmUrl: "{% url 'planning:import_confirm' staging_id %}",
+        resultBaseUrl: "{% url 'planning:import_result' 0 %}",
+        searchApiUrl: "{% url 'planning:material_search_api' %}",
+        unitHintUrl: "{% url 'planning:import_unit_hint' %}",
+        csrfToken: "{{ csrf_token }}",
+        hasDuplicate: {% if duplicate %}true{% else %}false{% endif %},
+    };
+</script>
+<script src="/static/planning/js/import_preview.js"></script>
+{% endblock %}

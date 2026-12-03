@@ -1,0 +1,48 @@
+{% extends "core/base.html" %}
+
+{% block title %}导入被拒绝{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <h2>文件被拒绝</h2>
+
+    <div class="alert alert-danger">
+        <h5>一份需求计划只能对应一个图号，请拆分成多个文件后分别导入。</h5>
+    </div>
+
+    <div class="card p-4 mb-4">
+        <h5>检测到以下图号：</h5>
+        <table class="table table-sm">
+            <thead>
+                <tr>
+                    <th>图号</th>
+                    <th>行号范围</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for drawing, range_text in drawing_check.drawings.items %}
+                <tr>
+                    <td>{{ drawing }}</td>
+                    <td>{{ range_text }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if drawing_check.errors %}
+    <div class="alert alert-warning">
+        <ul class="mb-0">
+            {% for err in drawing_check.errors %}
+            <li>{{ err }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+
+    <div class="d-flex gap-2">
+        <a href="{% url 'planning:import_upload' %}" class="btn btn-primary">返回重新上传</a>
+        <a href="{% url 'planning:demand_plan_list' %}" class="btn btn-secondary">返回列表</a>
+    </div>
+</div>
+{% endblock %}

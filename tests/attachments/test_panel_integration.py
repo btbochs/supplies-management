@@ -347,7 +347,7 @@ class TestAttachmentPanelIntegration:
         assert response.status_code == 403
         data = response.json()
         assert "error" in data
-        assert "不可删除" in data["error"] or "作废依据" in data["error"]
+        assert "不可删除" in data["error"] or "受保护" in data["error"]
 
         # 附件不应被删除
         att.refresh_from_db()
