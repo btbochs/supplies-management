@@ -357,6 +357,8 @@
 | id | PK | |
 | procurement_plan_id | FK→procurement_plan | |
 | material_id | FK→material_master | |
+| line_no | int | 序号，保存时按页面顺序重新编号，从 1 开始 |
+| discipline | enum | 专业：土建 / 安装，取自来源需求计划的班组。预算价土建、安装可能不同，所以同一物资按专业分条汇总；同一采购计划内（物资、专业）不重复 |
 | qty_needed_total | decimal | |
 | qty_from_stock_balance | decimal | 库存平衡抵扣数量 |
 | qty_to_purchase | decimal | = qty_needed_total − qty_from_stock_balance |
