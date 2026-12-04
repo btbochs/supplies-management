@@ -347,9 +347,11 @@
 | project_id | FK→project | |
 | created_by | varchar | |
 | create_date | date | |
-| status | enum | 草稿 / 已上报集团 / 已完成采购（仅进度标记） |
-| group_system_procurement_no | varchar，可空 | |
+| status | enum | 草稿 / 已上报集团 / 已完成采购（仅进度标记）/ 已作废 |
+| group_system_procurement_no | varchar，可空 | 已上报后仍可修改（状态跟踪字段，记录修改人和时间） |
 | remark | text | |
+| void_reason | text | 作废原因，作废时必填 |
+| voided_by / voided_at | FK→user / datetime | 作废人、作废时间。不单独建作废记录表 |
 
 ### 3.2 procurement_plan_item 采购计划明细
 | 字段 | 类型 | 说明 |
@@ -373,7 +375,7 @@
 | id | PK | |
 | procurement_plan_item_id | FK→procurement_plan_item | |
 | demand_plan_item_id | FK→demand_plan_item | |
-| allocated_qty | decimal | |
+| allocated_qty | decimal | 纳入数量：这条需求明细有多少数量被纳入这条采购明细（页面上叫"纳入数量"，业务上也叫"分摊"）。作用：①防止同一需求被重复采购（需求数量 − 已纳入 = 待汇总）；②一条采购明细来自多个班组、图号时，记录各占多少，用于追溯和采购盈亏分析 |
 
 ### 3.4 stock_balance_record 库存平衡记录
 | 字段 | 类型 | 说明 |
