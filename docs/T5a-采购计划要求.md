@@ -108,7 +108,7 @@
 | 选择需求页（新建） | `/procurement/plan/new/` | 计划员、信息管理员 |
 | 追加来源页 | `/procurement/plan/<id>/add/` | 选择需求页的追加模式，并入这份草稿 |
 | 编辑页（草稿） | `/procurement/plan/<id>/edit/` | |
-| 详情页 | `/procurement/plan/<id>/` | 已上报及以后；草稿也可以查看 |
+| 详情页 | `/procurement/plan/<id>/` | 已上报及以后；草稿对计划员、信息管理员也可以查看（草稿时提供"去编辑"入口），仓库管理员看不到草稿 |
 | 标记已上报 | `/procurement/plan/<id>/report/`（POST） | **在编辑页顶部点按钮，弹出确认框**（可填集团系统编号），不做成单独页面 |
 | 标记已完成 | `/procurement/plan/<id>/complete/`（POST） | 详情页按钮 |
 | 作废 | `/procurement/plan/<id>/void/`（POST） | 详情页按钮，确认框，原因必填 |
@@ -128,6 +128,7 @@
 
 - 仓库管理员直接访问选择需求页、追加来源页、编辑页、所有状态流转和删除地址，返回 403；
 - 其他项目的采购计划，通过地址访问返回 404；
+- **仓库管理员看不到草稿**：列表里不显示草稿，直接访问草稿的详情、导出等地址返回 404（草稿还没有上报，仓库用不到；与需求计划草稿的处理一致）；
 - 页面术语统一叫"纳入数量"，不出现"分摊"。
 
 ### A.4 测试（缺一不可）
@@ -142,4 +143,10 @@
 2. 选择需求页 + 追加来源页 + 编辑页；
 3. 状态流转 + 删除草稿 + 导出 Excel；
 4. 附件 + e2e。
+
+### A.6 文件位置约定（与现有的 planning、attachments 保持一致）
+
+- 模板：`templates/procurement/`；静态文件：`static/procurement/js/`；
+- 测试：`tests/procurement/`；e2e：`tests/e2e/test_procurement_plan.py`；jsdom：`tests/js/procurement_plan.test.js`；
+- 权限判断复用项目已有的角色检查函数和集中权限配置，不要另写一套，也不要只用 Django 的 `@permission_required`。
 

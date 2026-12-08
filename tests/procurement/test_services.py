@@ -526,6 +526,13 @@ class TestVoidPlan:
         with pytest.raises(ProcurementPlanError, match="作废原因不能为空"):
             void_plan(plan, "", planner_user)
 
+    def test_rejects_whitespace_only_reason(self, project, submitted_demand_plan, planner_user):
+        item = submitted_demand_plan.items.first()
+        plan = create_procurement_plan_from_demands(project, planner_user, [item.pk])
+        mark_reported(plan, user=planner_user)
+        with pytest.raises(ProcurementPlanError, match="作废原因不能为空"):
+            void_plan(plan, "   ", planner_user)
+
     def test_void_allows_new_procurement_plan_for_same_demands(self, project, submitted_demand_plan, planner_user):
         item = submitted_demand_plan.items.first()
         plan = create_procurement_plan_from_demands(project, planner_user, [item.pk])
