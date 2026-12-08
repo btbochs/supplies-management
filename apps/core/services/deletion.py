@@ -27,6 +27,7 @@ DELETE_PERMISSIONS: dict[str, list[str]] = {
     "StandardReference": [PLANNER],
     "DictPressurePipeGrade": [PLANNER],
     "DemandPlan": [PLANNER, INFO_ADMIN],
+    "ProcurementPlan": [PLANNER, INFO_ADMIN],
 }
 
 UNDELETABLE_MODELS = {
@@ -106,6 +107,10 @@ def _check_business_status(obj: Model) -> None:
         status = getattr(obj, "status", None)
         if status and status != "draft":
             raise ValueError("已提交或已作废的需求计划不可删除")
+    if model_name == "ProcurementPlan":
+        status = getattr(obj, "status", None)
+        if status and status != "draft":
+            raise ValueError("已上报、已完成或已作废的采购计划不可删除")
 
 
 def _check_references(obj: Model) -> None:
@@ -193,6 +198,22 @@ def _build_snapshot(obj: Model) -> dict:
         snapshot = {"grade_code": obj.grade_code, "grade_name": obj.grade_name}
     elif model_name == "Project":
         snapshot = {"project_name": obj.project_name, "project_code": obj.project_code}
+    elif model_name == "ProcurementPlan":
+        items_data = []
+        for item in obj.items.all():
+            items_data.append(
+                {
+                    "material_code": item.material.material_code if item.material else None,
+                    "qty_needed_total": str(item.qty_needed_total),
+                    "discipline": item.get_discipline_display(),
+                }
+            )
+        snapshot = {
+            "plan_no": obj.plan_no,
+            "status": obj.get_status_display(),
+            "item_count": obj.items.count(),
+            "items": items_data,
+        }
     return snapshot
 
 
@@ -204,6 +225,8 @@ def _get_object_name(obj: Model) -> str:
     if model_name == "MaterialMaster":
         return f"{verbose} {obj.material_code} {obj.name}"
     if model_name == "DemandPlan":
+        return f"{verbose} {obj.plan_no}"
+    if model_name == "ProcurementPlan":
         return f"{verbose} {obj.plan_no}"
     if model_name == "Supplier":
         return f"{verbose} {obj.supplier_name}"
