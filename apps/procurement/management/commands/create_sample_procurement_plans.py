@@ -4,8 +4,8 @@ from django.contrib.auth.models import User
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from apps.core.models import MaterialMaster, Project
-from apps.planning.models import DemandPlanItem
+from apps.core.models import Project
+from apps.planning.services.demand_plan import get_valid_items
 from apps.procurement.services.procurement_plan import (
     create_procurement_plan_from_demands,
     mark_completed,
@@ -46,10 +46,7 @@ class Command(BaseCommand):
             raise CommandError(f"用户 {username} 不存在")
 
         demand_items = list(
-            DemandPlanItem.objects.filter(
-                demand_plan__project=project,
-                demand_plan__status="submitted",
-            ).select_related("demand_plan", "material")[:10]
+            get_valid_items(project=project).select_related("demand_plan", "material")[:10]
         )
 
         if len(demand_items) < 3:
