@@ -1,0 +1,116 @@
+{% extends "core/base.html" %}
+{% load static %}
+
+{% block title %}采购计划{% endblock %}
+
+{% block content %}
+<div class="action-bar">
+    <h2 style="margin: 0; font-size: var(--font-size-xl);">采购计划</h2>
+    <div class="action-bar-spacer"></div>
+</div>
+
+<form method="get" class="filter-form" style="display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; align-items: end;">
+    <div>
+        <label style="display: block; font-size: 12px; color: var(--color-text-muted);">状态</label>
+        <select name="status" style="padding: 6px 8px; border: 1px solid var(--color-border); border-radius: 4px;">
+            <option value="">全部</option>
+            {% for value, label in statuses %}
+            <option value="{{ value }}" {% if status_filter == value %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div>
+        <label style="display: block; font-size: 12px; color: var(--color-text-muted);">创建人</label>
+        <select name="created_by" style="padding: 6px 8px; border: 1px solid var(--color-border); border-radius: 4px;">
+            <option value="">全部</option>
+            {% for creator in creators %}
+            <option value="{{ creator.id }}" {% if created_by_filter == creator.id|stringformat:"s" %}selected{% endif %}>{{ creator.username }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div>
+        <label style="display: block; font-size: 12px; color: var(--color-text-muted);">计划编号</label>
+        <input type="text" name="plan_no" value="{{ plan_no_filter }}" placeholder="模糊搜索" style="padding: 6px 8px; border: 1px solid var(--color-border); border-radius: 4px; width: 120px;">
+    </div>
+    <div>
+        <label style="display: block; font-size: 12px; color: var(--color-text-muted);">集团系统编号</label>
+        <input type="text" name="group_system_no" value="{{ group_system_no_filter }}" placeholder="模糊搜索" style="padding: 6px 8px; border: 1px solid var(--color-border); border-radius: 4px; width: 120px;">
+    </div>
+    <div>
+        <label style="display: block; font-size: 12px; color: var(--color-text-muted);">创建日期起</label>
+        <input type="date" name="date_from" value="{{ date_from_filter }}" style="padding: 6px 8px; border: 1px solid var(--color-border); border-radius: 4px;">
+    </div>
+    <div>
+        <label style="display: block; font-size: 12px; color: var(--color-text-muted);">创建日期止</label>
+        <input type="date" name="date_to" value="{{ date_to_filter }}" style="padding: 6px 8px; border: 1px solid var(--color-border); border-radius: 4px;">
+    </div>
+    <div>
+        <button type="submit" class="btn btn-primary btn-sm">筛选</button>
+        <a href="{% url 'procurement:plan_list' %}" class="btn btn-outline-secondary btn-sm">重置</a>
+    </div>
+</form>
+
+<table>
+    <thead>
+        <tr>
+            <th>计划编号</th>
+            <th>状态</th>
+            <th>集团系统编号</th>
+            <th>创建人</th>
+            <th>创建日期</th>
+            <th>备注</th>
+            <th>操作</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for plan in plans %}
+        <tr>
+            <td>
+                {% if plan.is_draft %}
+                <a href="{% url 'procurement:plan_detail' plan.pk %}">{{ plan.plan_no }}</a>
+                {% else %}
+                <a href="{% url 'procurement:plan_detail' plan.pk %}">{{ plan.plan_no }}</a>
+                {% endif %}
+            </td>
+            <td>
+                <span class="status-badge status-badge-{{ plan.status }}">
+                    {{ plan.get_status_display }}
+                </span>
+            </td>
+            <td>{{ plan.group_system_no|default:"—" }}</td>
+            <td>{{ plan.created_by.username }}</td>
+            <td>{{ plan.create_date|date:"Y-m-d" }}</td>
+            <td>{{ plan.remark|default:"—" }}</td>
+            <td>
+                <a href="{% url 'procurement:plan_detail' plan.pk %}" class="btn btn-sm">查看</a>
+            </td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="7" style="text-align: center; color: var(--color-text-muted); padding: 40px;">
+                暂无采购计划
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+{% if plans.has_other_pages %}
+<div class="pagination">
+    {% if plans.has_previous %}
+    <a href="?page={{ plans.previous_page_number }}{% for key, value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}">&lt; 上一页</a>
+    {% endif %}
+    {% for num in plans.paginator.page_range %}
+    {% if num == plans.number %}
+    <span class="current">{{ num }}</span>
+    {% elif num > plans.number|add:"-5" and num < plans.number|add:"5" %}
+    <a href="?page={{ num }}{% for key, value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}">{{ num }}</a>
+    {% endif %}
+    {% endfor %}
+    {% if plans.has_next %}
+    <a href="?page={{ plans.next_page_number }}{% for key, value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}">下一页 &gt;</a>
+    {% endif %}
+    <span style="color: var(--color-text-muted); font-size: var(--font-size-sm);">共 {{ plans.paginator.count }} 条</span>
+</div>
+{% endif %}
+{% endblock %}

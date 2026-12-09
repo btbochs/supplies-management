@@ -177,3 +177,18 @@ def draft_demand_plan(project, team_civil, drawing, planner_user, material):
         need_date=date(2026, 12, 1),
     )
     return plan
+
+
+@pytest.fixture
+def user(db):
+    return User.objects.create_user(username="test_user_t5a", password="test123", is_staff=True)
+
+
+@pytest.fixture
+def user2(db):
+    return User.objects.create_user(username="test_user2_t5a", password="test123", is_staff=True)
+
+
+@pytest.fixture
+def demand_plan_item(submitted_demand_plan, material):
+    return submitted_demand_plan.items.first()
