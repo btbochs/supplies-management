@@ -1,0 +1,192 @@
+{% extends "core/base.html" %}
+
+{% block title %}{% if is_add_mode %}追加来源{% else %}选择需求明细{% endif %} - 采购计划{% endblock %}
+
+{% block extra_css %}
+<style>
+    .filter-form {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 16px;
+        align-items: end;
+    }
+    .filter-form .filter-field label {
+        display: block;
+        font-size: var(--font-size-sm);
+        color: var(--color-text-muted);
+        margin-bottom: 2px;
+    }
+    .filter-form .filter-field select,
+    .filter-form .filter-field input {
+        padding: 6px 8px;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        font-size: var(--font-size-base);
+        font-family: inherit;
+    }
+    .filter-actions {
+        display: flex;
+        gap: 8px;
+        align-items: end;
+    }
+    .text-right {
+        text-align: right;
+    }
+    .material-sub {
+        color: var(--color-text-muted);
+        font-size: var(--font-size-sm);
+    }
+    .empty-message {
+        text-align: center;
+        color: var(--color-text-muted);
+        padding: 40px;
+    }
+    .form-actions {
+        margin-top: 16px;
+        display: flex;
+        gap: 8px;
+    }
+    .error-banner {
+        background: #f8d7da;
+        border: 1px solid #f5c6cb;
+        border-radius: var(--radius-md);
+        padding: var(--spacing-md);
+        margin-bottom: var(--spacing-md);
+        color: var(--color-danger);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="action-bar">
+    <h2 style="margin: 0; font-size: var(--font-size-xl);">
+        {% if is_add_mode %}追加来源到 {{ plan.plan_no }}{% else %}选择需求明细{% endif %}
+    </h2>
+    <div class="action-bar-spacer"></div>
+    <a href="{% if is_add_mode %}{% url 'procurement:plan_edit' plan.pk %}{% else %}{% url 'procurement:plan_list' %}{% endif %}" class="btn">取消</a>
+</div>
+
+{% if error %}
+<div class="error-banner">{{ error }}</div>
+{% endif %}
+
+<form method="get" class="filter-form">
+    <div class="filter-field">
+        <label>班组</label>
+        <select name="team">
+            <option value="">全部</option>
+            {% for team in teams %}
+            <option value="{{ team.team_name }}" {% if team.team_name == team_filter %}selected{% endif %}>{{ team.team_name }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="filter-field">
+        <label>专业</label>
+        <select name="discipline">
+            <option value="">全部</option>
+            {% for value, label in disciplines %}
+            <option value="{{ value }}" {% if value == discipline_filter %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="filter-field">
+        <label>图号</label>
+        <input type="text" name="drawing" value="{{ drawing_filter }}" placeholder="模糊搜索" style="width: 120px;">
+    </div>
+    <div class="filter-field">
+        <label>物资</label>
+        <input type="text" name="material" value="{{ material_filter }}" placeholder="名称/规格/编码" style="width: 140px;">
+    </div>
+    <div class="filter-field">
+        <label>需用日期起</label>
+        <input type="date" name="date_from" value="{{ date_from_filter }}">
+    </div>
+    <div class="filter-field">
+        <label>需用日期止</label>
+        <input type="date" name="date_to" value="{{ date_to_filter }}">
+    </div>
+    <div class="filter-actions">
+        <button type="submit" class="btn btn-primary btn-sm">筛选</button>
+        <a href="?" class="btn btn-sm">重置</a>
+    </div>
+</form>
+
+<form method="post">
+    {% csrf_token %}
+
+    {% if pending_items %}
+    <table>
+        <thead>
+            <tr>
+                <th style="width: 40px; text-align: center;">
+                    <input type="checkbox" id="select-all" title="全选">
+                </th>
+                <th>需求计划编号</th>
+                <th>班组</th>
+                <th>专业</th>
+                <th>图号</th>
+                <th>物资</th>
+                <th>单位</th>
+                <th class="text-right">需求数量</th>
+                <th class="text-right">已汇总</th>
+                <th class="text-right">待汇总</th>
+                <th>需用日期</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in pending_items %}
+            <tr>
+                <td style="text-align: center;">
+                    {% if not row.discipline %}
+                    <input type="checkbox" disabled title="班组未设置专业，无法选择">
+                    {% else %}
+                    <input type="checkbox" name="selected_items" value="{{ row.demand_item.id }}" class="item-checkbox">
+                    {% endif %}
+                </td>
+                <td>{{ row.plan.plan_no }}</td>
+                <td>{{ row.team.team_name }}</td>
+                <td>{{ row.discipline|default:"—" }}</td>
+                <td>{% if row.drawing %}{{ row.drawing.drawing_no }}{% else %}—{% endif %}</td>
+                <td>
+                    {{ row.demand_item.material.name }}
+                    <span class="material-sub">{{ row.demand_item.material.spec_model }}</span>
+                </td>
+                <td>{{ row.demand_item.material.unit }}</td>
+                <td class="text-right">{{ row.demand_item.qty }}</td>
+                <td class="text-right">{{ row.qty_allocated }}</td>
+                <td class="text-right" style="font-weight: 600;">{{ row.qty_pending }}</td>
+                <td>{{ row.demand_item.need_date|date:"Y-m-d" }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <div class="form-actions">
+        <button type="submit" class="btn {% if is_add_mode %}btn-primary{% else %}btn-success{% endif %}">
+            {% if is_add_mode %}追加到采购计划{% else %}生成采购计划{% endif %}
+        </button>
+        <a href="{% if is_add_mode %}{% url 'procurement:plan_edit' plan.pk %}{% else %}{% url 'procurement:plan_list' %}{% endif %}" class="btn">取消</a>
+    </div>
+    {% else %}
+    <div class="empty-message">暂无可汇总的需求明细</div>
+    <a href="{% url 'procurement:plan_list' %}" class="btn btn-primary">返回列表</a>
+    {% endif %}
+</form>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+    var selectAll = document.getElementById('select-all');
+    if (selectAll) {
+        selectAll.addEventListener('change', function() {
+            var checkboxes = document.querySelectorAll('.item-checkbox');
+            for (var i = 0; i < checkboxes.length; i++) {
+                checkboxes[i].checked = selectAll.checked;
+            }
+        });
+    }
+})();
+</script>
+{% endblock %}

@@ -37,17 +37,15 @@ class Command(BaseCommand):
 
         try:
             project = Project.objects.get(project_code=project_code)
-        except Project.DoesNotExist:
-            raise CommandError(f"项目 {project_code} 不存在")
+        except Project.DoesNotExist as e:
+            raise CommandError(f"项目 {project_code} 不存在") from e
 
         try:
             user = User.objects.get(username=username)
-        except User.DoesNotExist:
-            raise CommandError(f"用户 {username} 不存在")
+        except User.DoesNotExist as e:
+            raise CommandError(f"用户 {username} 不存在") from e
 
-        demand_items = list(
-            get_valid_items(project=project).select_related("demand_plan", "material")[:10]
-        )
+        demand_items = list(get_valid_items(project=project).select_related("demand_plan", "material")[:10])
 
         if len(demand_items) < 3:
             raise CommandError(
@@ -102,4 +100,4 @@ class Command(BaseCommand):
                 self.stdout.write(self.style.SUCCESS(f"创建已作废计划: {plan4.plan_no}"))
 
         self.stdout.write(self.style.SUCCESS("\n测试数据生成完成！"))
-        self.stdout.write(f"请访问: http://127.0.0.1:8000/procurement/plan/")
+        self.stdout.write("请访问: http://127.0.0.1:8000/procurement/plan/")

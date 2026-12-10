@@ -77,14 +77,14 @@ class TestProcurementPlanListView:
         session["current_project_id"] = project.id
         session.save()
 
-        draft = ProcurementPlan.objects.create(project=project, created_by=user, status=ProcurementPlanStatus.DRAFT)
-        reported = ProcurementPlan.objects.create(
+        ProcurementPlan.objects.create(project=project, created_by=user, status=ProcurementPlanStatus.DRAFT)
+        ProcurementPlan.objects.create(
             project=project, created_by=user, status=ProcurementPlanStatus.REPORTED
         )
-        completed = ProcurementPlan.objects.create(
+        ProcurementPlan.objects.create(
             project=project, created_by=user, status=ProcurementPlanStatus.COMPLETED
         )
-        voided = ProcurementPlan.objects.create(project=project, created_by=user, status=ProcurementPlanStatus.VOIDED)
+        ProcurementPlan.objects.create(project=project, created_by=user, status=ProcurementPlanStatus.VOIDED)
 
         response = client.get(reverse("procurement:plan_list"))
         content = response.content.decode("utf-8")
@@ -199,7 +199,7 @@ class TestProcurementPlanListView:
         session.save()
 
         # 创建 60 个计划
-        for i in range(60):
+        for _i in range(60):
             ProcurementPlan.objects.create(project=project, created_by=user, status=ProcurementPlanStatus.REPORTED)
 
         # 第一页应该有 50 条
@@ -288,7 +288,7 @@ class TestProcurementPlanDetailView:
 
         plan = ProcurementPlan.objects.create(project=project, created_by=user, status=ProcurementPlanStatus.REPORTED)
 
-        item = ProcurementPlanItem.objects.create(
+        ProcurementPlanItem.objects.create(
             procurement_plan=plan,
             line_no=1,
             material=material,
@@ -330,7 +330,7 @@ class TestProcurementPlanDetailView:
             qty_to_purchase=100,
         )
 
-        link = ProcurementPlanItemDemandLink.objects.create(
+        ProcurementPlanItemDemandLink.objects.create(
             procurement_plan_item=item, demand_plan_item=demand_plan_item, allocated_qty=100
         )
 

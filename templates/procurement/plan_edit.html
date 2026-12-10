@@ -1,0 +1,291 @@
+{% extends "core/base.html" %}
+
+{% block title %}编辑采购计划 - {{ plan.plan_no }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .plan-header {
+        background: var(--color-bg-secondary);
+        padding: 16px;
+        border-radius: var(--radius-md);
+        margin-bottom: 16px;
+    }
+    .plan-header table {
+        width: 100%;
+        border: none;
+    }
+    .plan-header td {
+        padding: 4px 8px;
+        border: none;
+        white-space: normal;
+    }
+    .plan-header .label-cell {
+        width: 120px;
+        font-weight: 600;
+    }
+    .section-title {
+        margin: 24px 0 12px;
+        font-size: var(--font-size-base);
+        font-weight: 600;
+    }
+    .error-banner {
+        background: #f8d7da;
+        border: 1px solid #f5c6cb;
+        border-radius: var(--radius-md);
+        padding: var(--spacing-md);
+        margin-bottom: var(--spacing-md);
+        color: var(--color-danger);
+    }
+    .source-section {
+        display: none;
+    }
+    .source-section.expanded {
+        display: table-row;
+    }
+    .toggle-btn {
+        cursor: pointer;
+        user-select: none;
+        padding: 4px 8px;
+        border-radius: var(--radius-sm);
+        background: var(--color-primary-light, #e7f3ff);
+        color: var(--color-primary);
+        font-size: var(--font-size-sm);
+        border: none;
+    }
+    .toggle-btn:hover {
+        background: var(--color-primary);
+        color: white;
+    }
+    .source-table {
+        width: 100%;
+        margin: 0;
+        border: none;
+        background: var(--color-bg-secondary);
+    }
+    .source-table th {
+        background: var(--color-bg-muted);
+        font-size: var(--font-size-sm);
+        position: static;
+    }
+    .source-table td {
+        font-size: var(--font-size-table);
+    }
+    .qty-input {
+        width: 90px;
+        text-align: right;
+        padding: 3px 6px;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-sm);
+        font-size: var(--font-size-table);
+        font-family: inherit;
+    }
+    .qty-input:focus {
+        outline: none;
+        border-color: var(--color-primary);
+    }
+    .max-hint {
+        font-size: var(--font-size-sm);
+        color: var(--color-text-muted);
+    }
+    .remark-textarea {
+        width: 100%;
+        min-height: 36px;
+        padding: 4px 8px;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-sm);
+        font-size: var(--font-size-table);
+        font-family: inherit;
+        resize: vertical;
+    }
+    .remark-textarea:focus {
+        outline: none;
+        border-color: var(--color-primary);
+    }
+    .form-actions {
+        margin-top: 16px;
+        display: flex;
+        gap: 8px;
+    }
+    .text-right {
+        text-align: right;
+    }
+    .empty-message {
+        text-align: center;
+        color: var(--color-text-muted);
+        padding: 40px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="action-bar">
+    <h2 style="margin: 0; font-size: var(--font-size-xl);">编辑采购计划</h2>
+    <span class="status-badge status-badge-draft">草稿</span>
+    <div class="action-bar-spacer"></div>
+    <button type="submit" form="edit-form" class="btn btn-primary">保存草稿</button>
+    <a href="{% url 'procurement:plan_detail' plan.pk %}" class="btn">查看详情</a>
+    <a href="{% url 'procurement:plan_list' %}" class="btn">返回列表</a>
+</div>
+
+{% if error %}
+<div class="error-banner">{{ error }}</div>
+{% endif %}
+
+<div class="plan-header">
+    <table>
+        <tr>
+            <td class="label-cell">计划编号</td>
+            <td>{{ plan.plan_no }}</td>
+            <td class="label-cell">项目</td>
+            <td>{{ plan.project.project_name }}</td>
+        </tr>
+        <tr>
+            <td class="label-cell">创建人</td>
+            <td>{{ plan.created_by.username }}</td>
+            <td class="label-cell">创建日期</td>
+            <td>{{ plan.create_date|date:"Y-m-d" }}</td>
+        </tr>
+        <tr>
+            <td class="label-cell">备注</td>
+            <td colspan="3">
+                <input type="text" form="edit-form" name="plan_remark" value="{{ plan.remark }}"
+                       class="form-control" placeholder="采购计划备注" style="width: 100%;">
+            </td>
+        </tr>
+    </table>
+</div>
+
+<form id="edit-form" method="post">
+    {% csrf_token %}
+
+    <h3 class="section-title">采购明细</h3>
+
+    {% if items_with_allocations %}
+    <table>
+        <thead>
+            <tr>
+                <th style="width: 40px;">序号</th>
+                <th>物资编码</th>
+                <th>物资名称</th>
+                <th>规格型号</th>
+                <th>材质</th>
+                <th>标准号</th>
+                <th>专业</th>
+                <th>单位</th>
+                <th class="text-right">需求汇总数量</th>
+                <th class="text-right">需采购数量</th>
+                <th>来源</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item_data in items_with_allocations %}
+            {% with item=item_data.item allocations=item_data.allocations alloc_max_list=item_data.alloc_max_list %}
+            <tr>
+                <td>{{ item.line_no }}</td>
+                <td>{{ item.material.material_code }}</td>
+                <td>{{ item.material.name }}</td>
+                <td>{{ item.material.spec_model }}</td>
+                <td>{{ item.material.material_texture }}</td>
+                <td>{{ item.material.standard_reference.standard_no|default:"—" }}</td>
+                <td>{{ item.get_discipline_display }}</td>
+                <td>{{ item.unit }}</td>
+                <td class="text-right">{{ item.qty_needed_total }}</td>
+                <td class="text-right">{{ item.qty_to_purchase }}</td>
+                <td>
+                    {% if allocations %}
+                    <button type="button" class="toggle-btn" onclick="toggleSource(this, {{ item.id }})">
+                        {{ allocations|length }} 条来源
+                    </button>
+                    {% else %}
+                    —
+                    {% endif %}
+                </td>
+            </tr>
+
+            {% if allocations %}
+            <tr class="source-section" id="source-{{ item.id }}">
+                <td colspan="11" style="padding: 0;">
+                    <table class="source-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 40px;"></th>
+                                <th>需求计划编号</th>
+                                <th>班组</th>
+                                <th>图号</th>
+                                <th>用途</th>
+                                <th class="text-right">原数量</th>
+                                <th class="text-right">纳入数量</th>
+                                <th style="width: 60px; text-align: center;">移除</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for link in allocations %}
+                            <tr>
+                                <td style="text-align: center; color: var(--color-text-muted);">&#x2514;</td>
+                                <td>{{ link.demand_plan_item.demand_plan.plan_no }}</td>
+                                <td>{{ link.demand_plan_item.demand_plan.team.team_name }}</td>
+                                <td>{{ link.demand_plan_item.demand_plan.drawing.drawing_no|default:"—" }}</td>
+                                <td>{{ link.demand_plan_item.demand_plan.drawing.purpose|default:"—" }}</td>
+                                <td class="text-right">{{ link.demand_plan_item.qty }}</td>
+                                <td class="text-right">
+                                    <input type="hidden" name="alloc_demand_item_{{ item.id }}" value="{{ link.demand_plan_item.id }}">
+                                    <input type="number"
+                                           name="alloc_qty_{{ item.id }}"
+                                           class="qty-input"
+                                           value="{{ link.allocated_qty }}"
+                                           step="0.0001"
+                                           min="0"
+                                           data-max="{{ link.allocated_qty }}"
+                                           title="纳入数量，不可超过上限">
+                                    <span class="max-hint">(上限见保存后刷新)</span>
+                                </td>
+                                <td style="text-align: center;">
+                                    <input type="checkbox" name="alloc_remove_{{ item.id }}" value="{{ forloop.counter0 }}" title="勾选后移除此来源">
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </td>
+            </tr>
+            {% endif %}
+
+            <tr>
+                <td colspan="11" style="border-top: none; padding: 8px;">
+                    <input type="hidden" name="item_id" value="{{ item.id }}">
+                    <label style="font-size: var(--font-size-sm); color: var(--color-text-muted);">明细备注：</label>
+                    <textarea name="item_remark_{{ item.id }}" class="remark-textarea" rows="1" placeholder="该明细的备注说明">{{ item.remark }}</textarea>
+                </td>
+            </tr>
+            {% endwith %}
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty-message">暂无采购明细</div>
+    {% endif %}
+
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary">保存草稿</button>
+        <a href="{% url 'procurement:plan_add' plan.pk %}" class="btn btn-success">追加需求来源</a>
+    </div>
+
+    <div class="page-footer">
+        创建时间：{{ plan.created_at|date:"Y-m-d H:i" }} | 更新时间：{{ plan.updated_at|date:"Y-m-d H:i" }}
+    </div>
+</form>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function toggleSource(btn, itemId) {
+    var row = document.getElementById('source-' + itemId);
+    if (!row) return;
+    row.classList.toggle('expanded');
+    var count = btn.textContent.match(/\d+/)[0];
+    btn.textContent = row.classList.contains('expanded')
+        ? count + ' 条来源 ▲'
+        : count + ' 条来源';
+}
+</script>
+{% endblock %}

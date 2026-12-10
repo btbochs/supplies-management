@@ -7,6 +7,9 @@
 <div class="action-bar">
     <h2 style="margin: 0; font-size: var(--font-size-xl);">采购计划</h2>
     <div class="action-bar-spacer"></div>
+    {% if can_edit %}
+    <a href="{% url 'procurement:plan_new' %}" class="btn btn-primary">新建采购计划</a>
+    {% endif %}
 </div>
 
 <form method="get" class="filter-form" style="display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; align-items: end;">
