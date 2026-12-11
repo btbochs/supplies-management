@@ -380,6 +380,128 @@ describe('勾选移除立即更新汇总', function () {
   });
 });
 
+// ─── Bug 1：浮点精度 ──────────────────────────────────────
+
+function buildFiveSourceHTML() {
+  const vals = ['2.2640', '1.8110', '2.6580', '0.4530', '0.4530'];
+  const maxes = ['10', '10', '10', '10', '10'];
+  const rows = vals.map(
+    (v, i) => `
+    <tr class="source-row">
+      <td>XQ00020${i}</td>
+      <td><input type="hidden" class="demand-item-id" value="${2000 + i}"></td>
+      <td>
+        <input type="text" inputmode="decimal"
+               class="qty-input alloc-qty-input"
+               value="${v}"
+               data-max="${maxes[i]}"
+               data-item-id="201">
+        <span class="validation-error" style="color:red;display:none;"></span>
+        <span class="max-hint">(最多 ${maxes[i]})</span>
+      </td>
+      <td>
+        <input type="checkbox" class="alloc-remove-checkbox" data-item-id="201">
+      </td>
+    </tr>`
+  );
+  return `<!DOCTYPE html>
+<html><head></head><body>
+<form id="edit-form" method="post">
+  <table><tbody>
+    <tr class="item-row" data-item-id="201">
+      <td>1</td>
+      <td class="text-right qty-needed-total">7.6390</td>
+      <td class="text-right qty-to-purchase">7.6390</td>
+    </tr>
+    <tr class="source-section expanded" id="source-201">
+      <td colspan="11">
+        <table class="source-table"><tbody>${rows.join('')}</tbody></table>
+        <div class="all-removed-hint" style="display:none;color:red;font-weight:bold;">保存后将删除此明细</div>
+      </td>
+    </tr>
+  </tbody></table>
+</form>
+</body></html>`;
+}
+
+describe('Bug 1：浮点精度（5 个来源勾选后汇总应为 7.639）', function () {
+  test('纯函数：5 个含小数的来源汇总，最多三位小数', function () {
+    const result = recalcProcurementItem([
+      { value: '2.264', max: 10, removed: false },
+      { value: '1.811', max: 10, removed: false },
+      { value: '2.658', max: 10, removed: false },
+      { value: '0.453', max: 10, removed: false },
+      { value: '0.453', max: 10, removed: false },
+    ]);
+    assert.strictEqual(result.qtyNeededTotal, 7.639);
+    assert.strictEqual(result.qtyToPurchase, 7.639);
+  });
+
+  test('DOM：勾选再取消全部勾选后，汇总不出现 7.638999999999999', function () {
+    const dom = setupDOM(buildFiveSourceHTML());
+    const cbs = dom.window.document.querySelectorAll('.alloc-remove-checkbox');
+
+    for (let i = 0; i < cbs.length; i++) {
+      cbs[i].checked = true;
+      fireChange(cbs[i]);
+    }
+
+    for (let i = 0; i < cbs.length; i++) {
+      cbs[i].checked = false;
+      fireChange(cbs[i]);
+    }
+
+    const row = dom.window.document.querySelector('.item-row');
+    const needed = row.querySelector('.qty-needed-total').textContent.trim();
+    const purchase = row.querySelector('.qty-to-purchase').textContent.trim();
+    assert.ok(
+      !needed.includes('999999'),
+      '需求汇总数量不应出现浮点误差：' + needed
+    );
+    assert.ok(
+      !purchase.includes('999999'),
+      '需采购数量不应出现浮点误差：' + purchase
+    );
+  });
+});
+
+// ─── Bug 2：多行来源全部勾选后提示不显示 ─────────────────
+
+describe('Bug 2：多行来源全部勾选后"保存后将删除此明细"应显示', function () {
+  test('5 个来源全部勾选：提示可见', function () {
+    const dom = setupDOM(buildFiveSourceHTML());
+    const cbs = dom.window.document.querySelectorAll('.alloc-remove-checkbox');
+
+    for (let i = 0; i < cbs.length; i++) {
+      cbs[i].checked = true;
+      fireChange(cbs[i]);
+    }
+
+    const hint = dom.window.document.querySelector('.all-removed-hint');
+    assert.ok(hint, '应有 all-removed-hint 元素');
+    assert.notStrictEqual(
+      hint.style.display,
+      'none',
+      '5 个来源全部勾选后，提示应可见'
+    );
+  });
+
+  test('5 个来源全部勾选后再取消一个：提示隐藏', function () {
+    const dom = setupDOM(buildFiveSourceHTML());
+    const cbs = dom.window.document.querySelectorAll('.alloc-remove-checkbox');
+
+    for (let i = 0; i < cbs.length; i++) {
+      cbs[i].checked = true;
+      fireChange(cbs[i]);
+    }
+    cbs[0].checked = false;
+    fireChange(cbs[0]);
+
+    const hint = dom.window.document.querySelector('.all-removed-hint');
+    assert.strictEqual(hint.style.display, 'none', '取消一个后提示应隐藏');
+  });
+});
+
 // ─── 回车不提交表单 ──────────────────────────────────────
 
 describe('回车不提交表单', function () {

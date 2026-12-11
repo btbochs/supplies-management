@@ -58,9 +58,11 @@
             allRemoved = false;
         }
 
+        var rounded = Math.round(qtyNeededTotal * 1000) / 1000;
+
         return {
-            qtyNeededTotal: qtyNeededTotal,
-            qtyToPurchase: qtyNeededTotal,
+            qtyNeededTotal: rounded,
+            qtyToPurchase: rounded,
             allRemoved: allRemoved,
             errors: errors
         };
