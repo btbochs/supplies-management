@@ -662,6 +662,8 @@ def prepare_unsaved_plan_context(staging_data: dict, user, project) -> dict:
                 "id": f"temp_{line_no}",
             })(),
             "allocations": allocations,
+            "allocations_with_max": [(a, a["alloc_max"]) for a in allocations],
+            "alloc_max_list": [a["alloc_max"] for a in allocations],
         })
         line_no += 1
 

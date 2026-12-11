@@ -140,6 +140,7 @@ def _build_items_with_allocations(plan, include_max: bool = False) -> list[dict]
                 allocated = get_allocated_qty_for_demand_item(demand_item, exclude_plan=plan)
                 alloc_max_list.append(demand_item.qty - allocated)
             entry["alloc_max_list"] = alloc_max_list
+            entry["allocations_with_max"] = list(zip(allocations, alloc_max_list, strict=True))
         result.append(entry)
     return result
 
