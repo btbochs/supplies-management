@@ -17,16 +17,16 @@
     function recalcProcurementItem(sources) {
         var qtyNeededTotal = 0;
         var errors = [];
-        var allRemoved = true;
+        var anyRemoved = false;
         var i, src, num, err;
 
         for (i = 0; i < sources.length; i++) {
             src = sources[i];
             if (src.removed) {
+                anyRemoved = true;
                 errors.push(null);
                 continue;
             }
-            allRemoved = false;
 
             if (src.value === '' || src.value === null || src.value === undefined) {
                 errors.push('请输入纳入数量');
@@ -55,17 +55,17 @@
         }
 
         if (sources.length === 0) {
-            allRemoved = false;
+            anyRemoved = false;
         }
 
         var rounded = Math.round(qtyNeededTotal * 1000) / 1000;
 
-        return {
-            qtyNeededTotal: rounded,
-            qtyToPurchase: rounded,
-            allRemoved: allRemoved,
-            errors: errors
-        };
+  return {
+    qtyNeededTotal: rounded,
+    qtyToPurchase: rounded,
+    allRemoved: anyRemoved,
+    errors: errors
+  };
     }
 
     function gatherSources(itemId) {
