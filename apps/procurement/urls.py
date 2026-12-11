@@ -12,4 +12,5 @@ urlpatterns = [
     path("plan/<int:pk>/", views.procurement_plan_detail, name="plan_detail"),
     path("plan/<int:pk>/edit/", views.procurement_plan_edit, name="plan_edit"),
     path("plan/<int:pk>/add/", views.procurement_plan_add, name="plan_add"),
+    path("plan/<int:pk>/group-no/", views.procurement_plan_update_group_no, name="plan_update_group_no"),
 ]

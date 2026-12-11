@@ -59,16 +59,23 @@
     .source-table {
         width: 100%;
         margin: 0;
-        border: none;
-        background: var(--color-bg-secondary);
+        border: 1px solid var(--color-border-light);
     }
     .source-table th {
-        background: var(--color-bg-muted);
+        background: #e9ecef;
         font-size: var(--font-size-sm);
         position: static;
+        color: #212529;
+        border-bottom: 1px solid var(--color-border);
     }
     .source-table td {
         font-size: var(--font-size-table);
+        color: #212529;
+        background: #ffffff;
+    }
+    .source-table tr:hover td {
+        background: #f8f9fa;
+        color: #212529;
     }
     .qty-input {
         width: 90px;
@@ -144,6 +151,13 @@
             <td>{{ plan.created_by.username }}</td>
             <td class="label-cell">创建日期</td>
             <td>{{ plan.create_date|date:"Y-m-d" }}</td>
+        </tr>
+        <tr>
+            <td class="label-cell">集团系统采购计划编号</td>
+            <td colspan="3">
+                <input type="text" form="edit-form" name="group_system_no" value="{{ plan.group_system_no }}"
+                       class="form-control" placeholder="集团系统采购计划编号" style="width: 100%;">
+            </td>
         </tr>
         <tr>
             <td class="label-cell">备注</td>

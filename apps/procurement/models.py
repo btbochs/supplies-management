@@ -178,7 +178,7 @@ class ProcurementPlanItem(models.Model):
 
 
 class ProcurementPlanItemDemandLink(models.Model):
-    """采购明细与需求明细关联表（多对多，带分摊数量）。"""
+    """采购明细与需求明细关联表（多对多，带纳入数量）。"""
 
     procurement_plan_item = models.ForeignKey(
         ProcurementPlanItem,

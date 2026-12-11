@@ -92,7 +92,7 @@ def create_procurement_plan_from_demands(
     """
     从选定的需求明细创建采购计划草稿。
 
-    按（物资、专业）分组汇总，默认全额分摊。
+    按（物资、专业）分组汇总，默认全额纳入。
     班组没有专业时拒绝并指出具体班组和需求明细。
     """
     if not demand_item_ids:
@@ -204,7 +204,7 @@ def save_plan_allocations(
     user: User,
 ) -> ProcurementPlan:
     """
-    保存采购计划草稿的明细和分摊数据。
+    保存采购计划草稿的明细和纳入数据。
 
     items_data 格式:
     [
@@ -338,7 +338,7 @@ def mark_completed(plan: ProcurementPlan) -> ProcurementPlan:
 
 @transaction.atomic
 def void_plan(plan: ProcurementPlan, reason: str, user: User) -> ProcurementPlan:
-    """作废采购计划：状态改为已作废，释放分摊数量。"""
+    """作废采购计划：状态改为已作废，释放纳入数量。"""
     if plan.status == ProcurementPlanStatus.VOIDED:
         raise ProcurementPlanError("采购计划已作废，不能重复作废")
     if plan.status == ProcurementPlanStatus.DRAFT:

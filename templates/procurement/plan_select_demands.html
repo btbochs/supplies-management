@@ -73,6 +73,10 @@
 
 <form method="get" class="filter-form">
     <div class="filter-field">
+        <label>需求计划编号</label>
+        <input type="text" name="plan_no" value="{{ plan_no_filter }}" placeholder="模糊搜索" style="width: 120px;">
+    </div>
+    <div class="filter-field">
         <label>班组</label>
         <select name="team">
             <option value="">全部</option>
@@ -146,13 +150,13 @@
                 </td>
                 <td>{{ row.plan.plan_no }}</td>
                 <td>{{ row.team.team_name }}</td>
-                <td>{{ row.discipline|default:"—" }}</td>
+                <td>{{ row.team.get_discipline_display|default:"—" }}</td>
                 <td>{% if row.drawing %}{{ row.drawing.drawing_no }}{% else %}—{% endif %}</td>
                 <td>
                     {{ row.demand_item.material.name }}
                     <span class="material-sub">{{ row.demand_item.material.spec_model }}</span>
                 </td>
-                <td>{{ row.demand_item.material.unit }}</td>
+                <td>{{ row.demand_item.unit }}</td>
                 <td class="text-right">{{ row.demand_item.qty }}</td>
                 <td class="text-right">{{ row.qty_allocated }}</td>
                 <td class="text-right" style="font-weight: 600;">{{ row.qty_pending }}</td>

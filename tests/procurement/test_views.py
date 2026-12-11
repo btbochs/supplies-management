@@ -78,12 +78,8 @@ class TestProcurementPlanListView:
         session.save()
 
         ProcurementPlan.objects.create(project=project, created_by=user, status=ProcurementPlanStatus.DRAFT)
-        ProcurementPlan.objects.create(
-            project=project, created_by=user, status=ProcurementPlanStatus.REPORTED
-        )
-        ProcurementPlan.objects.create(
-            project=project, created_by=user, status=ProcurementPlanStatus.COMPLETED
-        )
+        ProcurementPlan.objects.create(project=project, created_by=user, status=ProcurementPlanStatus.REPORTED)
+        ProcurementPlan.objects.create(project=project, created_by=user, status=ProcurementPlanStatus.COMPLETED)
         ProcurementPlan.objects.create(project=project, created_by=user, status=ProcurementPlanStatus.VOIDED)
 
         response = client.get(reverse("procurement:plan_list"))
