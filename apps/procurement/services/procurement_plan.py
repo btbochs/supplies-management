@@ -10,7 +10,7 @@ from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 
-from apps.core.models import MaterialMaster
+from apps.core.models import MaterialMaster, TeamDiscipline
 from apps.planning.models import DemandPlanCancellation, DemandPlanItem
 from apps.planning.services.demand_plan import get_valid_items
 from apps.procurement.models import (
@@ -443,3 +443,239 @@ def get_demand_item_procurement_summary(demand_item: DemandPlanItem) -> dict:
         "qty": demand_item.qty,
         "plan_numbers": sorted(plan_numbers),
     }
+
+
+def _get_procurement_staging_dir():
+    """获取采购计划临时存储目录。"""
+    import json
+    from pathlib import Path
+
+    from django.conf import settings
+
+    return Path(getattr(settings, "IMPORT_STAGING_ROOT", Path(settings.BASE_DIR) / "var" / "import_staging")) / "procurement"
+
+
+def save_procurement_staging(user, project, demand_item_ids: list[int]) -> str:
+    """
+    保存采购计划临时数据（绑定用户和项目，24 小时过期，重新选择覆盖旧的）。
+
+    返回 staging_id。
+    """
+    import json
+    import uuid
+
+    staging_dir = _get_procurement_staging_dir() / str(user.pk)
+    staging_dir.mkdir(parents=True, exist_ok=True)
+
+    # 清理该用户旧的临时数据
+    for old_dir in staging_dir.iterdir():
+        if old_dir.is_dir():
+            import shutil
+
+            shutil.rmtree(old_dir, ignore_errors=True)
+
+    staging_id = str(uuid.uuid4())
+    staging_path = staging_dir / staging_id
+    staging_path.mkdir(parents=True, exist_ok=True)
+
+    data = {
+        "user_id": user.pk,
+        "project_id": project.pk,
+        "demand_item_ids": demand_item_ids,
+        "created_at": timezone.now().isoformat(),
+    }
+
+    json_path = staging_path / "data.json"
+    json_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    return staging_id
+
+
+def load_procurement_staging(staging_id: str, user, project) -> dict | None:
+    """
+    加载采购计划临时数据。
+
+    验证用户和项目绑定，检查过期时间（24 小时）。
+    返回数据字典或 None。
+    """
+    import json
+    from datetime import datetime
+
+    from django.conf import settings
+
+    staging_path = _get_procurement_staging_dir() / str(user.pk) / staging_id
+    json_path = staging_path / "data.json"
+
+    if not json_path.exists():
+        return None
+
+    data = json.loads(json_path.read_text(encoding="utf-8"))
+
+    # 验证用户和项目
+    if data.get("user_id") != user.pk:
+        return None
+    if data.get("project_id") != project.pk:
+        return None
+
+    # 检查过期
+    created_at = datetime.fromisoformat(data["created_at"])
+    if timezone.is_naive(created_at):
+        created_at = timezone.make_aware(created_at)
+
+    hours = getattr(settings, "IMPORT_STAGING_HOURS", 24)
+    if (timezone.now() - created_at).total_seconds() > hours * 3600:
+        # 过期，清理
+        import shutil
+
+        shutil.rmtree(staging_path, ignore_errors=True)
+        return None
+
+    return data
+
+
+def cleanup_procurement_staging(staging_id: str, user) -> None:
+    """清理采购计划临时数据。"""
+    import shutil
+
+    staging_path = _get_procurement_staging_dir() / str(user.pk) / staging_id
+    if staging_path.exists():
+        shutil.rmtree(staging_path, ignore_errors=True)
+
+
+def prepare_unsaved_plan_context(staging_data: dict, user, project) -> dict:
+    """
+    为未保存的采购计划编辑页准备上下文数据。
+
+    按物资+专业分组，计算默认纳入数量（全额待汇总）。
+    返回与 procurement_plan_edit 相同的上下文结构。
+    """
+    demand_item_ids = staging_data["demand_item_ids"]
+
+    # 加载需求明细
+    demand_items = DemandPlanItem.objects.filter(
+        pk__in=demand_item_ids,
+        demand_plan__project=project,
+    ).select_related("demand_plan", "demand_plan__team", "material", "material__standard_reference")
+
+    # 验证有效性
+    valid_pks = set(get_valid_items(project=project).values_list("pk", flat=True))
+    errors = []
+    for item in demand_items:
+        if item.pk not in valid_pks:
+            errors.append(f"需求明细 {item} 已失效（所属计划已作废或本条已被作废）")
+
+    if errors:
+        return {"error": "；".join(errors), "items_with_allocations": []}
+
+    # 检查班组专业
+    team_discipline_map: dict[int, str] = {}
+    teams_without_discipline = []
+    for item in demand_items:
+        team = item.demand_plan.team
+        if team.pk not in team_discipline_map:
+            if not team.discipline:
+                teams_without_discipline.append(
+                    f"班组「{team.team_name}」（需求计划 {item.demand_plan.plan_no} 第 {item.line_no} 行）"
+                )
+            else:
+                team_discipline_map[team.pk] = team.discipline
+
+    if teams_without_discipline:
+        details = "；".join(teams_without_discipline)
+        return {
+            "error": f"以下来源班组未设置专业，请先在班组资料里补充专业：{details}",
+            "items_with_allocations": [],
+        }
+
+    # 按物资+专业分组
+    groups: dict[tuple[int, str], list[dict]] = defaultdict(list)
+    occupied_items = []
+    for item in demand_items:
+        team = item.demand_plan.team
+        discipline = team_discipline_map[team.pk]
+        allocated = get_allocated_qty_for_demand_item(item)
+        pending = item.qty - allocated
+        if pending <= 0:
+            occupied_items.append(item)
+            continue
+
+        key = (item.material_id, discipline)
+        groups[key].append({
+            "demand_item": item,
+            "pending": pending,
+        })
+
+    if not groups:
+        return {
+            "error": "所选需求明细均无可汇总数量（已全部被其他采购计划纳入）",
+            "items_with_allocations": [],
+        }
+
+    # 检查单位一致性
+    for (material_id, _), entries in groups.items():
+        unit = entries[0]["demand_item"].unit
+        for entry in entries[1:]:
+            if entry["demand_item"].unit != unit:
+                mat = MaterialMaster.objects.get(pk=material_id)
+                return {
+                    "error": f"物资 {mat.material_code} {mat.name} 单位不一致：{unit} 与 {entry['demand_item'].unit}",
+                    "items_with_allocations": [],
+                }
+
+    # 构建编辑页数据结构
+    items_with_allocations = []
+    line_no = 1
+    for (material_id, discipline), entries in groups.items():
+        material = MaterialMaster.objects.get(pk=material_id)
+        unit = entries[0]["demand_item"].unit
+        qty_needed_total = sum((e["pending"] for e in entries), Decimal("0"))
+
+        # 构建来源列表
+        allocations = []
+        for entry in entries:
+            demand_item = entry["demand_item"]
+            pending = entry["pending"]
+            alloc_max = demand_item.qty - get_allocated_qty_for_demand_item(demand_item)
+            allocations.append({
+                "demand_plan_item": demand_item,
+                "allocated_qty": pending,
+                "alloc_max": alloc_max,
+            })
+
+        # 计算专业的中文显示文本
+        discipline_display = dict(TeamDiscipline.choices).get(discipline, discipline)
+        
+        # 使用闭包创建 lambda，确保正确捕获 discipline_display 的值
+        def make_display_fn(display_text):
+            return lambda: display_text
+        
+        items_with_allocations.append({
+            "item": type("TempItem", (), {
+                "line_no": line_no,
+                "material": material,
+                "discipline": discipline,
+                "get_discipline_display": make_display_fn(discipline_display),
+                "unit": unit,
+                "qty_needed_total": qty_needed_total,
+                "qty_to_purchase": qty_needed_total,
+                "remark": "",
+                "id": f"temp_{line_no}",
+            })(),
+            "allocations": allocations,
+        })
+        line_no += 1
+
+        result = {"items_with_allocations": items_with_allocations}
+    
+    # 如果有被跳过的需求项，生成警告消息
+    if occupied_items:
+        occupied_details = []
+        for item in occupied_items:
+            occupied_details.append(
+                f"需求计划 {item.demand_plan.plan_no} 第 {item.line_no} 行"
+            )
+        result["warning"] = (
+            f"以下需求已被其他采购计划占用，无法纳入：{'; '.join(occupied_details)}"
+        )
+    
+    return result

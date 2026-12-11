@@ -329,11 +329,8 @@ def procurement_plan_new(request: HttpRequest) -> HttpResponse:
 
 
 def _handle_new_post(request: HttpRequest, project, pending_items):
-    """处理选择需求页的 POST 请求。"""
-    from apps.procurement.services.procurement_plan import (
-        ProcurementPlanError,
-        create_procurement_plan_from_demands,
-    )
+    """处理选择需求页的 POST 请求（保存临时数据，不创建计划）。"""
+    from apps.procurement.services.procurement_plan import save_procurement_staging
 
     selected_ids = request.POST.getlist("selected_items") or request.POST.getlist("demand_item_ids")
     if not selected_ids:
@@ -345,16 +342,17 @@ def _handle_new_post(request: HttpRequest, project, pending_items):
 
     try:
         demand_item_ids = [int(did) for did in selected_ids]
-        remark = request.POST.get("remark", "")
-        plan = create_procurement_plan_from_demands(
-            project=project, user=request.user, demand_item_ids=demand_item_ids, remark=remark
+        staging_id = save_procurement_staging(
+            user=request.user,
+            project=project,
+            demand_item_ids=demand_item_ids,
         )
-        return redirect("procurement:plan_edit", pk=plan.id)
-    except ProcurementPlanError as e:
+        return redirect("procurement:plan_new_draft", staging_id=staging_id)
+    except (ValueError, TypeError) as e:
         return render(
             request,
             "procurement/plan_select_demands.html",
-            _get_select_demands_context(pending_items, False, None, request, project, error=str(e)),
+            _get_select_demands_context(pending_items, False, None, request, project, error=f"选择的需求明细格式错误：{e}"),
         )
 
 
@@ -483,20 +481,39 @@ def _append_single_demand(plan, demand_item_id: int):
         procurement_plan=plan, material=material, discipline=discipline
     ).first()
 
-    allocated = get_allocated_qty_for_demand_item(demand_item, exclude_plan=plan)
+    # 计算待汇总数量（包括本计划自己已占用的部分）
+    allocated = get_allocated_qty_for_demand_item(demand_item)
     pending = demand_item.qty - allocated
     if pending <= 0:
         return
 
     if existing_item:
-        ProcurementPlanItemDemandLink.objects.create(
+        # 检查该需求明细是否已经在当前采购计划中有纳入记录
+        existing_link = ProcurementPlanItemDemandLink.objects.filter(
             procurement_plan_item=existing_item,
-            demand_plan_item=demand_item,
-            allocated_qty=pending,
-        )
-        existing_item.qty_needed_total += pending
-        existing_item.qty_to_purchase += pending
-        existing_item.save()
+            demand_plan_item=demand_item
+        ).first()
+        
+        if existing_link:
+            # 如果已存在，则更新纳入数量（累加待汇总数量）
+            existing_link.allocated_qty += pending
+            existing_link.save()
+            
+            # 更新采购明细的需求汇总数量和需采购数量
+            existing_item.qty_needed_total += pending
+            existing_item.qty_to_purchase += pending
+            existing_item.save()
+        else:
+            # 如果不存在，则创建新的纳入记录
+            ProcurementPlanItemDemandLink.objects.create(
+                procurement_plan_item=existing_item,
+                demand_plan_item=demand_item,
+                allocated_qty=pending,
+            )
+            # 更新采购明细的需求汇总数量和需采购数量
+            existing_item.qty_needed_total += pending
+            existing_item.qty_to_purchase += pending
+            existing_item.save()
     else:
         max_line_no = plan.items.order_by("-line_no").values_list("line_no", flat=True).first() or 0
         new_item = ProcurementPlanItem.objects.create(
@@ -552,3 +569,146 @@ def procurement_plan_update_group_no(request: HttpRequest, pk: int) -> HttpRespo
     if plan.is_draft:
         return redirect("procurement:plan_edit", pk=plan.id)
     return redirect("procurement:plan_detail", pk=plan.id)
+
+
+@login_required
+def procurement_plan_new_draft(request: HttpRequest, staging_id: str) -> HttpResponse:
+    """新建采购计划（未保存）编辑页。"""
+    from apps.procurement.services.procurement_plan import (
+        load_procurement_staging,
+        prepare_unsaved_plan_context,
+    )
+
+    if not _user_can_edit(request.user):
+        return HttpResponseForbidden("无权访问采购计划")
+
+    project = get_current_project(request)
+    if not project:
+        return redirect("procurement:plan_new")
+
+    staging_data = load_procurement_staging(staging_id, request.user, project)
+    if staging_data is None:
+        return redirect("procurement:plan_new")
+
+    if request.method == "POST":
+        return _handle_draft_save_post(request, staging_id, staging_data, project)
+
+    context = prepare_unsaved_plan_context(staging_data, request.user, project)
+    if context.get("error"):
+        return render(
+            request,
+            "procurement/plan_select_demands.html",
+            _get_select_demands_context([], False, None, request, project, error=context["error"]),
+        )
+
+    context.update({
+        "plan": None,
+        "is_unsaved": True,
+        "staging_id": staging_id,
+        "can_edit": True,
+        "is_keeper": _is_keeper(request.user),
+    })
+    return render(request, "procurement/plan_edit.html", context)
+
+
+def _handle_draft_save_post(
+    request: HttpRequest, staging_id: str, staging_data: dict, project
+) -> HttpResponse:
+    """保存未保存的采购计划草稿。"""
+    from django.db import transaction
+
+    from apps.procurement.services.procurement_plan import (
+        ProcurementPlanError,
+        cleanup_procurement_staging,
+        create_procurement_plan_from_demands,
+        save_plan_allocations,
+    )
+
+    demand_item_ids = staging_data["demand_item_ids"]
+    remark = request.POST.get("plan_remark", "").strip()
+
+    try:
+        with transaction.atomic():
+            plan = create_procurement_plan_from_demands(
+                project=project,
+                user=request.user,
+                demand_item_ids=demand_item_ids,
+                remark=remark,
+            )
+
+            items_data = _parse_draft_form_to_items_data(request, plan)
+            if items_data:
+                save_plan_allocations(plan, items_data, request.user)
+
+        cleanup_procurement_staging(staging_id, request.user)
+        return redirect("procurement:plan_edit", pk=plan.id)
+
+    except ProcurementPlanError as e:
+        context = _rebuild_draft_context_with_error(request, staging_id, staging_data, project, str(e))
+        return render(request, "procurement/plan_edit.html", context)
+
+
+def _parse_draft_form_to_items_data(request: HttpRequest, plan) -> list[dict]:
+    """解析未保存编辑页的表单数据为 items_data 格式。"""
+    item_ids = request.POST.getlist("item_id")
+    items_data = []
+
+    for temp_id in item_ids:
+        alloc_demand_item_ids = request.POST.getlist(f"alloc_demand_item_{temp_id}")
+        alloc_qtys = request.POST.getlist(f"alloc_qty_{temp_id}")
+        alloc_removes = request.POST.getlist(f"alloc_remove_{temp_id}")
+
+        allocations = []
+        for i, demand_item_id in enumerate(alloc_demand_item_ids):
+            if str(i) in alloc_removes:
+                continue
+            if i < len(alloc_qtys) and alloc_qtys[i]:
+                try:
+                    qty = Decimal(alloc_qtys[i])
+                    if qty > 0:
+                        allocations.append({
+                            "demand_plan_item_id": int(demand_item_id),
+                            "allocated_qty": qty,
+                        })
+                except (InvalidOperation, ValueError):
+                    continue
+
+        if not allocations:
+            continue
+
+        from apps.planning.models import DemandPlanItem
+
+        first_demand = DemandPlanItem.objects.get(pk=allocations[0]["demand_plan_item_id"])
+        material = first_demand.material
+        discipline = first_demand.demand_plan.team.discipline
+        unit = first_demand.unit
+        remark = request.POST.get(f"item_remark_{temp_id}", "").strip()
+
+        items_data.append({
+            "material_id": material.pk,
+            "discipline": discipline,
+            "unit": unit,
+            "remark": remark,
+            "allocations": allocations,
+        })
+
+    return items_data
+
+
+def _rebuild_draft_context_with_error(
+    request: HttpRequest, staging_id: str, staging_data: dict, project, error: str
+) -> dict:
+    """保存失败时重建编辑页上下文（保留用户修改）。"""
+    from apps.procurement.services.procurement_plan import prepare_unsaved_plan_context
+
+    context = prepare_unsaved_plan_context(staging_data, request.user, project)
+    context.update({
+        "plan": None,
+        "is_unsaved": True,
+        "staging_id": staging_id,
+        "can_edit": True,
+        "is_keeper": _is_keeper(request.user),
+        "error": error,
+    })
+    return context
+

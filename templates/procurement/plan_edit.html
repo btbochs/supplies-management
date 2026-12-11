@@ -1,6 +1,6 @@
 {% extends "core/base.html" %}
 
-{% block title %}编辑采购计划 - {{ plan.plan_no }}{% endblock %}
+{% block title %}{% if is_unsaved %}新建采购计划（未保存）{% else %}编辑采购计划 - {{ plan.plan_no }}{% endif %}{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -47,14 +47,14 @@
         user-select: none;
         padding: 4px 8px;
         border-radius: var(--radius-sm);
-        background: var(--color-primary-light, #e7f3ff);
-        color: var(--color-primary);
+        background: var(--color-primary);
+        color: #fff;
         font-size: var(--font-size-sm);
         border: none;
     }
     .toggle-btn:hover {
-        background: var(--color-primary);
-        color: white;
+        background: var(--color-primary-light);
+        text-decoration: underline;
     }
     .source-table {
         width: 100%;
@@ -70,7 +70,7 @@
     }
     .source-table td {
         font-size: var(--font-size-table);
-        color: #212529;
+        color: var(--color-text-muted);
         background: #ffffff;
     }
     .source-table tr:hover td {
@@ -126,11 +126,17 @@
 
 {% block content %}
 <div class="action-bar">
-    <h2 style="margin: 0; font-size: var(--font-size-xl);">编辑采购计划</h2>
+    <h2 style="margin: 0; font-size: var(--font-size-xl);">
+        {% if is_unsaved %}新建采购计划（未保存）{% else %}编辑采购计划{% endif %}
+    </h2>
+    {% if not is_unsaved %}
     <span class="status-badge status-badge-draft">草稿</span>
+    {% endif %}
     <div class="action-bar-spacer"></div>
     <button type="submit" form="edit-form" class="btn btn-primary">保存草稿</button>
+    {% if not is_unsaved %}
     <a href="{% url 'procurement:plan_detail' plan.pk %}" class="btn">查看详情</a>
+    {% endif %}
     <a href="{% url 'procurement:plan_list' %}" class="btn">返回列表</a>
 </div>
 
@@ -140,6 +146,7 @@
 
 <div class="plan-header">
     <table>
+        {% if not is_unsaved %}
         <tr>
             <td class="label-cell">计划编号</td>
             <td>{{ plan.plan_no }}</td>
@@ -159,6 +166,7 @@
                        class="form-control" placeholder="集团系统采购计划编号" style="width: 100%;">
             </td>
         </tr>
+        {% endif %}
         <tr>
             <td class="label-cell">备注</td>
             <td colspan="3">
@@ -169,7 +177,7 @@
     </table>
 </div>
 
-<form id="edit-form" method="post">
+<form id="edit-form" method="post" {% if is_unsaved %}action="{% url 'procurement:plan_new_draft' staging_id %}"{% endif %}>
     {% csrf_token %}
 
     <h3 class="section-title">采购明细</h3>
@@ -235,7 +243,7 @@
                         <tbody>
                             {% for link in allocations %}
                             <tr>
-                                <td style="text-align: center; color: var(--color-text-muted);">&#x2514;</td>
+                                <td style="text-align: center;">&#x2514;</td>
                                 <td>{{ link.demand_plan_item.demand_plan.plan_no }}</td>
                                 <td>{{ link.demand_plan_item.demand_plan.team.team_name }}</td>
                                 <td>{{ link.demand_plan_item.demand_plan.drawing.drawing_no|default:"—" }}</td>
@@ -281,7 +289,9 @@
 
     <div class="form-actions">
         <button type="submit" class="btn btn-primary">保存草稿</button>
+        {% if plan %}
         <a href="{% url 'procurement:plan_add' plan.pk %}" class="btn btn-success">追加需求来源</a>
+        {% endif %}
     </div>
 
     <div class="page-footer">

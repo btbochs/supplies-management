@@ -153,7 +153,7 @@ class TestProcurementPlanNewCreate:
     """选择需求后创建草稿测试。"""
 
     def test_create_draft_success(self, client, planner_user, project, submitted_demand_plan):
-        """选择需求后成功创建草稿。"""
+        """选择需求后重定向到未保存编辑页（不立即创建计划）。"""
         demand_item = submitted_demand_plan.items.first()
 
         client.force_login(planner_user)
@@ -163,14 +163,14 @@ class TestProcurementPlanNewCreate:
 
         response = client.post(
             reverse("procurement:plan_new"),
-            {"demand_item_ids": [demand_item.pk], "remark": "测试备注"},
+            {"demand_item_ids": [demand_item.pk]},
         )
         assert response.status_code == 302
-
+        # 应该重定向到未保存编辑页
+        assert "/procurement/plan/new/draft/" in response.url
+        # 计划不应被立即创建
         plan = ProcurementPlan.objects.filter(project=project, status=ProcurementPlanStatus.DRAFT).first()
-        assert plan is not None
-        assert plan.remark == "测试备注"
-        assert plan.items.count() == 1
+        assert plan is None
         assert plan.items.first().qty_needed_total == Decimal("100")
 
     def test_create_draft_groups_by_material_and_discipline(
@@ -292,9 +292,10 @@ class TestProcurementPlanNewCreate:
             {"demand_item_ids": [demand_item.pk]},
         )
         assert response.status_code == 302
+        # 计划不应该被立即创建，应该重定向到临时存储的编辑页
         plan = ProcurementPlan.objects.filter(project=project, status=ProcurementPlanStatus.DRAFT).first()
-        assert plan is not None
-        assert reverse("procurement:plan_edit", args=[plan.pk]) in response.url
+        assert plan is None
+        assert "/procurement/plan/edit-draft/" in response.url
 
 
 @pytest.mark.django_db
