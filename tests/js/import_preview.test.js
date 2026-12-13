@@ -458,7 +458,7 @@ describe('DOM: 排除复选框', function () {
     cb.dispatchEvent(new env.win.Event('change'));
 
     var tr = env.document.getElementById('row-3');
-    assert.strictEqual(tr.style.opacity, '0.5');
+    assert.strictEqual(tr.classList.contains('row-excluded'), true);
     var badge = env.document.getElementById('status-3');
     assert.strictEqual(badge.textContent, '已排除');
 
@@ -476,7 +476,7 @@ describe('DOM: 排除复选框', function () {
     cb.dispatchEvent(new env.win.Event('change'));
 
     var tr = env.document.getElementById('row-2');
-    assert.strictEqual(tr.style.opacity, '1');
+    assert.strictEqual(tr.classList.contains('row-excluded'), false);
 
     env.dom.window.close();
   });

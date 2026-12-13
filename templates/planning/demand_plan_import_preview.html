@@ -1,4 +1,5 @@
 {% extends "core/base.html" %}
+{% load static %}
 
 {% block title %}预览导入数据{% endblock %}
 
@@ -72,7 +73,7 @@
                 </thead>
                 <tbody>
                     {% for row in rows %}
-                    <tr class="{% if row.errors %}table-danger{% elif row.warnings %}table-warning{% elif row.match_status == 'unmatched' and not row.saved_selection %}table-danger{% elif row.match_status == 'needs_selection' and not row.saved_selection %}table-warning{% elif row.needs_qty_confirm %}table-warning{% elif row.needs_date_fix %}table-warning{% elif row.needs_qty_fix %}table-warning{% elif row.needs_pp_fix %}table-warning{% endif %} import-row"
+                    <tr class="{% if row.errors %}row-error{% elif row.match_status == 'unmatched' and not row.saved_selection %}row-error{% elif row.match_status == 'needs_selection' and not row.saved_selection %}row-needs-action{% elif row.needs_qty_confirm %}row-needs-action{% elif row.needs_date_fix %}row-needs-action{% elif row.needs_qty_fix %}row-needs-action{% elif row.needs_pp_fix %}row-needs-action{% endif %} import-row"
                         data-match-status="{{ row.match_status }}"
                         data-excel-row="{{ row.excel_row }}"
                         data-has-errors="{% if row.errors %}1{% else %}0{% endif %}"
@@ -246,5 +247,5 @@
         hasDuplicate: {% if duplicate %}true{% else %}false{% endif %},
     };
 </script>
-<script src="/static/planning/js/import_preview.js"></script>
+<script src="{% static 'planning/js/import_preview.js' %}?v=20261213"></script>
 {% endblock %}
