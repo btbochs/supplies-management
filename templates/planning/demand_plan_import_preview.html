@@ -1,4 +1,5 @@
 {% extends "core/base.html" %}
+{% load static %}
 
 {% block title %}预览导入数据{% endblock %}
 
@@ -246,5 +247,5 @@
         hasDuplicate: {% if duplicate %}true{% else %}false{% endif %},
     };
 </script>
-<script src="/static/planning/js/import_preview.js"></script>
+<script src="{% static 'planning/js/import_preview.js' %}?v=20261213"></script>
 {% endblock %}
