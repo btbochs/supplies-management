@@ -224,13 +224,13 @@ function showSearchDropdown(inputEl, results, doc) {
     if (!dd) return;
     _sd = dd; _sinp = inputEl; _sr = results; _si = -1;
     if (!results || results.length === 0) {
-        dd.innerHTML = '<div style="padding:6px 10px;color:#999;">无匹配结果</div>';
+        dd.innerHTML = '<div style="padding:6px 10px;color:#999;background:white;">无匹配结果</div>';
         dd.style.display = 'block';
         return;
     }
     dd.innerHTML = results.map(function (item, idx) {
         return '<div class="ip-search-item" data-index="' + idx + '" data-id="' + item.id +
-            '" style="padding:6px 10px;cursor:pointer;border-bottom:1px solid #eee;">' +
+            '" style="padding:6px 10px;cursor:pointer;border-bottom:1px solid #eee;background:white;color:black;">' +
             '<strong>' + escapeIp(item.code) + '</strong> - ' +
             escapeIp(item.name) + ' ' + escapeIp(item.spec) + ' ' +
             escapeIp(item.texture) + ' ' + escapeIp(item.standard) + '</div>';
@@ -256,6 +256,7 @@ function highlightSearchItem() {
     if (!_sd) return;
     _sd.querySelectorAll('.ip-search-item').forEach(function (el, idx) {
         el.style.background = idx === _si ? '#e3f2fd' : 'white';
+        el.style.color = 'black';
     });
 }
 
