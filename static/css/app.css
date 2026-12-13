@@ -344,6 +344,36 @@ th {
     z-index: 10;
 }
 
+.row-needs-action {
+    background-color: var(--color-warning);
+    color: var(--color-text);
+}
+
+.row-needs-action > td {
+    background-color: var(--color-warning) !important;
+    color: var(--color-text) !important;
+}
+
+.row-error {
+    background-color: var(--color-danger);
+    color: var(--color-bg);
+}
+
+.row-error > td {
+    background-color: var(--color-danger) !important;
+    color: var(--color-bg) !important;
+}
+
+.row-excluded {
+    background-color: var(--color-bg-muted);
+    color: var(--color-text-muted);
+}
+
+.row-excluded > td {
+    background-color: var(--color-bg-muted) !important;
+    color: var(--color-text-muted) !important;
+}
+
 /* 表单 */
 .form-group {
     margin-bottom: var(--spacing-md);
