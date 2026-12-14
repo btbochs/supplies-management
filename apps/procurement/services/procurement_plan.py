@@ -447,12 +447,14 @@ def get_demand_item_procurement_summary(demand_item: DemandPlanItem) -> dict:
 
 def _get_procurement_staging_dir():
     """获取采购计划临时存储目录。"""
-    import json
     from pathlib import Path
 
     from django.conf import settings
 
-    return Path(getattr(settings, "IMPORT_STAGING_ROOT", Path(settings.BASE_DIR) / "var" / "import_staging")) / "procurement"
+    return (
+        Path(getattr(settings, "IMPORT_STAGING_ROOT", Path(settings.BASE_DIR) / "var" / "import_staging"))
+        / "procurement"
+    )
 
 
 def save_procurement_staging(user, project, demand_item_ids: list[int]) -> str:
@@ -600,10 +602,12 @@ def prepare_unsaved_plan_context(staging_data: dict, user, project) -> dict:
             continue
 
         key = (item.material_id, discipline)
-        groups[key].append({
-            "demand_item": item,
-            "pending": pending,
-        })
+        groups[key].append(
+            {
+                "demand_item": item,
+                "pending": pending,
+            }
+        )
 
     if not groups:
         return {
@@ -636,48 +640,52 @@ def prepare_unsaved_plan_context(staging_data: dict, user, project) -> dict:
             demand_item = entry["demand_item"]
             pending = entry["pending"]
             alloc_max = demand_item.qty - get_allocated_qty_for_demand_item(demand_item)
-            allocations.append({
-                "demand_plan_item": demand_item,
-                "allocated_qty": pending,
-                "alloc_max": alloc_max,
-            })
+            allocations.append(
+                {
+                    "demand_plan_item": demand_item,
+                    "allocated_qty": pending,
+                    "alloc_max": alloc_max,
+                }
+            )
 
         # 计算专业的中文显示文本
         discipline_display = dict(TeamDiscipline.choices).get(discipline, discipline)
-        
+
         # 使用闭包创建 lambda，确保正确捕获 discipline_display 的值
         def make_display_fn(display_text):
             return lambda: display_text
-        
-        items_with_allocations.append({
-            "item": type("TempItem", (), {
-                "line_no": line_no,
-                "material": material,
-                "discipline": discipline,
-                "get_discipline_display": make_display_fn(discipline_display),
-                "unit": unit,
-                "qty_needed_total": qty_needed_total,
-                "qty_to_purchase": qty_needed_total,
-                "remark": "",
-                "id": f"temp_{line_no}",
-            })(),
-            "allocations": allocations,
-            "allocations_with_max": [(a, a["alloc_max"]) for a in allocations],
-            "alloc_max_list": [a["alloc_max"] for a in allocations],
-        })
+
+        items_with_allocations.append(
+            {
+                "item": type(
+                    "TempItem",
+                    (),
+                    {
+                        "line_no": line_no,
+                        "material": material,
+                        "discipline": discipline,
+                        "get_discipline_display": make_display_fn(discipline_display),
+                        "unit": unit,
+                        "qty_needed_total": qty_needed_total,
+                        "qty_to_purchase": qty_needed_total,
+                        "remark": "",
+                        "id": f"temp_{line_no}",
+                    },
+                )(),
+                "allocations": allocations,
+                "allocations_with_max": [(a, a["alloc_max"]) for a in allocations],
+                "alloc_max_list": [a["alloc_max"] for a in allocations],
+            }
+        )
         line_no += 1
 
         result = {"items_with_allocations": items_with_allocations}
-    
+
     # 如果有被跳过的需求项，生成警告消息
     if occupied_items:
         occupied_details = []
         for item in occupied_items:
-            occupied_details.append(
-                f"需求计划 {item.demand_plan.plan_no} 第 {item.line_no} 行"
-            )
-        result["warning"] = (
-            f"以下需求已被其他采购计划占用，无法纳入：{'; '.join(occupied_details)}"
-        )
-    
+            occupied_details.append(f"需求计划 {item.demand_plan.plan_no} 第 {item.line_no} 行")
+        result["warning"] = f"以下需求已被其他采购计划占用，无法纳入：{'; '.join(occupied_details)}"
+
     return result

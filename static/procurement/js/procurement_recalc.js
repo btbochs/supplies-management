@@ -17,13 +17,13 @@
     function recalcProcurementItem(sources) {
         var qtyNeededTotal = 0;
         var errors = [];
-        var anyRemoved = false;
+        var removedCount = 0;
         var i, src, num, err;
 
         for (i = 0; i < sources.length; i++) {
             src = sources[i];
             if (src.removed) {
-                anyRemoved = true;
+                removedCount++;
                 errors.push(null);
                 continue;
             }
@@ -54,16 +54,14 @@
             errors.push(null);
         }
 
-        if (sources.length === 0) {
-            anyRemoved = false;
-        }
+        var allRemoved = removedCount > 0 && removedCount === sources.length;
 
         var rounded = Math.round(qtyNeededTotal * 1000) / 1000;
 
   return {
     qtyNeededTotal: rounded,
     qtyToPurchase: rounded,
-    allRemoved: anyRemoved,
+    allRemoved: allRemoved,
     errors: errors
   };
     }

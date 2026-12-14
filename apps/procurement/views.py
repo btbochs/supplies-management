@@ -353,7 +353,9 @@ def _handle_new_post(request: HttpRequest, project, pending_items):
         return render(
             request,
             "procurement/plan_select_demands.html",
-            _get_select_demands_context(pending_items, False, None, request, project, error=f"选择的需求明细格式错误：{e}"),
+            _get_select_demands_context(
+                pending_items, False, None, request, project, error=f"选择的需求明细格式错误：{e}"
+            ),
         )
 
 
@@ -491,15 +493,14 @@ def _append_single_demand(plan, demand_item_id: int):
     if existing_item:
         # 检查该需求明细是否已经在当前采购计划中有纳入记录
         existing_link = ProcurementPlanItemDemandLink.objects.filter(
-            procurement_plan_item=existing_item,
-            demand_plan_item=demand_item
+            procurement_plan_item=existing_item, demand_plan_item=demand_item
         ).first()
-        
+
         if existing_link:
             # 如果已存在，则更新纳入数量（累加待汇总数量）
             existing_link.allocated_qty += pending
             existing_link.save()
-            
+
             # 更新采购明细的需求汇总数量和需采购数量
             existing_item.qty_needed_total += pending
             existing_item.qty_to_purchase += pending
@@ -602,19 +603,19 @@ def procurement_plan_new_draft(request: HttpRequest, staging_id: str) -> HttpRes
             _get_select_demands_context([], False, None, request, project, error=context["error"]),
         )
 
-    context.update({
-        "plan": None,
-        "is_unsaved": True,
-        "staging_id": staging_id,
-        "can_edit": True,
-        "is_keeper": _is_keeper(request.user),
-    })
+    context.update(
+        {
+            "plan": None,
+            "is_unsaved": True,
+            "staging_id": staging_id,
+            "can_edit": True,
+            "is_keeper": _is_keeper(request.user),
+        }
+    )
     return render(request, "procurement/plan_edit.html", context)
 
 
-def _handle_draft_save_post(
-    request: HttpRequest, staging_id: str, staging_data: dict, project
-) -> HttpResponse:
+def _handle_draft_save_post(request: HttpRequest, staging_id: str, staging_data: dict, project) -> HttpResponse:
     """保存未保存的采购计划草稿。"""
     from django.db import transaction
 
@@ -667,10 +668,12 @@ def _parse_draft_form_to_items_data(request: HttpRequest, plan) -> list[dict]:
                 try:
                     qty = Decimal(alloc_qtys[i])
                     if qty > 0:
-                        allocations.append({
-                            "demand_plan_item_id": int(demand_item_id),
-                            "allocated_qty": qty,
-                        })
+                        allocations.append(
+                            {
+                                "demand_plan_item_id": int(demand_item_id),
+                                "allocated_qty": qty,
+                            }
+                        )
                 except (InvalidOperation, ValueError):
                     continue
 
@@ -685,13 +688,15 @@ def _parse_draft_form_to_items_data(request: HttpRequest, plan) -> list[dict]:
         unit = first_demand.unit
         remark = request.POST.get(f"item_remark_{temp_id}", "").strip()
 
-        items_data.append({
-            "material_id": material.pk,
-            "discipline": discipline,
-            "unit": unit,
-            "remark": remark,
-            "allocations": allocations,
-        })
+        items_data.append(
+            {
+                "material_id": material.pk,
+                "discipline": discipline,
+                "unit": unit,
+                "remark": remark,
+                "allocations": allocations,
+            }
+        )
 
     return items_data
 
@@ -703,13 +708,14 @@ def _rebuild_draft_context_with_error(
     from apps.procurement.services.procurement_plan import prepare_unsaved_plan_context
 
     context = prepare_unsaved_plan_context(staging_data, request.user, project)
-    context.update({
-        "plan": None,
-        "is_unsaved": True,
-        "staging_id": staging_id,
-        "can_edit": True,
-        "is_keeper": _is_keeper(request.user),
-        "error": error,
-    })
+    context.update(
+        {
+            "plan": None,
+            "is_unsaved": True,
+            "staging_id": staging_id,
+            "can_edit": True,
+            "is_keeper": _is_keeper(request.user),
+            "error": error,
+        }
+    )
     return context
-

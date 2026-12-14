@@ -6,16 +6,17 @@ b. 并发：A 和 B 都选了同一条需求，A 先保存，B 再保存，B 看
 c. 临时存储：过期、绑定用户和项目、重新选择覆盖
 """
 
-import pytest
 from decimal import Decimal
+
+import pytest
 from django.urls import reverse
 from django.utils import timezone
 
 from apps.procurement.models import ProcurementPlan
 from apps.procurement.services.procurement_plan import (
-    save_procurement_staging,
     load_procurement_staging,
     prepare_unsaved_plan_context,
+    save_procurement_staging,
 )
 
 
@@ -23,13 +24,11 @@ class TestUnsavedPlanDoesNotOccupyQuantity:
     """场景 a：选择需求后不创建采购计划，不占用需求数量"""
 
     @pytest.mark.django_db
-    def test_select_demands_does_not_create_plan(
-        self, client, planner_user, project, demand_plan_with_items
-    ):
+    def test_select_demands_does_not_create_plan(self, client, planner_user, project, demand_plan_with_items):
         """选择需求页提交后，数据库里没有新的采购计划"""
         client.force_login(planner_user)
         session = client.session
-        session['current_project_id'] = project.id
+        session["current_project_id"] = project.id
         session.save()
 
         # 获取初始采购计划数量
@@ -37,30 +36,23 @@ class TestUnsavedPlanDoesNotOccupyQuantity:
 
         # 选择需求并提交
         demand_item = demand_plan_with_items.items.first()
-        response = client.post(
-            reverse('procurement:plan_new'),
-            {'selected_items': [demand_item.id]}
-        )
+        response = client.post(reverse("procurement:plan_new"), {"selected_items": [demand_item.id]})
 
         # 应该重定向到未保存编辑页，而不是创建计划
         assert response.status_code == 302
 
         # 数据库中没有新的采购计划
         final_count = ProcurementPlan.objects.filter(project=project).count()
-        assert final_count == initial_count, (
-            f"选择需求后不应创建采购计划，初始 {initial_count}，最终 {final_count}"
-        )
+        assert final_count == initial_count, f"选择需求后不应创建采购计划，初始 {initial_count}，最终 {final_count}"
 
     @pytest.mark.django_db
-    def test_pending_quantity_unchanged_after_select(
-        self, client, planner_user, project, demand_plan_with_items
-    ):
+    def test_pending_quantity_unchanged_after_select(self, client, planner_user, project, demand_plan_with_items):
         """选择需求后，这些需求的"待汇总"数量没有变化"""
         from apps.procurement.services.procurement_plan import get_pending_demand_items
 
         client.force_login(planner_user)
         session = client.session
-        session['current_project_id'] = project.id
+        session["current_project_id"] = project.id
         session.save()
 
         # 获取初始待汇总数量
@@ -68,84 +60,69 @@ class TestUnsavedPlanDoesNotOccupyQuantity:
         initial_pending = get_pending_demand_items(project)
         initial_qty = None
         for item in initial_pending:
-            if item['demand_item'].id == demand_item.id:
-                initial_qty = item['qty_pending']
+            if item["demand_item"].id == demand_item.id:
+                initial_qty = item["qty_pending"]
                 break
 
         assert initial_qty is not None, "需求应该在待汇总列表中"
 
         # 选择需求并提交
-        response = client.post(
-            reverse('procurement:plan_new'),
-            {'selected_items': [demand_item.id]}
-        )
+        client.post(reverse("procurement:plan_new"), {"selected_items": [demand_item.id]})
 
         # 待汇总数量应该没有变化
         final_pending = get_pending_demand_items(project)
         final_qty = None
         for item in final_pending:
-            if item['demand_item'].id == demand_item.id:
-                final_qty = item['qty_pending']
+            if item["demand_item"].id == demand_item.id:
+                final_qty = item["qty_pending"]
                 break
 
-        assert final_qty == initial_qty, (
-            f"待汇总数量不应变化，初始 {initial_qty}，最终 {final_qty}"
-        )
+        assert final_qty == initial_qty, f"待汇总数量不应变化，初始 {initial_qty}，最终 {final_qty}"
 
     @pytest.mark.django_db
-    def test_select_redirects_to_unsaved_edit_page(
-        self, client, planner_user, project, demand_plan_with_items
-    ):
+    def test_select_redirects_to_unsaved_edit_page(self, client, planner_user, project, demand_plan_with_items):
         """选择需求后重定向到未保存编辑页"""
         client.force_login(planner_user)
         session = client.session
-        session['current_project_id'] = project.id
+        session["current_project_id"] = project.id
         session.save()
 
         demand_item = demand_plan_with_items.items.first()
-        response = client.post(
-            reverse('procurement:plan_new'),
-            {'selected_items': [demand_item.id]}
-        )
+        response = client.post(reverse("procurement:plan_new"), {"selected_items": [demand_item.id]})
 
         # 应该重定向到未保存编辑页
         assert response.status_code == 302
-        assert '/procurement/plan/new/draft/' in response.url
+        assert "/procurement/plan/new/draft/" in response.url
 
     @pytest.mark.django_db
-    def test_unsaved_edit_page_shows_correct_data(
-        self, client, planner_user, project, demand_plan_with_items
-    ):
+    def test_unsaved_edit_page_shows_correct_data(self, client, planner_user, project, demand_plan_with_items):
         """未保存编辑页显示正确的物资分组和默认纳入数量"""
         client.force_login(planner_user)
         session = client.session
-        session['current_project_id'] = project.id
+        session["current_project_id"] = project.id
         session.save()
 
         # 选择需求
         demand_item = demand_plan_with_items.items.first()
-        response = client.post(
-            reverse('procurement:plan_new'),
-            {'selected_items': [demand_item.id]}
-        )
+        response = client.post(reverse("procurement:plan_new"), {"selected_items": [demand_item.id]})
 
         # 访问未保存编辑页
         response = client.get(response.url)
         assert response.status_code == 200
 
         # 页面应该包含物资信息
-        content = response.content.decode('utf-8')
+        content = response.content.decode("utf-8")
         assert demand_item.material.name in content
         assert demand_item.material.spec_model in content
 
         # 页面不应该有"标记已上报"、"删除草稿"、"附件"按钮
-        assert '标记已上报' not in content
-        assert '删除草稿' not in content
-        assert '附件' not in content or '附件(' not in content
+        assert "标记已上报" not in content
+        assert "删除草稿" not in content
+        assert "附件" not in content or "附件(" not in content
 
         # 应该有"保存草稿"和"返回列表"
-        assert '保存草稿' in content
-        assert '返回列表' in content
+        assert "保存草稿" in content
+        assert "返回列表" in content
 
 
 class TestUnsavedPlanConcurrency:
@@ -157,30 +134,24 @@ class TestUnsavedPlanConcurrency:
     ):
         """A 和 B 都选了同一条需求（数量3），A 先保存占用2，B 再保存占用3时应该失败"""
         demand_item = demand_plan_with_items_3.items.first()
-        assert demand_item.qty == Decimal('3')
+        assert demand_item.qty == Decimal("3")
 
         # 用户 A 选择需求
         client.force_login(planner_user)
         session = client.session
-        session['current_project_id'] = project.id
+        session["current_project_id"] = project.id
         session.save()
 
-        response_a = client.post(
-            reverse('procurement:plan_new'),
-            {'selected_items': [demand_item.id]}
-        )
+        response_a = client.post(reverse("procurement:plan_new"), {"selected_items": [demand_item.id]})
         staging_url_a = response_a.url
 
         # 用户 B 也选择同一条需求
         client.force_login(info_admin_user)
         session = client.session
-        session['current_project_id'] = project.id
+        session["current_project_id"] = project.id
         session.save()
 
-        response_b = client.post(
-            reverse('procurement:plan_new'),
-            {'selected_items': [demand_item.id]}
-        )
+        response_b = client.post(reverse("procurement:plan_new"), {"selected_items": [demand_item.id]})
         staging_url_b = response_b.url
 
         # 用户 A 保存，占用 2
@@ -188,10 +159,10 @@ class TestUnsavedPlanConcurrency:
         response_save_a = client.post(
             staging_url_a,
             {
-                'item_id': 'temp_1',
-                'alloc_demand_item_temp_1': str(demand_item.id),
-                'alloc_qty_temp_1': '2',
-            }
+                "item_id": "temp_1",
+                "alloc_demand_item_temp_1": str(demand_item.id),
+                "alloc_qty_temp_1": "2",
+            },
         )
         assert response_save_a.status_code == 302  # 保存成功重定向
 
@@ -204,18 +175,18 @@ class TestUnsavedPlanConcurrency:
         response_save_b = client.post(
             staging_url_b,
             {
-                'item_id': 'temp_1',
-                'alloc_demand_item_temp_1': str(demand_item.id),
-                'alloc_qty_temp_1': '3',
-            }
+                "item_id": "temp_1",
+                "alloc_demand_item_temp_1": str(demand_item.id),
+                "alloc_qty_temp_1": "3",
+            },
         )
 
         # B 应该看到错误提示，返回编辑页
         assert response_save_b.status_code == 200
-        content = response_save_b.content.decode('utf-8')
+        content = response_save_b.content.decode("utf-8")
 
         # 应该显示友好的错误信息，指出哪几条有问题
-        assert '已被其他采购计划占用' in content or '超过可用数量' in content
+        assert "已被其他采购计划占用" in content or "超过可用数量" in content
         assert demand_item.demand_plan.plan_no in content  # 显示需求计划编号
 
         # B 的采购计划不应该被创建
@@ -227,34 +198,29 @@ class TestProcurementStaging:
     """场景 c：临时存储的过期、绑定、覆盖"""
 
     @pytest.mark.django_db
-    def test_staging_expires_after_24_hours(
-        self, planner_user, project, demand_plan_with_items, settings, tmp_path
-    ):
+    def test_staging_expires_after_24_hours(self, planner_user, project, demand_plan_with_items, settings, tmp_path):
         """临时存储 24 小时后过期"""
         settings.IMPORT_STAGING_ROOT = str(tmp_path / "staging")
 
         demand_item = demand_plan_with_items.items.first()
-        staging_id = save_procurement_staging(
-            user=planner_user,
-            project=project,
-            demand_item_ids=[demand_item.id]
-        )
+        staging_id = save_procurement_staging(user=planner_user, project=project, demand_item_ids=[demand_item.id])
 
         # 立即可用
         data = load_procurement_staging(staging_id, planner_user, project)
         assert data is not None
-        assert data['demand_item_ids'] == [demand_item.id]
+        assert data["demand_item_ids"] == [demand_item.id]
 
         # 模拟 25 小时后过期
         import json
         from pathlib import Path
-        staging_dir = Path(settings.IMPORT_STAGING_ROOT) / 'procurement' / str(planner_user.pk) / staging_id
-        json_path = staging_dir / 'data.json'
+
+        staging_dir = Path(settings.IMPORT_STAGING_ROOT) / "procurement" / str(planner_user.pk) / staging_id
+        json_path = staging_dir / "data.json"
         data = json.loads(json_path.read_text())
 
         # 修改 created_at 为 25 小时前
         old_time = timezone.now() - timezone.timedelta(hours=25)
-        data['created_at'] = old_time.isoformat()
+        data["created_at"] = old_time.isoformat()
         json_path.write_text(json.dumps(data))
 
         # 再次加载应该返回 None
@@ -267,11 +233,7 @@ class TestProcurementStaging:
     ):
         """临时存储绑定用户和项目，其他人或其他项目无法访问"""
         demand_item = demand_plan_with_items.items.first()
-        staging_id = save_procurement_staging(
-            user=planner_user,
-            project=project,
-            demand_item_ids=[demand_item.id]
-        )
+        staging_id = save_procurement_staging(user=planner_user, project=project, demand_item_ids=[demand_item.id])
 
         # 同一用户、同一项目可以访问
         data = load_procurement_staging(staging_id, planner_user, project)
@@ -286,27 +248,17 @@ class TestProcurementStaging:
         assert data is None, "其他项目不应该能访问"
 
     @pytest.mark.django_db
-    def test_staging_overwrite_on_reselect(
-        self, planner_user, project, demand_plan_with_items, settings, tmp_path
-    ):
+    def test_staging_overwrite_on_reselect(self, planner_user, project, demand_plan_with_items, settings, tmp_path):
         """重新选择会覆盖旧的临时存储"""
         settings.IMPORT_STAGING_ROOT = str(tmp_path / "staging")
 
         items = list(demand_plan_with_items.items.all()[:2])
 
         # 第一次选择
-        staging_id_1 = save_procurement_staging(
-            user=planner_user,
-            project=project,
-            demand_item_ids=[items[0].id]
-        )
+        staging_id_1 = save_procurement_staging(user=planner_user, project=project, demand_item_ids=[items[0].id])
 
         # 第二次选择（覆盖）
-        staging_id_2 = save_procurement_staging(
-            user=planner_user,
-            project=project,
-            demand_item_ids=[items[1].id]
-        )
+        staging_id_2 = save_procurement_staging(user=planner_user, project=project, demand_item_ids=[items[1].id])
 
         # 第一次的应该被覆盖，无法访问
         data_1 = load_procurement_staging(staging_id_1, planner_user, project)
@@ -315,7 +267,7 @@ class TestProcurementStaging:
         # 第二次的可以访问
         data_2 = load_procurement_staging(staging_id_2, planner_user, project)
         assert data_2 is not None
-        assert data_2['demand_item_ids'] == [items[1].id]
+        assert data_2["demand_item_ids"] == [items[1].id]
 
 
 class TestPrepareUnsavedPlanContext:
@@ -334,39 +286,37 @@ class TestPrepareUnsavedPlanContext:
         # （这里假设 fixture 已经设置好了）
 
         staging_data = {
-            'demand_item_ids': [civil_item.id, install_item.id],
-            'user_id': planner_user.pk,
-            'project_id': project.pk,
+            "demand_item_ids": [civil_item.id, install_item.id],
+            "user_id": planner_user.pk,
+            "project_id": project.pk,
         }
 
         context = prepare_unsaved_plan_context(staging_data, planner_user, project)
 
         # 应该有两个分组（如果物资相同但专业不同）
         # 或者一个分组（如果物资不同）
-        assert 'items_with_allocations' in context
-        assert len(context['items_with_allocations']) >= 1
+        assert "items_with_allocations" in context
+        assert len(context["items_with_allocations"]) >= 1
 
     @pytest.mark.django_db
-    def test_default_allocation_is_full_pending(
-        self, planner_user, project, demand_plan_with_items
-    ):
+    def test_default_allocation_is_full_pending(self, planner_user, project, demand_plan_with_items):
         """默认纳入数量等于待汇总数量"""
         demand_item = demand_plan_with_items.items.first()
 
         staging_data = {
-            'demand_item_ids': [demand_item.id],
-            'user_id': planner_user.pk,
-            'project_id': project.pk,
+            "demand_item_ids": [demand_item.id],
+            "user_id": planner_user.pk,
+            "project_id": project.pk,
         }
 
         context = prepare_unsaved_plan_context(staging_data, planner_user, project)
 
         # 检查默认纳入数量
-        items = context['items_with_allocations']
+        items = context["items_with_allocations"]
         assert len(items) == 1
 
-        allocations = items[0]['allocations']
+        allocations = items[0]["allocations"]
         assert len(allocations) == 1
 
         # 默认纳入数量应该等于需求数量（因为没有其他计划占用）
-        assert allocations[0]['allocated_qty'] == demand_item.qty
+        assert allocations[0]["allocated_qty"] == demand_item.qty

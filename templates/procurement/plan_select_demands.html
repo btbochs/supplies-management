@@ -143,7 +143,8 @@
             <tr>
                 <td style="text-align: center;">
                     {% if not row.discipline %}
-                    <input type="checkbox" disabled title="班组未设置专业，无法选择">
+                    <input type="checkbox" disabled title="班组未填写专业，请先补充">
+                    <span style="color: var(--color-danger); font-size: var(--font-size-sm);">班组未填写专业，请先补充</span>
                     {% else %}
                     <input type="checkbox" name="selected_items" value="{{ row.demand_item.id }}" class="item-checkbox">
                     {% endif %}
