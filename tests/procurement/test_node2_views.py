@@ -147,13 +147,49 @@ class TestProcurementPlanNewPage:
         content = response.content.decode("utf-8")
         assert "暂无可汇总的需求" in content
 
+    def test_select_page_disables_checkbox_for_no_discipline(
+        self, client, planner_user, project, team_no_discipline, drawing, material
+    ):
+        """班组未填写专业时，选择需求页上该行的勾选框 disabled 并显示提示，且全选不勾选它。"""
+        from datetime import date
+
+        from apps.planning.models import DemandPlan, DemandPlanItem
+        from apps.planning.services.demand_plan import submit_plan
+
+        plan = DemandPlan.objects.create(
+            project=project,
+            team=team_no_discipline,
+            drawing=drawing,
+            submitted_by="王五",
+            entered_by=planner_user,
+        )
+        DemandPlanItem.objects.create(
+            demand_plan=plan,
+            line_no=1,
+            material=material,
+            qty=Decimal("100"),
+            unit="米",
+            need_date=date(2026, 12, 1),
+        )
+        submit_plan(plan, planner_user)
+
+        client.force_login(planner_user)
+        session = client.session
+        session["current_project_id"] = project.id
+        session.save()
+
+        response = client.get(reverse("procurement:plan_new"))
+        content = response.content.decode("utf-8")
+        assert "班组未填写专业" in content or "未设置专业" in content
+        assert "disabled" in content
+
 
 @pytest.mark.django_db
 class TestProcurementPlanNewCreate:
     """选择需求后创建草稿测试。"""
 
     def test_create_draft_success(self, client, planner_user, project, submitted_demand_plan):
-        """选择需求后成功创建草稿。"""
+        """选择需求后进入未保存页（不创建计划）；保存草稿后创建计划并跳转到编辑页。"""
         demand_item = submitted_demand_plan.items.first()
 
         client.force_login(planner_user)
@@ -161,17 +197,41 @@ class TestProcurementPlanNewCreate:
         session["current_project_id"] = project.id
         session.save()
 
+        from apps.procurement.services.procurement_plan import get_pending_demand_items
+
+        initial_pending = get_pending_demand_items(project)
+        initial_qty = next(
+            (p["qty_pending"] for p in initial_pending if p["demand_item"].id == demand_item.id),
+            None,
+        )
+
         response = client.post(
             reverse("procurement:plan_new"),
-            {"demand_item_ids": [demand_item.pk], "remark": "测试备注"},
+            {"selected_items": [demand_item.pk]},
         )
         assert response.status_code == 302
+        assert "/procurement/plan/new/draft/" in response.url
+
+        plan = ProcurementPlan.objects.filter(project=project).first()
+        assert plan is None, "选择需求后不应立即创建采购计划"
+
+        after_pending = get_pending_demand_items(project)
+        after_qty = next(
+            (p["qty_pending"] for p in after_pending if p["demand_item"].id == demand_item.id),
+            None,
+        )
+        assert after_qty == initial_qty, "选择需求后待汇总数量不应变化"
+
+        draft_url = response.url
+        save_resp = client.post(draft_url)
+        assert save_resp.status_code == 302, f"保存草稿应重定向，实际 {save_resp.status_code}"
+        assert "/edit/" in save_resp.url, f"应跳转到编辑页，实际: {save_resp.url}"
 
         plan = ProcurementPlan.objects.filter(project=project, status=ProcurementPlanStatus.DRAFT).first()
-        assert plan is not None
-        assert plan.remark == "测试备注"
-        assert plan.items.count() == 1
-        assert plan.items.first().qty_needed_total == Decimal("100")
+        assert plan is not None, "保存草稿后应创建采购计划"
+        plan_item = plan.items.first()
+        assert plan_item is not None
+        assert plan_item.qty_needed_total == Decimal("100")
 
     def test_create_draft_groups_by_material_and_discipline(
         self,
@@ -181,7 +241,7 @@ class TestProcurementPlanNewCreate:
         submitted_demand_plan,
         submitted_demand_plan_installation,
     ):
-        """同一物资不同专业分开，同专业合并。"""
+        """保存草稿后，同一物资不同专业分成两条明细。"""
         item1 = submitted_demand_plan.items.first()
         item2 = submitted_demand_plan_installation.items.first()
 
@@ -192,14 +252,21 @@ class TestProcurementPlanNewCreate:
 
         response = client.post(
             reverse("procurement:plan_new"),
-            {"demand_item_ids": [item1.pk, item2.pk]},
+            {"selected_items": [item1.pk, item2.pk]},
         )
         assert response.status_code == 302
+        assert "/procurement/plan/new/draft/" in response.url
+
+        save_resp = client.post(response.url)
+        assert save_resp.status_code == 302
 
         plan = ProcurementPlan.objects.filter(project=project, status=ProcurementPlanStatus.DRAFT).first()
+        assert plan is not None
         assert plan.items.count() == 2
         civil_item = plan.items.filter(discipline=TeamDiscipline.CIVIL).first()
         install_item = plan.items.filter(discipline=TeamDiscipline.INSTALLATION).first()
+        assert civil_item is not None
+        assert install_item is not None
         assert civil_item.qty_needed_total == Decimal("100")
         assert install_item.qty_needed_total == Decimal("50")
 
@@ -219,10 +286,10 @@ class TestProcurementPlanNewCreate:
             content = response.content.decode("utf-8")
             assert "至少选择" in content or "error" in content.lower()
 
-    def test_create_draft_rejects_team_without_discipline(
+    def test_select_demands_does_not_reject_team_without_discipline(
         self, client, planner_user, project, team_no_discipline, drawing, material
     ):
-        """班组未设置专业时拒绝创建并提示。"""
+        """选择需求入口不拦截无专业班组（只重定向到未保存草稿页）。"""
         from datetime import date
 
         from apps.planning.models import DemandPlan, DemandPlanItem
@@ -252,16 +319,54 @@ class TestProcurementPlanNewCreate:
 
         response = client.post(
             reverse("procurement:plan_new"),
-            {"demand_item_ids": [item.pk]},
+            {"selected_items": [item.pk]},
         )
-        if response.status_code == 200:
-            content = response.content.decode("utf-8")
-            assert "未设置专业" in content or "请先" in content
-        else:
-            from django.contrib.messages import get_messages
+        assert response.status_code == 302, "选择需求入口不拦截，应重定向"
+        assert "/procurement/plan/new/draft/" in response.url, "应重定向到未保存草稿页"
+        assert ProcurementPlan.objects.filter(project=project).count() == 0, "不应创建计划"
 
-            messages = list(get_messages(response.wsgi_request))
-            assert any("未设置专业" in str(m) or "请先" in str(m) for m in messages)
+    def test_create_draft_rejects_team_without_discipline(
+        self, client, planner_user, project, team_no_discipline, drawing, material
+    ):
+        """保存草稿时，班组未设置专业被服务端拒绝并提示。"""
+        from datetime import date
+
+        from apps.planning.models import DemandPlan, DemandPlanItem
+        from apps.planning.services.demand_plan import submit_plan
+
+        plan = DemandPlan.objects.create(
+            project=project,
+            team=team_no_discipline,
+            drawing=drawing,
+            submitted_by="王五",
+            entered_by=planner_user,
+        )
+        item = DemandPlanItem.objects.create(
+            demand_plan=plan,
+            line_no=1,
+            material=material,
+            qty=Decimal("100"),
+            unit="米",
+            need_date=date(2026, 12, 1),
+        )
+        submit_plan(plan, planner_user)
+
+        client.force_login(planner_user)
+        session = client.session
+        session["current_project_id"] = project.id
+        session.save()
+
+        response = client.post(
+            reverse("procurement:plan_new"),
+            {"selected_items": [item.pk]},
+        )
+        assert response.status_code == 302
+        assert "/procurement/plan/new/draft/" in response.url
+
+        save_resp = client.post(response.url)
+        content = save_resp.content.decode("utf-8")
+        assert "未设置专业" in content or "未填写专业" in content
+        assert ProcurementPlan.objects.filter(project=project).count() == 0
 
     def test_keeper_cannot_create_draft(self, client, keeper_user, project, submitted_demand_plan):
         """仓库管理员不能创建草稿。"""
@@ -279,7 +384,7 @@ class TestProcurementPlanNewCreate:
         assert response.status_code == 403
 
     def test_redirects_to_edit_after_create(self, client, planner_user, project, submitted_demand_plan):
-        """创建草稿后重定向到编辑页。"""
+        """选择需求提交后，重定向到未保存编辑页（/procurement/plan/new/draft/...）。"""
         demand_item = submitted_demand_plan.items.first()
 
         client.force_login(planner_user)
@@ -289,12 +394,11 @@ class TestProcurementPlanNewCreate:
 
         response = client.post(
             reverse("procurement:plan_new"),
-            {"demand_item_ids": [demand_item.pk]},
+            {"selected_items": [demand_item.pk]},
         )
         assert response.status_code == 302
-        plan = ProcurementPlan.objects.filter(project=project, status=ProcurementPlanStatus.DRAFT).first()
-        assert plan is not None
-        assert reverse("procurement:plan_edit", args=[plan.pk]) in response.url
+        assert response.url.startswith("/procurement/plan/new/draft/")
+        assert ProcurementPlan.objects.filter(project=project).count() == 0
 
 
 @pytest.mark.django_db

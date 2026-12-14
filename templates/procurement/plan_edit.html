@@ -1,6 +1,7 @@
 {% extends "core/base.html" %}
+{% load static %}
 
-{% block title %}编辑采购计划 - {{ plan.plan_no }}{% endblock %}
+{% block title %}{% if is_unsaved %}新建采购计划（未保存）{% else %}编辑采购计划 - {{ plan.plan_no }}{% endif %}{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -47,14 +48,14 @@
         user-select: none;
         padding: 4px 8px;
         border-radius: var(--radius-sm);
-        background: var(--color-primary-light, #e7f3ff);
-        color: var(--color-primary);
+        background: var(--color-primary);
+        color: #fff;
         font-size: var(--font-size-sm);
         border: none;
     }
     .toggle-btn:hover {
-        background: var(--color-primary);
-        color: white;
+        background: var(--color-primary-light);
+        text-decoration: underline;
     }
     .source-table {
         width: 100%;
@@ -70,7 +71,7 @@
     }
     .source-table td {
         font-size: var(--font-size-table);
-        color: #212529;
+        color: var(--color-text-muted);
         background: #ffffff;
     }
     .source-table tr:hover td {
@@ -96,6 +97,7 @@
     }
     .remark-textarea {
         width: 100%;
+        max-width: 80%;
         min-height: 36px;
         padding: 4px 8px;
         border: 1px solid var(--color-border);
@@ -126,11 +128,17 @@
 
 {% block content %}
 <div class="action-bar">
-    <h2 style="margin: 0; font-size: var(--font-size-xl);">编辑采购计划</h2>
+    <h2 style="margin: 0; font-size: var(--font-size-xl);">
+        {% if is_unsaved %}新建采购计划（未保存）{% else %}编辑采购计划{% endif %}
+    </h2>
+    {% if not is_unsaved %}
     <span class="status-badge status-badge-draft">草稿</span>
+    {% endif %}
     <div class="action-bar-spacer"></div>
     <button type="submit" form="edit-form" class="btn btn-primary">保存草稿</button>
+    {% if not is_unsaved %}
     <a href="{% url 'procurement:plan_detail' plan.pk %}" class="btn">查看详情</a>
+    {% endif %}
     <a href="{% url 'procurement:plan_list' %}" class="btn">返回列表</a>
 </div>
 
@@ -140,6 +148,7 @@
 
 <div class="plan-header">
     <table>
+        {% if not is_unsaved %}
         <tr>
             <td class="label-cell">计划编号</td>
             <td>{{ plan.plan_no }}</td>
@@ -159,6 +168,7 @@
                        class="form-control" placeholder="集团系统采购计划编号" style="width: 100%;">
             </td>
         </tr>
+        {% endif %}
         <tr>
             <td class="label-cell">备注</td>
             <td colspan="3">
@@ -169,7 +179,7 @@
     </table>
 </div>
 
-<form id="edit-form" method="post">
+<form id="edit-form" method="post" {% if is_unsaved %}action="{% url 'procurement:plan_new_draft' staging_id %}"{% endif %}>
     {% csrf_token %}
 
     <h3 class="section-title">采购明细</h3>
@@ -193,8 +203,8 @@
         </thead>
         <tbody>
             {% for item_data in items_with_allocations %}
-            {% with item=item_data.item allocations=item_data.allocations alloc_max_list=item_data.alloc_max_list %}
-            <tr>
+            {% with item=item_data.item allocations=item_data.allocations alloc_max_list=item_data.alloc_max_list allocations_with_max=item_data.allocations_with_max %}
+            <tr class="item-row" data-item-id="{{ item.id }}">
                 <td>{{ item.line_no }}</td>
                 <td>{{ item.material.material_code }}</td>
                 <td>{{ item.material.name }}</td>
@@ -203,11 +213,11 @@
                 <td>{{ item.material.standard_reference.standard_no|default:"—" }}</td>
                 <td>{{ item.get_discipline_display }}</td>
                 <td>{{ item.unit }}</td>
-                <td class="text-right">{{ item.qty_needed_total }}</td>
-                <td class="text-right">{{ item.qty_to_purchase }}</td>
+                <td class="text-right qty-needed-total">{{ item.qty_needed_total }}</td>
+                <td class="text-right qty-to-purchase">{{ item.qty_to_purchase }}</td>
                 <td>
                     {% if allocations %}
-                    <button type="button" class="toggle-btn" onclick="toggleSource(this, {{ item.id }})">
+                    <button type="button" class="toggle-btn" onclick="toggleSource(this, '{{ item.id }}')">
                         {{ allocations|length }} 条来源
                     </button>
                     {% else %}
@@ -233,9 +243,10 @@
                             </tr>
                         </thead>
                         <tbody>
-                            {% for link in allocations %}
+                            {% for pair in allocations_with_max %}
+                            {% with link=pair.0 alloc_max=pair.1 %}
                             <tr>
-                                <td style="text-align: center; color: var(--color-text-muted);">&#x2514;</td>
+                                <td style="text-align: center;">&#x2514;</td>
                                 <td>{{ link.demand_plan_item.demand_plan.plan_no }}</td>
                                 <td>{{ link.demand_plan_item.demand_plan.team.team_name }}</td>
                                 <td>{{ link.demand_plan_item.demand_plan.drawing.drawing_no|default:"—" }}</td>
@@ -243,23 +254,30 @@
                                 <td class="text-right">{{ link.demand_plan_item.qty }}</td>
                                 <td class="text-right">
                                     <input type="hidden" name="alloc_demand_item_{{ item.id }}" value="{{ link.demand_plan_item.id }}">
-                                    <input type="number"
+                                    <input type="text" inputmode="decimal"
                                            name="alloc_qty_{{ item.id }}"
-                                           class="qty-input"
+                                           class="qty-input alloc-qty-input"
                                            value="{{ link.allocated_qty }}"
-                                           step="0.0001"
-                                           min="0"
-                                           data-max="{{ link.allocated_qty }}"
+                                           data-max="{{ alloc_max }}"
+                                           data-item-id="{{ item.id }}"
                                            title="纳入数量，不可超过上限">
-                                    <span class="max-hint">(上限见保存后刷新)</span>
+                                    <span class="validation-error" style="color:red;font-size:12px;display:none;"></span>
+                                    <span class="max-hint">(最多 {{ alloc_max }})</span>
                                 </td>
                                 <td style="text-align: center;">
-                                    <input type="checkbox" name="alloc_remove_{{ item.id }}" value="{{ forloop.counter0 }}" title="勾选后移除此来源">
+                                    <input type="checkbox"
+                                           class="alloc-remove-checkbox"
+                                           name="alloc_remove_{{ item.id }}"
+                                           value="{{ forloop.counter0 }}"
+                                           data-item-id="{{ item.id }}"
+                                           title="勾选后移除此来源">
                                 </td>
                             </tr>
+                            {% endwith %}
                             {% endfor %}
                         </tbody>
                     </table>
+                    <div class="all-removed-hint" style="display:none;color:red;font-weight:bold;padding:8px;">保存后将删除此明细</div>
                 </td>
             </tr>
             {% endif %}
@@ -281,7 +299,9 @@
 
     <div class="form-actions">
         <button type="submit" class="btn btn-primary">保存草稿</button>
+        {% if plan %}
         <a href="{% url 'procurement:plan_add' plan.pk %}" class="btn btn-success">追加需求来源</a>
+        {% endif %}
     </div>
 
     <div class="page-footer">
@@ -291,6 +311,7 @@
 {% endblock %}
 
 {% block extra_js %}
+<script src="{% static 'procurement/js/procurement_recalc.js' %}?v=20261211"></script>
 <script>
 function toggleSource(btn, itemId) {
     var row = document.getElementById('source-' + itemId);
@@ -301,5 +322,10 @@ function toggleSource(btn, itemId) {
         ? count + ' 条来源 ▲'
         : count + ' 条来源';
 }
+document.addEventListener('DOMContentLoaded', function() {
+    if (typeof initProcurementRecalc === 'function') {
+        initProcurementRecalc();
+    }
+});
 </script>
 {% endblock %}

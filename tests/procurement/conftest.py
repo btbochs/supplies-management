@@ -192,3 +192,71 @@ def user2(db):
 @pytest.fixture
 def demand_plan_item(submitted_demand_plan, material):
     return submitted_demand_plan.items.first()
+
+
+@pytest.fixture
+def demand_plan_with_items(project, team_civil, drawing, planner_user, material):
+    """已提交的需求计划，含多条明细，用于追加测试。"""
+    plan = DemandPlan.objects.create(
+        project=project,
+        team=team_civil,
+        drawing=drawing,
+        submitted_by="张三",
+        entered_by=planner_user,
+    )
+    # 创建多条明细
+    for i in range(3):
+        DemandPlanItem.objects.create(
+            demand_plan=plan,
+            line_no=i + 1,
+            material=material,
+            qty=Decimal("100") * (i + 1),
+            unit="米",
+            need_date=date(2026, 12, 1),
+        )
+    submit_plan(plan, planner_user)
+    return plan
+
+
+@pytest.fixture
+def demand_plan_with_items_3(project, team_civil, drawing, planner_user, material):
+    """已提交的需求计划，含一条数量为3的明细，用于追加数量测试。"""
+    plan = DemandPlan.objects.create(
+        project=project,
+        team=team_civil,
+        drawing=drawing,
+        submitted_by="张三",
+        entered_by=planner_user,
+    )
+    DemandPlanItem.objects.create(
+        demand_plan=plan,
+        line_no=1,
+        material=material,
+        qty=Decimal("3"),
+        unit="米",
+        need_date=date(2026, 12, 1),
+    )
+    submit_plan(plan, planner_user)
+    return plan
+
+
+@pytest.fixture
+def demand_plan_with_items_installation(project, team_installation, drawing, planner_user, material):
+    """已提交的需求计划（安装专业），含一条明细。"""
+    plan = DemandPlan.objects.create(
+        project=project,
+        team=team_installation,
+        drawing=drawing,
+        submitted_by="李四",
+        entered_by=planner_user,
+    )
+    DemandPlanItem.objects.create(
+        demand_plan=plan,
+        line_no=1,
+        material=material,
+        qty=Decimal("100"),
+        unit="米",
+        need_date=date(2026, 12, 1),
+    )
+    submit_plan(plan, planner_user)
+    return plan
