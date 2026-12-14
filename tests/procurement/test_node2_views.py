@@ -286,6 +286,45 @@ class TestProcurementPlanNewCreate:
             content = response.content.decode("utf-8")
             assert "至少选择" in content or "error" in content.lower()
 
+    def test_select_demands_does_not_reject_team_without_discipline(
+        self, client, planner_user, project, team_no_discipline, drawing, material
+    ):
+        """选择需求入口不拦截无专业班组（只重定向到未保存草稿页）。"""
+        from datetime import date
+
+        from apps.planning.models import DemandPlan, DemandPlanItem
+        from apps.planning.services.demand_plan import submit_plan
+
+        plan = DemandPlan.objects.create(
+            project=project,
+            team=team_no_discipline,
+            drawing=drawing,
+            submitted_by="王五",
+            entered_by=planner_user,
+        )
+        item = DemandPlanItem.objects.create(
+            demand_plan=plan,
+            line_no=1,
+            material=material,
+            qty=Decimal("100"),
+            unit="米",
+            need_date=date(2026, 12, 1),
+        )
+        submit_plan(plan, planner_user)
+
+        client.force_login(planner_user)
+        session = client.session
+        session["current_project_id"] = project.id
+        session.save()
+
+        response = client.post(
+            reverse("procurement:plan_new"),
+            {"selected_items": [item.pk]},
+        )
+        assert response.status_code == 302, "选择需求入口不拦截，应重定向"
+        assert "/procurement/plan/new/draft/" in response.url, "应重定向到未保存草稿页"
+        assert ProcurementPlan.objects.filter(project=project).count() == 0, "不应创建计划"
+
     def test_create_draft_rejects_team_without_discipline(
         self, client, planner_user, project, team_no_discipline, drawing, material
     ):
