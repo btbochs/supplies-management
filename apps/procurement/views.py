@@ -74,9 +74,9 @@ def _filter_pending_items(pending_items: list[dict], request: HttpRequest) -> li
             or material_filter in item["demand_item"].material.material_code
         ]
 
-    plan_no_filter = request.GET.get("plan_no", "").strip()
-    if plan_no_filter:
-        pending_items = [item for item in pending_items if plan_no_filter in item["plan"].plan_no]
+    plan_no_filters = [v.strip() for v in request.GET.getlist("demand_plan_no") if v.strip()]
+    if plan_no_filters:
+        pending_items = [item for item in pending_items if item["plan"].plan_no in plan_no_filters]
 
     date_from = _parse_date(request.GET.get("date_from", "").strip())
     if date_from:
@@ -99,9 +99,12 @@ def _get_select_demands_context(
 ) -> dict:
     """构建选择需求页/追加来源页的上下文。"""
     from apps.core.models import Team, TeamDiscipline
+    from apps.procurement.services.procurement_plan import get_pending_plan_nos
 
     teams = Team.objects.filter(project=project, is_active=True).order_by("team_name")
     disciplines = TeamDiscipline.choices
+    plan_no_options = get_pending_plan_nos(project)
+    plan_no_selected = [v.strip() for v in request.GET.getlist("demand_plan_no") if v.strip()]
     return {
         "pending_items": pending_items,
         "is_add_mode": is_add_mode,
@@ -112,7 +115,8 @@ def _get_select_demands_context(
         "discipline_filter": request.GET.get("discipline", "").strip(),
         "drawing_filter": request.GET.get("drawing", "").strip(),
         "material_filter": request.GET.get("material", "").strip(),
-        "plan_no_filter": request.GET.get("plan_no", "").strip(),
+        "demand_plan_no_options": plan_no_options,
+        "demand_plan_no_selected": plan_no_selected,
         "date_from_filter": request.GET.get("date_from", "").strip(),
         "date_to_filter": request.GET.get("date_to", "").strip(),
         "error": error,

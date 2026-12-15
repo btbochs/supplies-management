@@ -53,6 +53,7 @@ def get_pending_demand_items(project) -> list[dict]:
 
     每条返回: demand_item, qty_allocated, qty_pending, team, discipline, drawing, plan
     只返回 qty_pending > 0 的明细。
+    按需求计划编号从小到大排序，同一份计划内按明细序号排序。
     """
     valid_items = get_valid_items(project=project).select_related(
         "demand_plan",
@@ -79,7 +80,21 @@ def get_pending_demand_items(project) -> list[dict]:
                 "plan": item.demand_plan,
             }
         )
+    result.sort(key=lambda r: (r["plan"].plan_no, r["demand_item"].line_no))
     return result
+
+
+def get_pending_plan_nos(project) -> list[str]:
+    """返回当前项目中有待汇总明细的需求计划编号列表（已排序、去重）。"""
+    pending = get_pending_demand_items(project)
+    seen: set[str] = set()
+    nos: list[str] = []
+    for row in pending:
+        plan_no = row["plan"].plan_no
+        if plan_no not in seen:
+            seen.add(plan_no)
+            nos.append(plan_no)
+    return sorted(nos)
 
 
 @transaction.atomic
