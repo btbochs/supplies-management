@@ -14,4 +14,9 @@ urlpatterns = [
     path("plan/<int:pk>/edit/", views.procurement_plan_edit, name="plan_edit"),
     path("plan/<int:pk>/add/", views.procurement_plan_add, name="plan_add"),
     path("plan/<int:pk>/group-no/", views.procurement_plan_update_group_no, name="plan_update_group_no"),
+    path("plan/<int:pk>/report/", views.procurement_plan_report, name="plan_report"),
+    path("plan/<int:pk>/complete/", views.procurement_plan_complete, name="plan_complete"),
+    path("plan/<int:pk>/void/", views.procurement_plan_void, name="plan_void"),
+    path("plan/<int:pk>/delete/", views.procurement_plan_delete, name="plan_delete"),
+    path("plan/<int:pk>/export/", views.procurement_plan_export, name="plan_export"),
 ]

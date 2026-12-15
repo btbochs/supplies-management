@@ -123,6 +123,35 @@
         color: var(--color-text-muted);
         padding: 40px;
     }
+    .modal-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0,0,0,0.5);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 1000;
+    }
+    .modal-box {
+        background: #fff;
+        border-radius: var(--radius-md);
+        padding: 24px;
+        min-width: 400px;
+        max-width: 600px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    }
+    .modal-box h3 {
+        margin: 0 0 12px;
+        font-size: var(--font-size-lg);
+    }
+    .modal-box p {
+        margin: 0 0 16px;
+        color: var(--color-text-muted);
+        font-size: var(--font-size-sm);
+    }
 </style>
 {% endblock %}
 
@@ -137,10 +166,45 @@
     <div class="action-bar-spacer"></div>
     <button type="submit" form="edit-form" class="btn btn-primary">保存草稿</button>
     {% if not is_unsaved %}
+    <button type="button" id="report-btn" class="btn btn-outline-primary" data-modal-id="report-modal">标记已上报</button>
+    <button type="button" class="btn btn-danger" data-modal-id="delete-modal">删除草稿</button>
     <a href="{% url 'procurement:plan_detail' plan.pk %}" class="btn">查看详情</a>
     {% endif %}
     <a href="{% url 'procurement:plan_list' %}" class="btn">返回列表</a>
 </div>
+
+{% if not is_unsaved %}
+<div id="report-modal" class="modal-overlay" style="display:none;">
+    <div class="modal-box">
+        <h3>标记已上报</h3>
+        <p>上报后业务内容将锁定，只有集团系统采购计划编号和状态可以修改</p>
+        <form id="report-form" method="post" action="{% url 'procurement:plan_report' plan.pk %}">
+            {% csrf_token %}
+            <label>集团系统采购计划编号（可空）：</label>
+            <input type="text" id="report-group-no" name="group_system_no" value="{{ plan.group_system_no }}" class="form-control" style="width:100%;margin:8px 0;">
+            <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">
+                <button type="button" class="btn" data-close-modal="report-modal">取消</button>
+                <button type="submit" class="btn btn-primary">确认</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div id="delete-modal" class="modal-overlay" style="display:none;">
+    <div class="modal-box">
+        <h3>删除草稿</h3>
+        <p>删除后不可恢复，被占用的需求数量将释放。请填写删除原因：</p>
+        <form id="delete-form" method="post" action="{% url 'procurement:plan_delete' plan.pk %}">
+            {% csrf_token %}
+            <textarea id="delete-reason" name="reason" class="modal-reason-input form-control" rows="3" required style="width:100%;margin:8px 0;" placeholder="删除原因（必填）"></textarea>
+            <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">
+                <button type="button" class="btn" data-close-modal="delete-modal">取消</button>
+                <button type="submit" id="delete-confirm-btn" class="btn btn-danger" disabled>确认</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
 
 {% if error %}
 <div class="error-banner">{{ error }}</div>
@@ -312,6 +376,7 @@
 
 {% block extra_js %}
 <script src="{% static 'procurement/js/procurement_recalc.js' %}?v=20261211"></script>
+<script src="{% static 'procurement/js/procurement_plan_actions.js' %}?v=20261215"></script>
 <script>
 function toggleSource(btn, itemId) {
     var row = document.getElementById('source-' + itemId);
@@ -326,6 +391,52 @@ document.addEventListener('DOMContentLoaded', function() {
     if (typeof initProcurementRecalc === 'function') {
         initProcurementRecalc();
     }
+    if (typeof initProcurementActions === 'function') {
+        initProcurementActions();
+    }
+
+    var reportBtn = document.getElementById('report-btn');
+    if (!reportBtn) return;
+
+    var formDirty = false;
+
+    function markDirty() {
+        formDirty = true;
+        reportBtn.disabled = true;
+        reportBtn.title = '请先保存草稿';
+    }
+
+    function markClean() {
+        formDirty = false;
+        reportBtn.disabled = false;
+        reportBtn.title = '';
+    }
+
+    var editForm = document.getElementById('edit-form');
+    if (editForm) {
+        editForm.addEventListener('input', markDirty);
+        editForm.addEventListener('change', markDirty);
+        editForm.addEventListener('submit', markClean);
+    }
+
+    var groupNoInput = document.querySelector('input[name="group_system_no"]');
+    if (groupNoInput) {
+        groupNoInput.addEventListener('input', markDirty);
+        groupNoInput.addEventListener('change', markDirty);
+    }
+
+    var remarkInput = document.querySelector('input[name="plan_remark"]');
+    if (remarkInput) {
+        remarkInput.addEventListener('input', markDirty);
+        remarkInput.addEventListener('change', markDirty);
+    }
+
+    reportBtn.addEventListener('click', function(e) {
+        if (formDirty) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+        }
+    });
 });
 </script>
 {% endblock %}

@@ -574,6 +574,186 @@ def procurement_plan_update_group_no(request: HttpRequest, pk: int) -> HttpRespo
 
 
 @login_required
+def procurement_plan_report(request: HttpRequest, pk: int) -> HttpResponse:
+    """标记已上报（POST）。"""
+    from apps.procurement.services.procurement_plan import (
+        ProcurementPlanError,
+        mark_reported,
+    )
+
+    if not _user_can_edit(request.user):
+        return HttpResponseForbidden("无权操作采购计划")
+
+    if request.method != "POST":
+        return HttpResponseForbidden("仅支持 POST 请求")
+
+    project = get_current_project(request)
+    plan = get_object_or_404(ProcurementPlan, id=pk, project=project)
+
+    if plan.status != ProcurementPlanStatus.DRAFT:
+        items_with_allocations = _build_items_with_allocations(plan, include_max=True)
+        return render(
+            request,
+            "procurement/plan_edit.html",
+            {
+                "plan": plan,
+                "items_with_allocations": items_with_allocations,
+                "error": "只有草稿状态的采购计划可以标记为已上报",
+            },
+        )
+
+    group_system_no = request.POST.get("group_system_no", "").strip()
+    try:
+        mark_reported(plan, group_system_no=group_system_no, user=request.user)
+    except ProcurementPlanError as e:
+        items_with_allocations = _build_items_with_allocations(plan, include_max=True)
+        return render(
+            request,
+            "procurement/plan_edit.html",
+            {"plan": plan, "items_with_allocations": items_with_allocations, "error": str(e)},
+        )
+
+    return redirect("procurement:plan_detail", pk=plan.id)
+
+
+@login_required
+def procurement_plan_complete(request: HttpRequest, pk: int) -> HttpResponse:
+    """标记已完成（POST）。"""
+    from apps.procurement.services.procurement_plan import (
+        ProcurementPlanError,
+        mark_completed,
+    )
+
+    if not _user_can_edit(request.user):
+        return HttpResponseForbidden("无权操作采购计划")
+
+    if request.method != "POST":
+        return HttpResponseForbidden("仅支持 POST 请求")
+
+    project = get_current_project(request)
+    plan = get_object_or_404(ProcurementPlan, id=pk, project=project)
+
+    try:
+        mark_completed(plan)
+    except ProcurementPlanError as e:
+        items_with_allocations = _build_items_with_allocations(plan)
+        return render(
+            request,
+            "procurement/plan_detail.html",
+            {
+                "plan": plan,
+                "items_with_allocations": items_with_allocations,
+                "can_edit": _user_can_edit(request.user),
+                "is_keeper": _is_keeper(request.user),
+                "error": str(e),
+            },
+        )
+
+    return redirect("procurement:plan_detail", pk=plan.id)
+
+
+@login_required
+def procurement_plan_void(request: HttpRequest, pk: int) -> HttpResponse:
+    """作废采购计划（POST）。"""
+    from apps.procurement.services.procurement_plan import (
+        ProcurementPlanError,
+        void_plan,
+    )
+
+    if not _user_can_edit(request.user):
+        return HttpResponseForbidden("无权操作采购计划")
+
+    if request.method != "POST":
+        return HttpResponseForbidden("仅支持 POST 请求")
+
+    project = get_current_project(request)
+    plan = get_object_or_404(ProcurementPlan, id=pk, project=project)
+
+    reason = request.POST.get("reason", "").strip()
+    try:
+        void_plan(plan, reason, request.user)
+    except ProcurementPlanError as e:
+        items_with_allocations = _build_items_with_allocations(plan)
+        return render(
+            request,
+            "procurement/plan_detail.html",
+            {
+                "plan": plan,
+                "items_with_allocations": items_with_allocations,
+                "can_edit": _user_can_edit(request.user),
+                "is_keeper": _is_keeper(request.user),
+                "error": str(e),
+            },
+        )
+
+    return redirect("procurement:plan_detail", pk=plan.id)
+
+
+@login_required
+def procurement_plan_delete(request: HttpRequest, pk: int) -> HttpResponse:
+    """删除草稿（POST，调用 T10b delete_with_reason）。"""
+    from apps.core.services.deletion import delete_with_reason
+
+    if not _user_can_edit(request.user):
+        return HttpResponseForbidden("无权操作采购计划")
+
+    if request.method != "POST":
+        return HttpResponseForbidden("仅支持 POST 请求")
+
+    project = get_current_project(request)
+    plan = get_object_or_404(ProcurementPlan, id=pk, project=project)
+
+    if plan.status != ProcurementPlanStatus.DRAFT:
+        return HttpResponseForbidden("已上报、已完成或已作废的采购计划不可删除")
+
+    reason = request.POST.get("reason", "").strip()
+    try:
+        delete_with_reason(plan, request.user, reason)
+    except (ValueError, PermissionError) as e:
+        items_with_allocations = _build_items_with_allocations(plan, include_max=True)
+        return render(
+            request,
+            "procurement/plan_edit.html",
+            {"plan": plan, "items_with_allocations": items_with_allocations, "error": str(e)},
+        )
+
+    return redirect("procurement:plan_list")
+
+
+@login_required
+def procurement_plan_export(request: HttpRequest, pk: int) -> HttpResponse:
+    """导出采购计划 Excel。"""
+    if not _user_can_view(request.user):
+        return HttpResponseForbidden("无权查看采购计划")
+
+    project = get_current_project(request)
+    plan = get_object_or_404(ProcurementPlan, id=pk, project=project)
+
+    if _is_keeper(request.user) and plan.status == ProcurementPlanStatus.DRAFT:
+        raise Http404("草稿状态的采购计划不可导出")
+
+    from apps.procurement.services.excel_export import export_procurement_plan
+
+    wb = export_procurement_plan(plan)
+
+    import io
+
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    buffer.seek(0)
+
+    from urllib.parse import quote
+
+    filename = f"采购计划_{plan.plan_no}.xlsx"
+    response = HttpResponse(
+        buffer.read(),
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    response["Content-Disposition"] = f"attachment; filename*=UTF-8''{quote(filename)}"
+    return response
+
+
+@login_required
 def procurement_plan_new_draft(request: HttpRequest, staging_id: str) -> HttpResponse:
     """新建采购计划（未保存）编辑页。"""
     from apps.procurement.services.procurement_plan import (
