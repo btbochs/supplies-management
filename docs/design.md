@@ -348,7 +348,7 @@
 | created_by | varchar | |
 | create_date | date | |
 | status | enum | 草稿 / 已上报集团 / 已完成采购（仅进度标记）/ 已作废 |
-| group_system_procurement_no | varchar，可空 | 已上报后仍可修改（状态跟踪字段，记录修改人和时间） |
+| group_system_procurement_no | varchar，可空 | 已上报后仍可修改（状态跟踪字段，记录修改人和时间）。**同一项目内不能重复**（忽略首尾空格和大小写；空值不参与；已作废的采购计划所占用的编号可以被再次使用） |
 | remark | text | |
 | void_reason | text | 作废原因，作废时必填 |
 | voided_by / voided_at | FK→user / datetime | 作废人、作废时间。不单独建作废记录表 |
