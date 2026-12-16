@@ -233,7 +233,7 @@
 | entered_by | FK→系统用户 | 录入人（计划员或信息管理员），系统自动记录 |
 | submit_date | datetime | |
 | status | enum | 草稿 / 已提交 / 已作废 |
-| group_system_demand_no | varchar，可空 | |
+| group_system_demand_no | varchar，可空 | 集团系统需求编号。**同一项目内不能重复**（忽略首尾空格和大小写；空值不参与；已作废的需求计划所占的编号可以被再次使用） |
 | remark | text | |
 
 **约束**：status='已提交' 后，**业务内容字段**不允许 UPDATE（表头：班组、图号、申报人、备注；明细：物资、数量、单位、需用日期、压力管道相关字段、品牌/特殊要求、备注）。但有三个**状态跟踪字段**在提交后仍可由计划员和信息管理员修改，并留修改记录：表头的 `group_system_demand_no`（集团系统编号，要在集团系统录入之后才有）、明细的 `approval_status` 和 `current_submission_no`（报审进度）。内容有变更，走"新建 demand_plan + origin_plan_id 指回原计划"。
@@ -403,7 +403,7 @@
 | sign_date | date，可空 | |
 | framework_valid_from / framework_valid_to | date，可空 | 框架合同有效期（仅contract_type=框架合同时填写） |
 | result_entry_date | date | |
-| procurement_source | enum | 集团公司采购 / 项目部零星采购 / 公司委托项目部采购 |
+| procurement_source | enum | **公司集中采购 / 公司委托项目采购 / 项目自采**（合同的属性，采购计划上显示的"采购来源"由它自动推出，详见 T5b 要求文档） |
 | entrust_info | varchar，可空 | 委托方/委托说明（procurement_source为委托类型时填写） |
 | status | enum | 采购结果已录入 / 合同已补录（仅数据完整度标记） |
 | remark | text | |
