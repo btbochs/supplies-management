@@ -6,6 +6,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
+from django.db.models.functions import Trim, Upper
 
 from apps.core.models import (
     DictPressurePipeGrade,
@@ -80,6 +81,14 @@ class DemandPlan(models.Model):
     class Meta:
         verbose_name = "需求计划"
         verbose_name_plural = "需求计划"
+        constraints = [
+            models.UniqueConstraint(
+                Upper(Trim("group_system_demand_no")),
+                "project",
+                name="unique_group_system_demand_no_per_project",
+                condition=~models.Q(status="cancelled") & ~models.Q(group_system_demand_no=""),
+            ),
+        ]
 
     def __str__(self) -> str:
         return f"{self.plan_no} ({self.get_status_display()})"

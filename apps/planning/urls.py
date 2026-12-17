@@ -14,6 +14,7 @@ urlpatterns = [
     path("demand-plan/new/", views.demand_plan_new, name="demand_plan_new"),
     path("demand-plan/<int:pk>/edit/", views.demand_plan_edit, name="demand_plan_edit"),
     path("demand-plan/<int:pk>/", views.demand_plan_detail, name="demand_plan_detail"),
+    path("demand-plan/<int:pk>/group-no/", views.demand_plan_update_group_no, name="demand_plan_update_group_no"),
     path("demand-plan/<int:pk>/cancel/", views.demand_plan_cancel, name="demand_plan_cancel"),
     path("demand-plan/<int:pk>/resubmit/", views.demand_plan_resubmit, name="demand_plan_resubmit"),
     path("demand-plan/<int:pk>/delete/", views.demand_plan_delete, name="demand_plan_delete"),

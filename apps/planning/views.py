@@ -19,7 +19,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.paginator import Paginator
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.http import HttpResponse, HttpResponseForbidden, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -40,7 +40,11 @@ from apps.core.services.material import normalize_for_lineage
 from apps.core.services.roles import INFO_ADMIN, KEEPER, PLANNER
 from apps.core.utils.project import get_current_project, set_current_project
 from apps.planning.models import ApprovalStatus, DemandPlan, DemandPlanItem, DemandPlanStatus
-from apps.planning.services.demand_plan import submit_plan
+from apps.planning.services.demand_plan import (
+    DemandPlanError,
+    submit_plan,
+    validate_group_system_demand_no,
+)
 
 
 def _user_is_planner(user) -> bool:
@@ -398,17 +402,63 @@ def demand_plan_new(request):
                 },
             )
 
-        with transaction.atomic():
-            plan = DemandPlan.objects.create(
-                project=project,
-                team_id=team_id,
-                drawing_id=drawing_id,
-                submitted_by=submitted_by,
-                entered_by=request.user,
-                group_system_demand_no=group_no,
-                remark=remark,
+        try:
+            group_no = validate_group_system_demand_no(
+                group_no,
+                DemandPlan(project=project),
             )
-            _save_plan_items(plan, items_data)
+        except DemandPlanError as e:
+            form_errors.append(str(e))
+            return render(
+                request,
+                "planning/demand_plan_edit.html",
+                {
+                    "plan": None,
+                    "items": posted_items,
+                    "teams": teams,
+                    "drawings": drawings,
+                    "grades": grades,
+                    "materials": materials,
+                    "is_new": True,
+                    "is_readonly": False,
+                    "form_errors": form_errors,
+                    "post_data": request.POST,
+                    "can_edit": _user_can_edit(request.user),
+                },
+            )
+
+        plan = None
+        try:
+            with transaction.atomic():
+                plan = DemandPlan.objects.create(
+                    project=project,
+                    team_id=team_id,
+                    drawing_id=drawing_id,
+                    submitted_by=submitted_by,
+                    entered_by=request.user,
+                    group_system_demand_no=group_no,
+                    remark=remark,
+                )
+                _save_plan_items(plan, items_data)
+        except IntegrityError:
+            form_errors.append(f"集团系统需求编号 {group_no} 已被其他需求计划使用，请更换")
+            return render(
+                request,
+                "planning/demand_plan_edit.html",
+                {
+                    "plan": None,
+                    "items": posted_items,
+                    "teams": teams,
+                    "drawings": drawings,
+                    "grades": grades,
+                    "materials": materials,
+                    "is_new": True,
+                    "is_readonly": False,
+                    "form_errors": form_errors,
+                    "post_data": request.POST,
+                    "can_edit": _user_can_edit(request.user),
+                },
+            )
 
         if action == "submit":
             try:
@@ -479,6 +529,11 @@ def demand_plan_edit(request, pk):
         if not items_data and not item_errors:
             form_errors.append("至少需要一条明细")
 
+        try:
+            group_no = validate_group_system_demand_no(group_no, plan)
+        except DemandPlanError as e:
+            form_errors.append(str(e))
+
         if form_errors:
             return render(
                 request,
@@ -499,14 +554,35 @@ def demand_plan_edit(request, pk):
                 },
             )
 
-        with transaction.atomic():
-            plan.team_id = team_id
-            plan.drawing_id = drawing_id
-            plan.submitted_by = submitted_by
-            plan.group_system_demand_no = group_no
-            plan.remark = remark
-            plan.save()
-            _save_plan_items(plan, items_data)
+        try:
+            with transaction.atomic():
+                plan.team_id = team_id
+                plan.drawing_id = drawing_id
+                plan.submitted_by = submitted_by
+                plan.group_system_demand_no = group_no
+                plan.remark = remark
+                plan.save()
+                _save_plan_items(plan, items_data)
+        except IntegrityError:
+            form_errors.append(f"集团系统需求编号 {group_no} 已被其他需求计划使用，请更换")
+            return render(
+                request,
+                "planning/demand_plan_edit.html",
+                {
+                    "plan": plan,
+                    "items": posted_items,
+                    "teams": teams,
+                    "drawings": drawings,
+                    "grades": grades,
+                    "materials": materials,
+                    "is_new": False,
+                    "is_readonly": False,
+                    "form_errors": form_errors,
+                    "post_data": request.POST,
+                    "can_edit": _user_can_edit(request.user),
+                    "can_delete_draft": _user_can_edit(request.user),
+                },
+            )
 
         if action == "submit":
             try:
@@ -568,6 +644,36 @@ def demand_plan_detail(request, pk):
             "is_keeper": is_keeper,
         },
     )
+
+
+@require_http_methods(["POST"])
+@login_required
+def demand_plan_update_group_no(request, pk):
+    """修改已提交需求计划的集团系统需求编号。"""
+    if not _user_can_edit(request.user):
+        return HttpResponseForbidden("权限不足：只有计划员和信息管理员可以修改集团系统需求编号")
+
+    plan = get_object_or_404(DemandPlan, pk=pk)
+
+    if plan.status != DemandPlanStatus.SUBMITTED:
+        messages.error(request, "只有已提交的需求计划才能修改集团系统需求编号")
+        return redirect("planning:demand_plan_detail", pk=pk)
+
+    group_no = request.POST.get("group_system_demand_no", "").strip()
+
+    try:
+        from apps.planning.services.demand_plan import update_group_system_demand_no
+
+        update_group_system_demand_no(plan, group_no, request.user)
+        messages.success(request, "集团系统需求编号已更新")
+    except DjangoValidationError as e:
+        messages.error(request, str(e))
+    except DemandPlanError as e:
+        messages.error(request, str(e))
+    except IntegrityError:
+        messages.error(request, f"集团系统需求编号 {group_no} 已被其他需求计划使用，请更换")
+
+    return redirect("planning:demand_plan_detail", pk=pk)
 
 
 @login_required

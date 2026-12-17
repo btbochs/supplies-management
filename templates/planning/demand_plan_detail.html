@@ -216,7 +216,15 @@
         <!-- 行3 -->
         <div class="form-group">
             <label>集团系统需求编号</label>
+            {% if can_edit and plan.is_submitted %}
+            <form method="post" action="{% url 'planning:demand_plan_update_group_no' plan.pk %}" style="display:inline;">
+                {% csrf_token %}
+                <input type="text" name="group_system_demand_no" value="{{ plan.group_system_demand_no }}" style="width:200px;">
+                <button type="submit" class="btn btn-sm">保存</button>
+            </form>
+            {% else %}
             <div class="form-control-plaintext">{{ plan.group_system_demand_no|default:"—" }}</div>
+            {% endif %}
         </div>
         <div class="form-group">
             <label>重报原计划</label>

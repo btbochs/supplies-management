@@ -174,12 +174,39 @@ def resubmit_plan(
         submit_plan(new_plan, user)
 
 
+class DemandPlanError(Exception):
+    """需求计划业务错误。"""
+
+
+def validate_group_system_demand_no(group_system_demand_no: str, plan: DemandPlan) -> str:
+    """校验集团系统需求编号：去首尾空格、同一项目内未作废的计划不能重复（忽略大小写）。"""
+    cleaned = group_system_demand_no.strip()
+    if not cleaned:
+        return cleaned
+
+    normalized = cleaned.upper()
+    qs = DemandPlan.objects.filter(
+        project=plan.project,
+        status__in=[
+            DemandPlanStatus.DRAFT,
+            DemandPlanStatus.SUBMITTED,
+        ],
+    ).exclude(pk=plan.pk)
+
+    for existing in qs:
+        if existing.group_system_demand_no.strip().upper() == normalized:
+            raise DemandPlanError(f"集团系统需求编号 {cleaned} 已被需求计划 {existing.plan_no} 使用，请更换")
+
+    return cleaned
+
+
 def update_group_system_demand_no(plan: DemandPlan, value: str, user) -> None:
     """修改集团系统需求编号（状态跟踪字段，提交后仍可改）。"""
     if plan.status != DemandPlanStatus.SUBMITTED:
         raise ValidationError("只有已提交的需求计划才能修改集团系统需求编号")
 
-    plan.group_system_demand_no = value
+    cleaned = validate_group_system_demand_no(value, plan)
+    plan.group_system_demand_no = cleaned
     plan.save(update_fields=["group_system_demand_no", "updated_at"])
 
 
