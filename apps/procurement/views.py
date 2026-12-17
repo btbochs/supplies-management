@@ -389,19 +389,39 @@ def procurement_plan_edit(request: HttpRequest, pk: int) -> HttpResponse:
 
 def _handle_edit_post(request: HttpRequest, plan):
     """处理编辑页的 POST 请求。"""
+    from django.db import IntegrityError
+
     from apps.procurement.services.procurement_plan import (
         ProcurementPlanError,
         save_plan_allocations,
+        update_group_system_no,
     )
+
+    group_system_no_raw = request.POST.get("group_system_no")
 
     try:
         items_data_json = request.POST.get("items_data")
-        if items_data_json:
-            items_data, _remark = _parse_edit_items_json(plan, request)
-        else:
-            items_data = _parse_edit_items_form(plan, request)
+        has_items_data = items_data_json is not None or request.POST.getlist("item_id")
 
-        plan = save_plan_allocations(plan, items_data, request.user)
+        if has_items_data:
+            if items_data_json:
+                items_data, _remark = _parse_edit_items_json(plan, request)
+            else:
+                items_data = _parse_edit_items_form(plan, request)
+
+            plan = save_plan_allocations(plan, items_data, request.user)
+
+        if group_system_no_raw is not None:
+            try:
+                update_group_system_no(plan, group_system_no_raw, request.user)
+            except ProcurementPlanError as e:
+                items_with_allocations = _build_items_with_allocations(plan, include_max=True)
+                return render(
+                    request,
+                    "procurement/plan_edit.html",
+                    {"plan": plan, "items_with_allocations": items_with_allocations, "error": str(e)},
+                )
+
         return redirect("procurement:plan_edit", pk=plan.id)
     except ProcurementPlanError as e:
         items_with_allocations = _build_items_with_allocations(plan, include_max=True)
@@ -409,6 +429,17 @@ def _handle_edit_post(request: HttpRequest, plan):
             request,
             "procurement/plan_edit.html",
             {"plan": plan, "items_with_allocations": items_with_allocations, "error": str(e)},
+        )
+    except IntegrityError:
+        items_with_allocations = _build_items_with_allocations(plan, include_max=True)
+        return render(
+            request,
+            "procurement/plan_edit.html",
+            {
+                "plan": plan,
+                "items_with_allocations": items_with_allocations,
+                "error": "集团系统采购计划编号已被其他计划使用，请更换",
+            },
         )
 
 
@@ -551,6 +582,8 @@ def procurement_plan_update_group_no(request: HttpRequest, pk: int) -> HttpRespo
     project = get_current_project(request)
     plan = get_object_or_404(ProcurementPlan, id=pk, project=project)
 
+    from django.db import IntegrityError
+
     from apps.procurement.services.procurement_plan import (
         ProcurementPlanError,
         update_group_system_no,
@@ -571,6 +604,18 @@ def procurement_plan_update_group_no(request: HttpRequest, pk: int) -> HttpRespo
                 "error": str(e),
             },
         )
+    except IntegrityError:
+        return render(
+            request,
+            "procurement/plan_detail.html",
+            {
+                "plan": plan,
+                "items_with_allocations": _build_items_with_allocations(plan),
+                "can_edit": _user_can_edit(request.user),
+                "is_keeper": _is_keeper(request.user),
+                "error": "集团系统采购计划编号已被其他计划使用，请更换",
+            },
+        )
 
     if plan.is_draft:
         return redirect("procurement:plan_edit", pk=plan.id)
@@ -580,6 +625,8 @@ def procurement_plan_update_group_no(request: HttpRequest, pk: int) -> HttpRespo
 @login_required
 def procurement_plan_report(request: HttpRequest, pk: int) -> HttpResponse:
     """标记已上报（POST）。"""
+    from django.db import IntegrityError
+
     from apps.procurement.services.procurement_plan import (
         ProcurementPlanError,
         mark_reported,
@@ -615,6 +662,17 @@ def procurement_plan_report(request: HttpRequest, pk: int) -> HttpResponse:
             request,
             "procurement/plan_edit.html",
             {"plan": plan, "items_with_allocations": items_with_allocations, "error": str(e)},
+        )
+    except IntegrityError:
+        items_with_allocations = _build_items_with_allocations(plan, include_max=True)
+        return render(
+            request,
+            "procurement/plan_edit.html",
+            {
+                "plan": plan,
+                "items_with_allocations": items_with_allocations,
+                "error": "集团系统采购计划编号已被其他计划使用，请更换",
+            },
         )
 
     return redirect("procurement:plan_detail", pk=plan.id)

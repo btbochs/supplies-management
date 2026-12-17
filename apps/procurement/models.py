@@ -77,6 +77,14 @@ class ProcurementPlan(models.Model):
     class Meta:
         verbose_name = "采购计划"
         verbose_name_plural = "采购计划"
+        constraints = [
+            models.UniqueConstraint(
+                models.functions.Upper(models.functions.Trim("group_system_no")),
+                "project",
+                name="unique_group_system_no_per_project",
+                condition=~models.Q(status="voided") & ~models.Q(group_system_no=""),
+            ),
+        ]
 
     def __str__(self) -> str:
         return f"{self.plan_no} ({self.get_status_display()})"

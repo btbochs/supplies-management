@@ -28,6 +28,29 @@ class ProcurementPlanError(Exception):
     pass
 
 
+def validate_group_system_no(group_system_no: str, plan: ProcurementPlan) -> str:
+    """校验集团系统采购计划编号：去首尾空格、同一项目内未作废的计划不能重复（忽略大小写）。"""
+    cleaned = group_system_no.strip()
+    if not cleaned:
+        return cleaned
+
+    normalized = cleaned.upper()
+    qs = ProcurementPlan.objects.filter(
+        project=plan.project,
+        status__in=[
+            ProcurementPlanStatus.DRAFT,
+            ProcurementPlanStatus.REPORTED,
+            ProcurementPlanStatus.COMPLETED,
+        ],
+    ).exclude(pk=plan.pk)
+
+    for existing in qs:
+        if existing.group_system_no.strip().upper() == normalized:
+            raise ProcurementPlanError(f"集团系统采购计划编号 {cleaned} 已被采购计划 {existing.plan_no} 使用，请更换")
+
+    return cleaned
+
+
 def get_allocated_qty_for_demand_item(
     demand_item: DemandPlanItem,
     exclude_plan: ProcurementPlan | None = None,
@@ -331,9 +354,11 @@ def mark_reported(plan: ProcurementPlan, group_system_no: str = "", user: User |
                 f"明细 {item.material.name}（{item.get_discipline_display()}）需采购数量必须大于 0"
             )
 
+    cleaned_group_no = validate_group_system_no(group_system_no, plan)
+
     plan.status = ProcurementPlanStatus.REPORTED
-    if group_system_no:
-        plan.group_system_no = group_system_no
+    if cleaned_group_no:
+        plan.group_system_no = cleaned_group_no
     if user:
         plan.group_system_no_updated_by = user
         plan.group_system_no_updated_at = timezone.now()
@@ -372,10 +397,11 @@ def void_plan(plan: ProcurementPlan, reason: str, user: User) -> ProcurementPlan
 @transaction.atomic
 def update_group_system_no(plan: ProcurementPlan, group_system_no: str, user: User) -> ProcurementPlan:
     """修改集团系统采购计划编号（已上报及以后可改）。"""
+    cleaned = validate_group_system_no(group_system_no, plan)
     if plan.status == ProcurementPlanStatus.DRAFT:
-        plan.group_system_no = group_system_no
+        plan.group_system_no = cleaned
     elif plan.status in (ProcurementPlanStatus.REPORTED, ProcurementPlanStatus.COMPLETED):
-        plan.group_system_no = group_system_no
+        plan.group_system_no = cleaned
         plan.group_system_no_updated_by = user
         plan.group_system_no_updated_at = timezone.now()
     else:
