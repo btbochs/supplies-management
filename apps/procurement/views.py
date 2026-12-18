@@ -210,8 +210,11 @@ def _parse_form_allocations(plan_item, item_id: str, request: HttpRequest) -> li
 
 @login_required
 def procurement_plan_list(request: HttpRequest) -> HttpResponse:
-    """采购计划列表页。"""
+    """采购计划列表页（Excel 式列筛选 + 汇总列）。"""
     from django.contrib.auth.models import User
+    from django.db.models import Q
+
+    from apps.planning.models import DemandPlan
 
     if not _user_can_view(request.user):
         return HttpResponseForbidden("无权访问采购计划")
@@ -221,65 +224,258 @@ def procurement_plan_list(request: HttpRequest) -> HttpResponse:
         return render(
             request,
             "procurement/plan_list.html",
-            {"plans": [], "page_obj": None, "statuses": ProcurementPlanStatus.choices},
+            {
+                "plans": [],
+                "page_obj": None,
+                "statuses": ProcurementPlanStatus.choices,
+                "can_edit": _user_can_edit(request.user),
+                "is_keeper": _is_keeper(request.user),
+            },
         )
 
-    plans = _filter_plan_list_qs(project, request)
+    is_keeper = _is_keeper(request.user)
+    base_qs = ProcurementPlan.objects.filter(project=project).select_related("created_by").order_by("-plan_no")
+    if is_keeper:
+        base_qs = base_qs.exclude(status=ProcurementPlanStatus.DRAFT)
+
+    filter_plan_nos = [v for v in request.GET.getlist("plan_no") if v]
+    filter_statuses = [v for v in request.GET.getlist("status") if v]
+    filter_group_nos = [v for v in request.GET.getlist("group_system_no") if v]
+    filter_creators = [v for v in request.GET.getlist("created_by") if v]
+    filter_date_from = _parse_date(request.GET.get("date_from", "").strip())
+    filter_date_to = _parse_date(request.GET.get("date_to", "").strip())
+    filter_demand_plan_nos = [v for v in request.GET.getlist("demand_plan_no") if v]
+    filter_submitters = [v for v in request.GET.getlist("submitted_by") if v]
+    filter_teams = [v for v in request.GET.getlist("team") if v]
+    filter_drawings = [v for v in request.GET.getlist("drawing") if v]
+    filter_materials = [v for v in request.GET.getlist("material") if v]
+
+    plans = base_qs
+    if filter_plan_nos:
+        plans = plans.filter(plan_no__in=filter_plan_nos)
+    if filter_statuses:
+        plans = plans.filter(status__in=filter_statuses)
+    if filter_group_nos:
+        plans = plans.filter(group_system_no__in=filter_group_nos)
+    if filter_creators:
+        plans = plans.filter(created_by_id__in=filter_creators)
+    if filter_date_from:
+        plans = plans.filter(create_date__gte=filter_date_from)
+    if filter_date_to:
+        plans = plans.filter(create_date__lte=filter_date_to)
+
+    demand_q = Q()
+    if filter_demand_plan_nos:
+        demand_q |= Q(demand_plan_item__demand_plan__plan_no__in=filter_demand_plan_nos)
+    if filter_submitters:
+        demand_q |= Q(demand_plan_item__demand_plan__submitted_by__in=filter_submitters)
+    if filter_teams:
+        demand_q |= Q(demand_plan_item__demand_plan__team_id__in=[int(t) for t in filter_teams])
+    if filter_drawings:
+        demand_q |= Q(demand_plan_item__demand_plan__drawing_id__in=[int(d) for d in filter_drawings])
+    if demand_q:
+        match_ids = set(
+            ProcurementPlanItemDemandLink.objects.filter(
+                demand_q,
+                procurement_plan_item__procurement_plan__in=base_qs,
+            ).values_list("procurement_plan_item__procurement_plan_id", flat=True)
+        )
+        plans = plans.filter(id__in=match_ids)
+
+    if filter_materials:
+        mat_ids = set(
+            ProcurementPlan.objects.filter(
+                items__material_id__in=[int(m) for m in filter_materials],
+                id__in=base_qs,
+            ).values_list("id", flat=True)
+        )
+        plans = plans.filter(id__in=mat_ids)
 
     paginator = Paginator(plans, 50)
     page_obj = paginator.get_page(request.GET.get("page"))
 
-    creators = User.objects.filter(created_procurement_plans__project=project).distinct().order_by("username")
+    plan_list = list(page_obj)
+    plan_ids = [p.id for p in plan_list]
+    summary = _build_plan_summary(plan_ids)
+    _annotate_plans_with_summary(plan_list, summary)
+
+    plan_no_options = list(base_qs.values_list("plan_no", flat=True).distinct().order_by("-plan_no"))
+    group_no_options = list(
+        base_qs.exclude(group_system_no="")
+        .values_list("group_system_no", flat=True)
+        .distinct()
+        .order_by("group_system_no")
+    )
+    creator_options = list(User.objects.filter(created_procurement_plans__in=base_qs).distinct().order_by("username"))
+
+    all_links = ProcurementPlanItemDemandLink.objects.filter(
+        procurement_plan_item__procurement_plan_id__in=plan_ids
+    ).select_related(
+        "procurement_plan_item",
+        "demand_plan_item__demand_plan__team",
+        "demand_plan_item__demand_plan__drawing",
+    )
+    dp_id_set: set[int] = set()
+    for lk in all_links:
+        dp_id_set.add(lk.demand_plan_item.demand_plan_id)
+    dp_map = {dp.id: dp for dp in DemandPlan.objects.filter(id__in=dp_id_set).select_related("team", "drawing")}
+
+    demand_plan_no_options = sorted({dp.plan_no for dp in dp_map.values()})
+    submitter_options = sorted({dp.submitted_by for dp in dp_map.values() if dp.submitted_by})
+    team_options = sorted(
+        {dp.team for dp in dp_map.values() if dp.team},
+        key=lambda t: t.team_name,
+    )
+    drawing_options = sorted(
+        {dp.drawing for dp in dp_map.values() if dp.drawing},
+        key=lambda d: d.drawing_no,
+    )
+
+    from apps.core.models import MaterialMaster
+
+    material_options = list(
+        MaterialMaster.objects.filter(procurement_plan_items__procurement_plan__in=base_qs)
+        .select_related("standard_reference")
+        .distinct()
+        .order_by("material_code")
+    )
 
     context = {
         "plans": page_obj,
         "page_obj": page_obj,
         "statuses": ProcurementPlanStatus.choices,
-        "status_filter": request.GET.get("status", "").strip(),
-        "plan_no_filter": request.GET.get("plan_no", "").strip(),
-        "group_system_no_filter": request.GET.get("group_system_no", "").strip(),
-        "created_by_filter": request.GET.get("created_by", "").strip(),
-        "date_from_filter": request.GET.get("date_from", "").strip(),
-        "date_to_filter": request.GET.get("date_to", "").strip(),
-        "creators": creators,
         "can_edit": _user_can_edit(request.user),
-        "is_keeper": _is_keeper(request.user),
+        "is_keeper": is_keeper,
+        "summary": summary,
+        "filters": {
+            "plan_nos": filter_plan_nos,
+            "statuses": filter_statuses,
+            "group_nos": filter_group_nos,
+            "creators": filter_creators,
+            "date_from": request.GET.get("date_from", ""),
+            "date_to": request.GET.get("date_to", ""),
+            "demand_plan_nos": filter_demand_plan_nos,
+            "submitters": filter_submitters,
+            "teams": filter_teams,
+            "drawings": filter_drawings,
+            "materials": filter_materials,
+        },
+        "options": {
+            "plan_nos": plan_no_options,
+            "group_nos": group_no_options,
+            "creators": creator_options,
+            "demand_plan_nos": demand_plan_no_options,
+            "submitters": submitter_options,
+            "teams": team_options,
+            "drawings": drawing_options,
+            "materials": material_options,
+        },
     }
     return render(request, "procurement/plan_list.html", context)
 
 
-def _filter_plan_list_qs(project, request: HttpRequest):
-    """构建列表页查询集并按筛选条件过滤。"""
-    plans = ProcurementPlan.objects.filter(project=project).select_related("created_by").order_by("-plan_no")
+def _build_plan_summary(plan_ids: list[int]) -> dict:
+    """批量查询当前页采购计划的汇总数据（物资 + 来源需求）。"""
+    from apps.planning.models import DemandPlan
 
-    if _is_keeper(request.user):
-        plans = plans.exclude(status=ProcurementPlanStatus.DRAFT)
+    result: dict[int, dict] = {}
+    for pid in plan_ids:
+        result[pid] = {
+            "materials": [],
+            "demand_plan_nos": [],
+            "submitters": [],
+            "teams": [],
+            "drawings": [],
+        }
 
-    plan_no = request.GET.get("plan_no", "").strip()
-    if plan_no:
-        plans = plans.filter(plan_no__icontains=plan_no)
+    from apps.procurement.models import ProcurementPlanItem
 
-    group_system_no = request.GET.get("group_system_no", "").strip()
-    if group_system_no:
-        plans = plans.filter(group_system_no__icontains=group_system_no)
+    items = (
+        ProcurementPlanItem.objects.filter(procurement_plan_id__in=plan_ids)
+        .select_related("material", "material__standard_reference")
+        .order_by("procurement_plan_id", "line_no")
+    )
+    for item in items:
+        pid = item.procurement_plan_id
+        result[pid]["materials"].append(item.material)
 
-    status_filter = request.GET.get("status", "").strip()
-    if status_filter:
-        plans = plans.filter(status=status_filter)
+    links = ProcurementPlanItemDemandLink.objects.filter(
+        procurement_plan_item__procurement_plan_id__in=plan_ids
+    ).select_related("demand_plan_item", "procurement_plan_item")
+    dp_ids: set[int] = set()
+    for link in links:
+        dp_ids.add(link.demand_plan_item.demand_plan_id)
+    dp_map = {dp.id: dp for dp in DemandPlan.objects.filter(id__in=dp_ids).select_related("team", "drawing")}
 
-    created_by_filter = request.GET.get("created_by", "").strip()
-    if created_by_filter:
-        plans = plans.filter(created_by_id=created_by_filter)
+    seen_per_plan: dict[int, set] = {pid: set() for pid in plan_ids}
+    for link in links:
+        pid = link.procurement_plan_item.procurement_plan_id
+        dp_id = link.demand_plan_item.demand_plan_id
+        if dp_id in seen_per_plan[pid]:
+            continue
+        seen_per_plan[pid].add(dp_id)
+        dp = dp_map.get(dp_id)
+        if not dp:
+            continue
+        s = result[pid]
+        s["demand_plan_nos"].append(dp.plan_no)
+        if dp.submitted_by:
+            s["submitters"].append(dp.submitted_by)
+        if dp.team:
+            s["teams"].append(dp.team.team_name)
+        if dp.drawing:
+            s["drawings"].append(dp.drawing.drawing_no)
 
-    date_from = _parse_date(request.GET.get("date_from", "").strip())
-    if date_from:
-        plans = plans.filter(create_date__gte=date_from)
+    return result
 
-    date_to = _parse_date(request.GET.get("date_to", "").strip())
-    if date_to:
-        plans = plans.filter(create_date__lte=date_to)
 
-    return plans
+def _annotate_plans_with_summary(plan_list: list, summary: dict) -> None:
+    """将汇总数据直接附加到每个 plan 对象上，方便模板渲染。"""
+    for plan in plan_list:
+        data = summary.get(
+            plan.id, {"materials": [], "demand_plan_nos": [], "submitters": [], "teams": [], "drawings": []}
+        )
+
+        dp_nos = data["demand_plan_nos"]
+        plan.display_plan_nos_text = "、".join(dp_nos[:3]) + (f" 等 {len(dp_nos)} 个" if len(dp_nos) > 3 else "")
+        plan.display_plan_nos_title = "、".join(dp_nos) if dp_nos else ""
+
+        subs = data["submitters"]
+        plan.display_submitters_text = "、".join(subs[:3]) + (f" 等 {len(subs)} 个" if len(subs) > 3 else "")
+        plan.display_submitters_title = "、".join(subs) if subs else ""
+
+        teams = data["teams"]
+        plan.display_teams_text = "、".join(teams[:3]) + (f" 等 {len(teams)} 个" if len(teams) > 3 else "")
+        plan.display_teams_title = "、".join(teams) if teams else ""
+
+        drawings = data["drawings"]
+        plan.display_drawings_text = "、".join(drawings[:3]) + (f" 等 {len(drawings)} 个" if len(drawings) > 3 else "")
+        plan.display_drawings_title = "、".join(drawings) if drawings else ""
+
+        mats = data["materials"]
+        if mats:
+            first = mats[0]
+            mat_str = first.name + " " + first.spec_model
+            try:
+                sr = first.standard_reference
+                if sr:
+                    mat_str += " " + sr.standard_no
+            except Exception:
+                pass
+            plan.display_materials_text = mat_str + (f" 等 {len(mats)} 项" if len(mats) > 1 else "")
+            title_parts = []
+            for m in mats:
+                s = m.name + " " + m.spec_model
+                try:
+                    if m.standard_reference:
+                        s += " " + m.standard_reference.standard_no
+                except Exception:
+                    pass
+                title_parts.append(s)
+            plan.display_materials_title = "、".join(title_parts)
+        else:
+            plan.display_materials_text = ""
+            plan.display_materials_title = ""
 
 
 @login_required

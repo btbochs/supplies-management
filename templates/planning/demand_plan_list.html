@@ -432,16 +432,14 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'planning/js/list_filter.js' %}?v=20261108"></script>
+<script src="{% static 'js/column_filter.js' %}?v=20261218"></script>
 <script>
-// 移除单个筛选条件
 function removeFilter(field) {
     const params = new URLSearchParams(window.location.search);
     params.delete(field);
     window.location.href = '?' + params.toString();
 }
 
-// 清除所有筛选条件
 function clearAllFilters() {
     window.location.href = window.location.pathname;
 }

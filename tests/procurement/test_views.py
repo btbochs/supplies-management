@@ -1,9 +1,17 @@
 """T5a: 采购计划视图测试"""
 
+import re
+
 import pytest
 from django.urls import reverse
 
 from apps.procurement.models import ProcurementPlan, ProcurementPlanStatus
+
+
+def _tbody(content: str) -> str:
+    """提取 <tbody> 内容，避免匹配到筛选面板的选项值。"""
+    m = re.search(r"<tbody>(.*?)</tbody>", content, re.DOTALL)
+    return m.group(1) if m else ""
 
 
 @pytest.mark.django_db
@@ -54,21 +62,19 @@ class TestProcurementPlanListView:
         session["current_project_id"] = project.id
         session.save()
 
-        # 在当前项目创建计划
         plan1 = ProcurementPlan.objects.create(
             project=project, created_by=user, status=ProcurementPlanStatus.REPORTED, group_system_no="JT-001"
         )
 
-        # 在其他项目创建计划
         plan2 = ProcurementPlan.objects.create(
             project=project2, created_by=user, status=ProcurementPlanStatus.REPORTED, group_system_no="JT-002"
         )
 
         response = client.get(reverse("procurement:plan_list"))
-        content = response.content.decode("utf-8")
+        body = _tbody(response.content.decode("utf-8"))
 
-        assert plan1.plan_no in content
-        assert plan2.plan_no not in content
+        assert plan1.plan_no in body
+        assert plan2.plan_no not in body
 
     def test_list_shows_status_labels(self, client, planner_user, project, user):
         """列表页显示状态标签"""
@@ -103,10 +109,10 @@ class TestProcurementPlanListView:
         )
 
         response = client.get(reverse("procurement:plan_list") + "?status=reported")
-        content = response.content.decode("utf-8")
+        body = _tbody(response.content.decode("utf-8"))
 
-        assert draft.plan_no not in content
-        assert reported.plan_no in content
+        assert draft.plan_no not in body
+        assert reported.plan_no in body
 
     def test_list_filter_by_creator(self, client, planner_user, project, user, user2):
         """列表页可以按创建人筛选"""
@@ -119,10 +125,10 @@ class TestProcurementPlanListView:
         plan2 = ProcurementPlan.objects.create(project=project, created_by=user2, status=ProcurementPlanStatus.REPORTED)
 
         response = client.get(reverse("procurement:plan_list") + f"?created_by={user.id}")
-        content = response.content.decode("utf-8")
+        body = _tbody(response.content.decode("utf-8"))
 
-        assert plan1.plan_no in content
-        assert plan2.plan_no not in content
+        assert plan1.plan_no in body
+        assert plan2.plan_no not in body
 
     def test_list_filter_by_plan_no(self, client, planner_user, project, user):
         """列表页可以按计划编号筛选"""
@@ -135,10 +141,10 @@ class TestProcurementPlanListView:
         plan2 = ProcurementPlan.objects.create(project=project, created_by=user, status=ProcurementPlanStatus.REPORTED)
 
         response = client.get(reverse("procurement:plan_list") + f"?plan_no={plan1.plan_no}")
-        content = response.content.decode("utf-8")
+        body = _tbody(response.content.decode("utf-8"))
 
-        assert plan1.plan_no in content
-        assert plan2.plan_no not in content
+        assert plan1.plan_no in body
+        assert plan2.plan_no not in body
 
     def test_list_filter_by_group_system_no(self, client, planner_user, project, user):
         """列表页可以按集团编号筛选"""
@@ -155,10 +161,10 @@ class TestProcurementPlanListView:
         )
 
         response = client.get(reverse("procurement:plan_list") + "?group_system_no=JT-001")
-        content = response.content.decode("utf-8")
+        body = _tbody(response.content.decode("utf-8"))
 
-        assert plan1.plan_no in content
-        assert plan2.plan_no not in content
+        assert plan1.plan_no in body
+        assert plan2.plan_no not in body
 
     def test_list_filter_by_date_range(self, client, planner_user, project, user):
         """列表页可以按创建日期范围筛选"""
@@ -182,10 +188,10 @@ class TestProcurementPlanListView:
         plan2.save()
 
         response = client.get(reverse("procurement:plan_list") + f"?date_from={yesterday.isoformat()}")
-        content = response.content.decode("utf-8")
+        body = _tbody(response.content.decode("utf-8"))
 
-        assert plan1.plan_no in content
-        assert plan2.plan_no not in content
+        assert plan1.plan_no in body
+        assert plan2.plan_no not in body
 
     def test_list_pagination(self, client, planner_user, project, user):
         """列表页分页（每页50条）"""
