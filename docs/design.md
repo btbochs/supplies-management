@@ -394,7 +394,7 @@
 |---|---|---|
 | id | PK | |
 | project_id | FK→project | |
-| contract_type | enum | 普通采购合同 / 框架合同 |
+| contract_type | enum | 普通采购合同 / 框架合同 / 商城订单（商城订单是框架合同的一种）。系统行为依赖它，所以是固定选项，不是字典 |
 | procurement_plan_id | FK→procurement_plan，可空 | 框架合同不对应具体采购计划，留空。**T5b 起，普通合同的采购计划关联放在明细上（procurement_plan_item_id），一份合同可以覆盖多份采购计划的明细，所以这个字段不再使用** |
 | estimate_plan_id | FK→framework_estimate_plan，可空 | 框架合同签订前，先报的整体预估计划（见3.7a），普通合同留空 |
 | supplier_id | FK→supplier | |
@@ -409,9 +409,8 @@
 | contract_subject | varchar | 合同标的 |
 | contract_amount | decimal(18,2)，可空 | 合同金额（含税）。默认带出明细含税合计，可以修改；与明细合计相差时给出提示 |
 | contact_person / contact_phone | varchar，可空 | 联系人、联系方式（默认取自供应商资料，可以按合同修改） |
-| procurement_attribution | 字典，待确认 | 采购归属（选项待使用者提供） |
-| pricing_method | 字典，待确认 | 计价方式（选项待使用者提供） |
-| payment_method | 字典，待确认 | 付款方式（选项待使用者提供） |
+| pricing_method | enum | 固定单价 / 固定总价 / 单价可调 / 总价可调。系统行为依赖它（见 T5b 要求文档 2A），所以是固定选项 |
+| payment_method | varchar | 付款方式，自由填写 |
 | remark | text | |
 
 ### 3.6 procurement_contract_item 采购合同明细
