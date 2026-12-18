@@ -395,7 +395,7 @@
 | id | PK | |
 | project_id | FK→project | |
 | contract_type | enum | 普通采购合同 / 框架合同 |
-| procurement_plan_id | FK→procurement_plan，可空 | 框架合同不对应具体采购计划，留空 |
+| procurement_plan_id | FK→procurement_plan，可空 | 框架合同不对应具体采购计划，留空。**T5b 起，普通合同的采购计划关联放在明细上（procurement_plan_item_id），一份合同可以覆盖多份采购计划的明细，所以这个字段不再使用** |
 | estimate_plan_id | FK→framework_estimate_plan，可空 | 框架合同签订前，先报的整体预估计划（见3.7a），普通合同留空 |
 | supplier_id | FK→supplier | |
 | group_system_purchase_no | varchar，可空 | |
@@ -406,6 +406,12 @@
 | procurement_source | enum | **公司集中采购 / 公司委托项目采购 / 项目自采**（合同的属性，采购计划上显示的"采购来源"由它自动推出，详见 T5b 要求文档） |
 | entrust_info | varchar，可空 | 委托方/委托说明（procurement_source为委托类型时填写） |
 | status | enum | 采购结果已录入 / 合同已补录（仅数据完整度标记） |
+| contract_subject | varchar | 合同标的 |
+| contract_amount | decimal(18,2)，可空 | 合同金额（含税）。默认带出明细含税合计，可以修改；与明细合计相差时给出提示 |
+| contact_person / contact_phone | varchar，可空 | 联系人、联系方式（默认取自供应商资料，可以按合同修改） |
+| procurement_attribution | 字典，待确认 | 采购归属（选项待使用者提供） |
+| pricing_method | 字典，待确认 | 计价方式（选项待使用者提供） |
+| payment_method | 字典，待确认 | 付款方式（选项待使用者提供） |
 | remark | text | |
 
 ### 3.6 procurement_contract_item 采购合同明细
