@@ -1,34 +1,110 @@
 {% extends "core/base.html" %}
+{% load static %}
 
 {% block title %}{% if is_add_mode %}追加来源{% else %}选择需求明细{% endif %} - 采购计划{% endblock %}
 
 {% block extra_css %}
 <style>
-    .filter-form {
-        display: flex;
-        gap: 12px;
-        flex-wrap: wrap;
-        margin-bottom: 16px;
-        align-items: end;
+    .filter-icon {
+        display: inline-block;
+        width: 16px;
+        height: 16px;
+        margin-left: 4px;
+        cursor: pointer;
+        vertical-align: middle;
+        opacity: 0.5;
+        transition: opacity 0.2s;
     }
-    .filter-form .filter-field label {
-        display: block;
-        font-size: var(--font-size-sm);
-        color: var(--color-text-muted);
-        margin-bottom: 2px;
+    .filter-icon:hover,
+    .filter-icon.active {
+        opacity: 1;
     }
-    .filter-form .filter-field select,
-    .filter-form .filter-field input {
+    .filter-icon svg {
+        width: 16px;
+        height: 16px;
+    }
+    .filter-panel {
+        position: fixed;
+        background: white;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+        padding: 12px;
+        min-width: 220px;
+        z-index: 1000;
+        display: none;
+    }
+    .filter-panel h4 {
+        margin: 0 0 8px 0;
+        font-size: 14px;
+        font-weight: 600;
+    }
+    .filter-panel input[type="text"] {
+        width: 100%;
         padding: 6px 8px;
         border: 1px solid var(--color-border);
-        border-radius: var(--radius-md);
-        font-size: var(--font-size-base);
-        font-family: inherit;
+        border-radius: 4px;
+        margin-bottom: 8px;
+        box-sizing: border-box;
     }
-    .filter-actions {
+    .filter-panel-actions {
         display: flex;
         gap: 8px;
-        align-items: end;
+        margin-bottom: 8px;
+    }
+    .filter-panel-actions button {
+        padding: 4px 10px;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 12px;
+        background: white;
+    }
+    .filter-checkbox-list {
+        max-height: 200px;
+        overflow-y: auto;
+        margin-bottom: 8px;
+    }
+    .filter-option {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 3px 0;
+        font-size: 13px;
+    }
+    .filter-option input[type="checkbox"] {
+        flex-shrink: 0;
+    }
+    .filter-option label {
+        cursor: pointer;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .filter-panel-buttons {
+        display: flex;
+        gap: 8px;
+        margin-top: 8px;
+    }
+    .filter-panel-buttons button {
+        flex: 1;
+        padding: 6px 12px;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 13px;
+    }
+    .filter-apply {
+        background: var(--color-primary);
+        color: white;
+        border-color: var(--color-primary) !important;
+    }
+    .filter-clear {
+        background: white;
+    }
+    th {
+        position: relative;
+        white-space: nowrap;
     }
     .text-right {
         text-align: right;
@@ -55,85 +131,54 @@
         margin-bottom: var(--spacing-md);
         color: var(--color-danger);
     }
-    .ms-dropdown {
-        position: relative;
-        display: inline-block;
-    }
-    .ms-trigger {
-        padding: 6px 8px;
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-md);
-        font-size: var(--font-size-base);
-        font-family: inherit;
-        cursor: pointer;
-        min-width: 160px;
-        background: var(--color-bg, #fff);
-        color: var(--color-text, #222);
-        user-select: none;
-        white-space: nowrap;
-    }
-    .ms-trigger:hover {
-        border-color: var(--color-primary, #1a56db);
-    }
-    .ms-panel {
-        position: absolute;
-        top: 100%;
-        left: 0;
-        z-index: 100;
-        min-width: 220px;
-        max-height: 320px;
-        overflow-y: auto;
-        background: var(--color-bg, #fff);
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-md);
-        box-shadow: 0 4px 12px rgba(0,0,0,0.12);
-        padding: 8px;
-    }
-    .ms-search {
-        width: 100%;
-        padding: 4px 6px;
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-sm);
-        font-size: var(--font-size-sm);
-        margin-bottom: 6px;
-        box-sizing: border-box;
-        background: var(--color-bg, #fff);
-        color: var(--color-text, #222);
-    }
-    .ms-actions {
-        display: flex;
-        gap: 8px;
-        margin-bottom: 6px;
-    }
-    .ms-actions button {
-        padding: 2px 8px;
-        font-size: var(--font-size-sm);
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-sm);
-        background: var(--color-bg, #fff);
-        color: var(--color-text, #222);
-        cursor: pointer;
-    }
-    .ms-actions button:hover {
-        background: var(--color-bg-hover, #f0f0f0);
-    }
-    .ms-option {
-        padding: 3px 0;
+    .selection-bar {
         display: flex;
         align-items: center;
-        gap: 6px;
+        gap: 16px;
+        margin-bottom: 12px;
+        font-size: 14px;
+    }
+    #selection-counter {
+        font-weight: 600;
+    }
+    #hidden-checked-warning {
+        background: #fff3cd;
+        border: 1px solid #ffc107;
+        border-radius: 4px;
+        padding: 4px 12px;
+        color: #856404;
+        font-size: 13px;
+    }
+    .clear-all-btn {
+        padding: 4px 12px;
+        background: #f5f5f5;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
         cursor: pointer;
-        font-size: var(--font-size-base);
-        color: var(--color-text, #222);
+        font-size: 13px;
     }
-    .ms-option:hover {
-        background: var(--color-bg-hover, #f5f5f5);
+    .truncation-warning {
+        background: #f8d7da;
+        border: 1px solid #f5c6cb;
+        border-radius: var(--radius-md);
+        padding: 8px 16px;
+        margin-bottom: 12px;
+        color: var(--color-danger);
+        font-size: 13px;
     }
-    .ms-empty {
-        padding: 12px;
-        text-align: center;
-        color: var(--color-text-muted, #666);
-        font-size: var(--font-size-sm);
+    .filter-panel input[type="date"] {
+        width: 100%;
+        padding: 6px 8px;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        margin-bottom: 8px;
+        box-sizing: border-box;
+    }
+    .filter-date-label {
+        display: block;
+        margin: 8px 0 4px 0;
+        font-size: 12px;
+        color: #666;
     }
 </style>
 {% endblock %}
@@ -151,106 +196,203 @@
 <div class="error-banner">{{ error }}</div>
 {% endif %}
 
-<form method="get" class="filter-form">
-    <div class="filter-field">
-        <label>需求计划编号</label>
-        <div class="ms-dropdown" data-name="demand_plan_no">
-            <div class="ms-trigger">不限</div>
-            <div class="ms-panel" style="display:none;">
-                <input type="text" class="ms-search" placeholder="搜索编号...">
-                <div class="ms-actions">
-                    <button type="button" class="ms-select-all">全选</button>
-                    <button type="button" class="ms-clear-all">清空</button>
-                </div>
-                <div class="ms-options">
-                    {% for no in demand_plan_no_options %}
-                    <div class="ms-option" data-value="{{ no }}">
-                        <input type="checkbox" value="{{ no }}" {% if no in demand_plan_no_selected %}checked{% endif %}>
-                        {{ no }}
-                    </div>
-                    {% endfor %}
-                </div>
-                <div class="ms-empty" style="display:none;">没有可选项</div>
-            </div>
-        </div>
-    </div>
-    <div class="filter-field">
-        <label>班组</label>
-        <select name="team">
-            <option value="">全部</option>
-            {% for team in teams %}
-            <option value="{{ team.team_name }}" {% if team.team_name == team_filter %}selected{% endif %}>{{ team.team_name }}</option>
-            {% endfor %}
-        </select>
-    </div>
-    <div class="filter-field">
-        <label>专业</label>
-        <select name="discipline">
-            <option value="">全部</option>
-            {% for value, label in disciplines %}
-            <option value="{{ value }}" {% if value == discipline_filter %}selected{% endif %}>{{ label }}</option>
-            {% endfor %}
-        </select>
-    </div>
-    <div class="filter-field">
-        <label>图号</label>
-        <input type="text" name="drawing" value="{{ drawing_filter }}" placeholder="模糊搜索" style="width: 120px;">
-    </div>
-    <div class="filter-field">
-        <label>物资</label>
-        <input type="text" name="material" value="{{ material_filter }}" placeholder="名称/规格/编码" style="width: 140px;">
-    </div>
-    <div class="filter-field">
-        <label>需用日期起</label>
-        <input type="date" name="date_from" value="{{ date_from_filter }}">
-    </div>
-    <div class="filter-field">
-        <label>需用日期止</label>
-        <input type="date" name="date_to" value="{{ date_to_filter }}">
-    </div>
-    <div class="filter-actions">
-        <button type="submit" class="btn btn-primary btn-sm">筛选</button>
-        <a href="?" class="btn btn-sm">重置</a>
-    </div>
-</form>
+{% if is_truncated %}
+<div class="truncation-warning">待汇总明细超过 2000 条，仅显示前 2000 条，请联系管理员</div>
+{% endif %}
 
-<form method="post">
+{% if pending_items %}
+<div class="selection-bar">
+    <span id="selection-counter">已选 0 条（当前显示 {{ pending_items|length }} 条）</span>
+    <span id="hidden-checked-warning" style="display:none"></span>
+    <button type="button" class="clear-all-btn" id="clear-all-filters-btn">清除全部筛选</button>
+</div>
+
+<form method="post" id="select-form">
     {% csrf_token %}
 
-    {% if pending_items %}
     <table>
         <thead>
             <tr>
                 <th style="width: 40px; text-align: center;">
-                    <input type="checkbox" id="select-all" title="全选">
+                    <input type="checkbox" id="select-all" title="全选/取消全选当前显示行">
                 </th>
-                <th>需求计划编号</th>
-                <th>班组</th>
-                <th>专业</th>
-                <th>图号</th>
-                <th>物资</th>
+                <th>
+                    需求计划编号
+                    <span class="filter-icon" data-field="demand_plan_no">
+                        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+                    </span>
+                    <div class="filter-panel" data-filter-panel="demand_plan_no">
+                        <h4>筛选需求计划编号</h4>
+                        <input type="text" class="filter-search" placeholder="搜索..." oninput="ColumnFilter.filterCheckboxOptions(this)">
+                        <div class="filter-panel-actions">
+                            <button type="button" onclick="ColumnFilter.selectAllCheckboxes(this.closest('.filter-panel'))">全选</button>
+                            <button type="button" onclick="ColumnFilter.clearAllCheckboxes(this.closest('.filter-panel'))">清空</button>
+                        </div>
+                        <div class="filter-checkbox-list" id="filter-list-demand_plan_no"></div>
+                        <div class="filter-panel-buttons">
+                            <button class="filter-clear" type="button">清除</button>
+                            <button class="filter-apply" type="button">应用</button>
+                        </div>
+                    </div>
+                </th>
+                <th>
+                    班组
+                    <span class="filter-icon" data-field="team">
+                        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+                    </span>
+                    <div class="filter-panel" data-filter-panel="team">
+                        <h4>筛选班组</h4>
+                        <input type="text" class="filter-search" placeholder="搜索..." oninput="ColumnFilter.filterCheckboxOptions(this)">
+                        <div class="filter-panel-actions">
+                            <button type="button" onclick="ColumnFilter.selectAllCheckboxes(this.closest('.filter-panel'))">全选</button>
+                            <button type="button" onclick="ColumnFilter.clearAllCheckboxes(this.closest('.filter-panel'))">清空</button>
+                        </div>
+                        <div class="filter-checkbox-list" id="filter-list-team"></div>
+                        <div class="filter-panel-buttons">
+                            <button class="filter-clear" type="button">清除</button>
+                            <button class="filter-apply" type="button">应用</button>
+                        </div>
+                    </div>
+                </th>
+                <th>
+                    申报人
+                    <span class="filter-icon" data-field="submitted_by">
+                        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+                    </span>
+                    <div class="filter-panel" data-filter-panel="submitted_by">
+                        <h4>筛选申报人</h4>
+                        <input type="text" class="filter-search" placeholder="搜索..." oninput="ColumnFilter.filterCheckboxOptions(this)">
+                        <div class="filter-panel-actions">
+                            <button type="button" onclick="ColumnFilter.selectAllCheckboxes(this.closest('.filter-panel'))">全选</button>
+                            <button type="button" onclick="ColumnFilter.clearAllCheckboxes(this.closest('.filter-panel'))">清空</button>
+                        </div>
+                        <div class="filter-checkbox-list" id="filter-list-submitted_by"></div>
+                        <div class="filter-panel-buttons">
+                            <button class="filter-clear" type="button">清除</button>
+                            <button class="filter-apply" type="button">应用</button>
+                        </div>
+                    </div>
+                </th>
+                <th>
+                    专业
+                    <span class="filter-icon" data-field="discipline">
+                        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+                    </span>
+                    <div class="filter-panel" data-filter-panel="discipline">
+                        <h4>筛选专业</h4>
+                        <div class="filter-checkbox-list" id="filter-list-discipline"></div>
+                        <div class="filter-panel-buttons">
+                            <button class="filter-clear" type="button">清除</button>
+                            <button class="filter-apply" type="button">应用</button>
+                        </div>
+                    </div>
+                </th>
+                <th>
+                    图号
+                    <span class="filter-icon" data-field="drawing">
+                        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+                    </span>
+                    <div class="filter-panel" data-filter-panel="drawing">
+                        <h4>筛选图号</h4>
+                        <input type="text" class="filter-search" placeholder="搜索..." oninput="ColumnFilter.filterCheckboxOptions(this)">
+                        <div class="filter-panel-actions">
+                            <button type="button" onclick="ColumnFilter.selectAllCheckboxes(this.closest('.filter-panel'))">全选</button>
+                            <button type="button" onclick="ColumnFilter.clearAllCheckboxes(this.closest('.filter-panel'))">清空</button>
+                        </div>
+                        <div class="filter-checkbox-list" id="filter-list-drawing"></div>
+                        <div class="filter-panel-buttons">
+                            <button class="filter-clear" type="button">清除</button>
+                            <button class="filter-apply" type="button">应用</button>
+                        </div>
+                    </div>
+                </th>
+                <th>
+                    用途
+                    <span class="filter-icon" data-field="purpose">
+                        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+                    </span>
+                    <div class="filter-panel" data-filter-panel="purpose">
+                        <h4>筛选用途</h4>
+                        <input type="text" class="filter-search" placeholder="搜索..." oninput="ColumnFilter.filterCheckboxOptions(this)">
+                        <div class="filter-panel-actions">
+                            <button type="button" onclick="ColumnFilter.selectAllCheckboxes(this.closest('.filter-panel'))">全选</button>
+                            <button type="button" onclick="ColumnFilter.clearAllCheckboxes(this.closest('.filter-panel'))">清空</button>
+                        </div>
+                        <div class="filter-checkbox-list" id="filter-list-purpose"></div>
+                        <div class="filter-panel-buttons">
+                            <button class="filter-clear" type="button">清除</button>
+                            <button class="filter-apply" type="button">应用</button>
+                        </div>
+                    </div>
+                </th>
+                <th>
+                    物资
+                    <span class="filter-icon" data-field="material">
+                        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+                    </span>
+                    <div class="filter-panel" data-filter-panel="material" data-panel-width="400">
+                        <h4>筛选物资</h4>
+                        <input type="text" class="filter-keyword" placeholder="关键词搜索..." style="margin-bottom:4px">
+                        <input type="text" class="filter-search" placeholder="搜索选项..." oninput="ColumnFilter.filterCheckboxOptions(this)">
+                        <div class="filter-panel-actions">
+                            <button type="button" onclick="ColumnFilter.selectAllCheckboxes(this.closest('.filter-panel'))">全选</button>
+                            <button type="button" onclick="ColumnFilter.clearAllCheckboxes(this.closest('.filter-panel'))">清空</button>
+                        </div>
+                        <div class="filter-checkbox-list" id="filter-list-material"></div>
+                        <div class="filter-panel-buttons">
+                            <button class="filter-clear" type="button">清除</button>
+                            <button class="filter-apply" type="button">应用</button>
+                        </div>
+                    </div>
+                </th>
                 <th>单位</th>
                 <th class="text-right">需求数量</th>
                 <th class="text-right">已汇总</th>
                 <th class="text-right">待汇总</th>
-                <th>需用日期</th>
+                <th>
+                    需用日期
+                    <span class="filter-icon" data-field="date_range">
+                        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+                    </span>
+                    <div class="filter-panel" data-filter-panel="date_range">
+                        <h4>筛选需用日期</h4>
+                        <label class="filter-date-label">起始日期</label>
+                        <input type="date" name="date_from" data-role="from">
+                        <label class="filter-date-label">截止日期</label>
+                        <input type="date" name="date_to" data-role="to">
+                        <div class="filter-panel-buttons">
+                            <button class="filter-clear" type="button">清除</button>
+                            <button class="filter-apply" type="button">应用</button>
+                        </div>
+                    </div>
+                </th>
             </tr>
         </thead>
         <tbody>
             {% for row in pending_items %}
-            <tr>
+            <tr class="demand-row"
+                data-demand_plan_no="{{ row.plan.plan_no }}"
+                data-team="{{ row.team.team_name }}"
+                data-submitted_by="{{ row.plan.submitted_by }}"
+                data-discipline="{{ row.discipline|default:'' }}"
+                data-drawing="{% if row.drawing %}{{ row.drawing.drawing_no }}{% endif %}"
+                data-purpose="{% if row.drawing %}{{ row.drawing.purpose|default:'' }}{% endif %}"
+                data-material="{{ row.demand_item.material.id }}"
+                data-material_text="{{ row.demand_item.material.name }} {{ row.demand_item.material.spec_model }} {{ row.demand_item.material.material_code }}"
+                data-date_range="{{ row.demand_item.need_date|date:'Y-m-d' }}">
                 <td style="text-align: center;">
                     {% if not row.discipline %}
                     <input type="checkbox" disabled title="班组未填写专业，请先补充">
-                    <span style="color: var(--color-danger); font-size: var(--font-size-sm);">班组未填写专业，请先补充</span>
                     {% else %}
                     <input type="checkbox" name="selected_items" value="{{ row.demand_item.id }}" class="item-checkbox">
                     {% endif %}
                 </td>
                 <td>{{ row.plan.plan_no }}</td>
                 <td>{{ row.team.team_name }}</td>
+                <td>{{ row.plan.submitted_by }}</td>
                 <td>{{ row.team.get_discipline_display|default:"—" }}</td>
                 <td>{% if row.drawing %}{{ row.drawing.drawing_no }}{% else %}—{% endif %}</td>
+                <td>{% if row.drawing and row.drawing.purpose %}{{ row.drawing.purpose }}{% else %}—{% endif %}</td>
                 <td>
                     {{ row.demand_item.material.name }}
                     <span class="material-sub">{{ row.demand_item.material.spec_model }}</span>
@@ -265,32 +407,86 @@
         </tbody>
     </table>
 
+    {% if not_discipline_items %}
+    <div style="margin-top:8px;color:var(--color-danger);font-size:13px;">
+        提示：有 {{ not_discipline_items }} 条明细因班组未填写专业而无法勾选，请先在班组资料中补充专业。
+    </div>
+    {% endif %}
+
     <div class="form-actions">
         <button type="submit" class="btn {% if is_add_mode %}btn-primary{% else %}btn-success{% endif %}">
             {% if is_add_mode %}追加到采购计划{% else %}生成采购计划{% endif %}
         </button>
         <a href="{% if is_add_mode %}{% url 'procurement:plan_edit' plan.pk %}{% else %}{% url 'procurement:plan_list' %}{% endif %}" class="btn">取消</a>
     </div>
-    {% else %}
-    <div class="empty-message">暂无可汇总的需求明细</div>
-    <a href="{% url 'procurement:plan_list' %}" class="btn btn-primary">返回列表</a>
-    {% endif %}
 </form>
+{% else %}
+<div class="empty-message">暂无可汇总的需求明细</div>
+<a href="{% url 'procurement:plan_list' %}" class="btn btn-primary">返回列表</a>
+{% endif %}
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/procurement/js/multiselect.js"></script>
+<script src="{% static 'js/column_filter.js' %}?v=20261219"></script>
+<script src="{% static 'procurement/js/select_demands_filter.js' %}?v=20261219"></script>
 <script>
 (function() {
+    var container = document.body;
+
+    function buildFilterOptions() {
+        var rows = document.querySelectorAll('tbody tr.demand-row');
+        var filterState = SelectDemandsFilter.collectFilterState(container);
+        SelectDemandsFilter.updatePanelOptions(container, rows, filterState);
+    }
+
+    function applyPageFilters() {
+        var rows = document.querySelectorAll('tbody tr.demand-row');
+        var filterState = SelectDemandsFilter.collectFilterState(container);
+        var visible = SelectDemandsFilter.getVisibleRows(rows, filterState);
+        var visibleSet = new Set(visible);
+        for (var i = 0; i < rows.length; i++) {
+            rows[i].style.display = visibleSet.has(rows[i]) ? '' : 'none';
+        }
+        SelectDemandsFilter.highlightActiveIcons(container);
+        SelectDemandsFilter.updateSelectionDisplay(container);
+        SelectDemandsFilter.updatePanelOptions(container, rows, filterState);
+    }
+
+    function updateCounter() {
+        SelectDemandsFilter.updateSelectionDisplay(container);
+    }
+
+    buildFilterOptions();
+
+    document.querySelectorAll('.item-checkbox').forEach(function(cb) {
+        cb.addEventListener('change', updateCounter);
+    });
+
     var selectAll = document.getElementById('select-all');
     if (selectAll) {
         selectAll.addEventListener('change', function() {
-            var checkboxes = document.querySelectorAll('.item-checkbox');
-            for (var i = 0; i < checkboxes.length; i++) {
-                checkboxes[i].checked = selectAll.checked;
-            }
+            SelectDemandsFilter.selectAllVisible(container, selectAll.checked);
+            updateCounter();
         });
     }
+
+    var clearBtn = document.getElementById('clear-all-filters-btn');
+    if (clearBtn) {
+        clearBtn.addEventListener('click', function() {
+            SelectDemandsFilter.clearAllFilterUI(container);
+            applyPageFilters();
+        });
+    }
+
+    window.applyFilters = applyPageFilters;
+    window.showActiveFilters = function() {};
+    window.onFilterPanelOpening = function(field, panel) {
+        var rows = document.querySelectorAll('tbody tr.demand-row');
+        var filterState = SelectDemandsFilter.collectFilterState(container);
+        SelectDemandsFilter.updatePanelOptions(container, rows, filterState);
+    };
+
+    updateCounter();
 })();
 </script>
 {% endblock %}

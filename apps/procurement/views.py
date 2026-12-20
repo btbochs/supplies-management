@@ -89,6 +89,9 @@ def _filter_pending_items(pending_items: list[dict], request: HttpRequest) -> li
     return pending_items
 
 
+SELECT_DEMANDS_LIMIT = 2000
+
+
 def _get_select_demands_context(
     pending_items: list[dict],
     is_add_mode: bool,
@@ -98,27 +101,19 @@ def _get_select_demands_context(
     error: str = "",
 ) -> dict:
     """构建选择需求页/追加来源页的上下文。"""
-    from apps.core.models import Team, TeamDiscipline
-    from apps.procurement.services.procurement_plan import get_pending_plan_nos
+    total_count = len(pending_items)
+    is_truncated = total_count > SELECT_DEMANDS_LIMIT
+    displayed_items = pending_items[:SELECT_DEMANDS_LIMIT] if is_truncated else pending_items
 
-    teams = Team.objects.filter(project=project, is_active=True).order_by("team_name")
-    disciplines = TeamDiscipline.choices
-    plan_no_options = get_pending_plan_nos(project)
-    plan_no_selected = [v.strip() for v in request.GET.getlist("demand_plan_no") if v.strip()]
+    not_discipline_count = sum(1 for row in displayed_items if not row.get("discipline"))
+
     return {
-        "pending_items": pending_items,
+        "pending_items": displayed_items,
         "is_add_mode": is_add_mode,
         "plan": plan,
-        "teams": teams,
-        "disciplines": disciplines,
-        "team_filter": request.GET.get("team", "").strip(),
-        "discipline_filter": request.GET.get("discipline", "").strip(),
-        "drawing_filter": request.GET.get("drawing", "").strip(),
-        "material_filter": request.GET.get("material", "").strip(),
-        "demand_plan_no_options": plan_no_options,
-        "demand_plan_no_selected": plan_no_selected,
-        "date_from_filter": request.GET.get("date_from", "").strip(),
-        "date_to_filter": request.GET.get("date_to", "").strip(),
+        "total_pending_count": total_count,
+        "is_truncated": is_truncated,
+        "not_discipline_items": not_discipline_count,
         "error": error,
     }
 

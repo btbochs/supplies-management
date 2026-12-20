@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
@@ -216,6 +216,103 @@ def demand_plan_with_items(project, team_civil, drawing, planner_user, material)
         )
     submit_plan(plan, planner_user)
     return plan
+
+
+@pytest.fixture
+def procurement_plan_with_demands(
+    planner_user,
+    project,
+    team_civil,
+    team_installation,
+    drawing,
+    material,
+    material2,
+):
+    from apps.planning.models import DemandPlan, DemandPlanItem
+    from apps.procurement.models import ProcurementPlan, ProcurementPlanItem, ProcurementPlanItemDemandLink
+
+    demand_plan1 = DemandPlan.objects.create(
+        plan_no="XQ100001",
+        project=project,
+        team=team_civil,
+        drawing=drawing,
+        submitted_by="张三",
+        status="submitted",
+        entered_by=planner_user,
+    )
+    demand_plan2 = DemandPlan.objects.create(
+        plan_no="XQ100002",
+        project=project,
+        team=team_installation,
+        drawing=drawing,
+        submitted_by="李四",
+        status="submitted",
+        entered_by=planner_user,
+    )
+    demand_item1 = DemandPlanItem.objects.create(
+        demand_plan=demand_plan1,
+        material=material,
+        qty=Decimal("100"),
+        unit="米",
+        need_date=date.today() + timedelta(days=30),
+        line_no=1,
+    )
+    demand_item2 = DemandPlanItem.objects.create(
+        demand_plan=demand_plan2,
+        material=material2,
+        qty=Decimal("200"),
+        unit="吨",
+        need_date=date.today() + timedelta(days=60),
+        line_no=1,
+    )
+
+    plan1 = ProcurementPlan.objects.create(
+        project=project,
+        created_by=planner_user,
+        status="draft",
+        remark="采购计划1",
+    )
+    plan2 = ProcurementPlan.objects.create(
+        project=project,
+        created_by=planner_user,
+        status="submitted",
+        group_system_no="JT-TEST-001",
+        remark="采购计划2",
+    )
+
+    item1 = ProcurementPlanItem.objects.create(
+        procurement_plan=plan1,
+        material=material,
+        discipline=team_civil.discipline,
+        qty_needed_total=Decimal("100"),
+        qty_from_stock=Decimal("0"),
+        qty_to_purchase=Decimal("100"),
+        unit="米",
+        line_no=1,
+    )
+    item2 = ProcurementPlanItem.objects.create(
+        procurement_plan=plan2,
+        material=material2,
+        discipline=team_installation.discipline,
+        qty_needed_total=Decimal("200"),
+        qty_from_stock=Decimal("0"),
+        qty_to_purchase=Decimal("200"),
+        unit="吨",
+        line_no=1,
+    )
+
+    ProcurementPlanItemDemandLink.objects.create(
+        procurement_plan_item=item1,
+        demand_plan_item=demand_item1,
+        allocated_qty=Decimal("100"),
+    )
+    ProcurementPlanItemDemandLink.objects.create(
+        procurement_plan_item=item2,
+        demand_plan_item=demand_item2,
+        allocated_qty=Decimal("200"),
+    )
+
+    return plan1, plan2
 
 
 @pytest.fixture

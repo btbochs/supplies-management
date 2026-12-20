@@ -48,6 +48,10 @@ var ColumnFilter = (function () {
         } else {
             closeAllPanels();
 
+            if (typeof window.onFilterPanelOpening === 'function') {
+                window.onFilterPanelOpening(field, panel);
+            }
+
             var panelWidth = parseInt(panel.dataset.panelWidth, 10) || 280;
 
             var rect = iconElement.getBoundingClientRect();
