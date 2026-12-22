@@ -564,6 +564,223 @@ describe('采购计划附件抽屉 - 空状态', function () {
   });
 });
 
+describe('采购计划附件抽屉 - n 的重新计算（上传/删除后）', function () {
+  test('initAttachmentPanel 的 updateBadge 不应覆盖 proc-attachment-badge 的总数', async function () {
+    var html = buildDrawerHTML({
+      ownAttachments: [
+        { id: 1, original_name: 'a.pdf' },
+        { id: 2, original_name: 'b.png' },
+      ],
+    });
+    var dom = new JSDOM(html, {
+      url: 'http://localhost/procurement/plan/1/',
+      pretendToBeVisual: true,
+      runScripts: 'dangerously',
+    });
+    var win = dom.window;
+
+    win.fetch = async function (url) {
+      if (typeof url === 'string' && url.indexOf('source') !== -1) {
+        return {
+          ok: true,
+          json: async function () {
+            return {
+              groups: [
+                {
+                  demand_plan_no: 'XQ000001',
+                  attachments: [
+                    {
+                      id: 10,
+                      original_name: 'src.pdf',
+                      attachment_type_display: '其他',
+                      uploaded_by: '张三',
+                      uploaded_at: '2026-12-01T10:00:00Z',
+                      can_preview: false,
+                      is_cancellation_evidence: false,
+                    },
+                  ],
+                },
+              ],
+              total_count: 1,
+            };
+          },
+        };
+      }
+      return {
+        ok: true,
+        json: async function () {
+          return {
+            attachments: [
+              { id: 1, original_name: 'a.pdf', size: 100, uploaded_by: '测试', uploaded_at: '2026-12-01', attachment_type_display: '其他', can_preview: false, can_delete: true },
+              { id: 2, original_name: 'b.png', size: 200, uploaded_by: '测试', uploaded_at: '2026-12-02', attachment_type_display: '其他', can_preview: false, can_delete: true },
+            ],
+          };
+        },
+      };
+    };
+
+    win.eval(attachmentPanelSource);
+    win.eval(procurementAttSource);
+
+    win.initAttachmentPanel({
+      objectPk: 1,
+      contentTypePk: 1,
+      canUpload: true,
+      uploadUrl: '/attachments/upload/',
+      listUrl: '/attachments/list/?content_type_id=1&object_id=1',
+      allowedTypes: [{ value: 'other', label: '其他' }],
+    });
+
+    win.loadSourceAttachments({
+      sourceListUrl: '/procurement/plan/1/source-attachments/',
+      ownAttachmentCount: 2,
+    });
+
+    await new Promise(function (r) { setTimeout(r, 300); });
+
+    var badge = win.document.getElementById('att-badge');
+    assert.strictEqual(badge.textContent, '3', 'n 应该是 own(2) + source(1) = 3，不应被 initAttachmentPanel 的 updateBadge 覆盖');
+  });
+
+  test('上传附件后 n 重新计算为 own + source', async function () {
+    var ownAtts = [
+      { id: 1, original_name: 'a.pdf', size: 100, uploaded_by: '测试', uploaded_at: '2026-12-01', attachment_type_display: '其他', can_preview: false, can_delete: true },
+    ];
+
+    var html = buildDrawerHTML({ ownAttachments: [{ id: 1, original_name: 'a.pdf' }] });
+    var dom = new JSDOM(html, {
+      url: 'http://localhost/procurement/plan/1/',
+      pretendToBeVisual: true,
+      runScripts: 'dangerously',
+    });
+    var win = dom.window;
+
+    win.fetch = async function (url, opts) {
+      if (typeof url === 'string' && url.indexOf('source') !== -1) {
+        return {
+          ok: true,
+          json: async function () {
+            return { groups: [], total_count: 2 };
+          },
+        };
+      }
+      if (opts && opts.method === 'POST' && typeof url === 'string' && url.indexOf('upload') !== -1) {
+        ownAtts.push({ id: 2, original_name: 'new.pdf', size: 50, uploaded_by: '测试', uploaded_at: '2026-12-22', attachment_type_display: '其他', can_preview: false, can_delete: true });
+        return { ok: true, json: async function () { return { saved: [{ id: 2 }], errors: [], duplicates: [] }; } };
+      }
+      return {
+        ok: true,
+        json: async function () {
+          return { attachments: ownAtts };
+        },
+      };
+    };
+
+    win.eval(attachmentPanelSource);
+    win.eval(procurementAttSource);
+
+    win.initAttachmentPanel({
+      objectPk: 1,
+      contentTypePk: 1,
+      canUpload: true,
+      uploadUrl: '/attachments/upload/',
+      listUrl: '/attachments/list/?content_type_id=1&object_id=1',
+      allowedTypes: [{ value: 'other', label: '其他' }],
+    });
+
+    win.loadSourceAttachments({
+      sourceListUrl: '/procurement/plan/1/source-attachments/',
+      ownAttachmentCount: 1,
+    });
+
+    await new Promise(function (r) { setTimeout(r, 200); });
+
+    var fileInput = win.document.getElementById('attachment-file');
+    var blob = new win.Blob(['test content'], { type: 'application/pdf' });
+    var file = new win.File([blob], 'new.pdf', { type: 'application/pdf' });
+    Object.defineProperty(fileInput, 'files', { value: [file], writable: false, configurable: true });
+
+    var uploadBtn = win.document.getElementById('attachment-upload-btn');
+    uploadBtn.click();
+
+    await new Promise(function (r) { setTimeout(r, 300); });
+
+    var badge = win.document.getElementById('att-badge');
+    assert.strictEqual(badge.textContent, '4', '上传后 own 从1变为2，source 仍为2，n 应该是 2+2=4');
+  });
+
+  test('删除附件后 n 重新计算', async function () {
+    var ownAtts = [
+      { id: 1, original_name: 'a.pdf', size: 100, uploaded_by: '测试', uploaded_at: '2026-12-01', attachment_type_display: '其他', can_preview: false, can_delete: true },
+      { id: 2, original_name: 'b.pdf', size: 200, uploaded_by: '测试', uploaded_at: '2026-12-02', attachment_type_display: '其他', can_preview: false, can_delete: true },
+    ];
+
+    var html = buildDrawerHTML({
+      ownAttachments: [
+        { id: 1, original_name: 'a.pdf' },
+        { id: 2, original_name: 'b.pdf' },
+      ],
+    });
+    var dom = new JSDOM(html, {
+      url: 'http://localhost/procurement/plan/1/',
+      pretendToBeVisual: true,
+      runScripts: 'dangerously',
+    });
+    var win = dom.window;
+
+    win.fetch = async function (url, opts) {
+      if (typeof url === 'string' && url.indexOf('source') !== -1) {
+        return {
+          ok: true,
+          json: async function () {
+            return { groups: [], total_count: 2 };
+          },
+        };
+      }
+      if (opts && opts.method === 'POST' && typeof url === 'string' && url.indexOf('delete') !== -1) {
+        ownAtts = ownAtts.filter(function (a) { return a.id !== 1; });
+        return { ok: true, json: async function () { return { success: true }; } };
+      }
+      return {
+        ok: true,
+        json: async function () {
+          return { attachments: ownAtts };
+        },
+      };
+    };
+
+    win.eval(attachmentPanelSource);
+    win.eval(procurementAttSource);
+
+    // Mock prompt for delete reason
+    win.prompt = function () { return '删除原因测试'; };
+
+    win.initAttachmentPanel({
+      objectPk: 1,
+      contentTypePk: 1,
+      canUpload: true,
+      uploadUrl: '/attachments/upload/',
+      listUrl: '/attachments/list/?content_type_id=1&object_id=1',
+      allowedTypes: [{ value: 'other', label: '其他' }],
+    });
+
+    win.loadSourceAttachments({
+      sourceListUrl: '/procurement/plan/1/source-attachments/',
+      ownAttachmentCount: 2,
+    });
+
+    await new Promise(function (r) { setTimeout(r, 200); });
+
+    var deleteBtn = win.document.querySelector('#attachment-list .btn-delete');
+    if (deleteBtn) deleteBtn.click();
+
+    await new Promise(function (r) { setTimeout(r, 300); });
+
+    var badge = win.document.getElementById('att-badge');
+    assert.strictEqual(badge.textContent, '3', '删除后 own=1, source=2, n 应该是 3');
+  });
+});
+
 describe('采购计划附件抽屉 - 仓库管理员', function () {
   test('仓库管理员看不到上传区和删除按钮', function () {
     var env = createEnv({ canUpload: false });

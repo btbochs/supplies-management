@@ -4,6 +4,9 @@
  * 处理来源需求计划附件的渲染、分组和计数。
  */
 
+var _sourceCount = 0;
+var _procBadgeObserver = null;
+
 function escapeHtmlProc(text) {
   var map = {
     '&': '&amp;',
@@ -94,6 +97,23 @@ function updateProcAttachmentCount(ownCount, sourceCount) {
   });
 }
 
+function refreshOwnCount() {
+  var list = document.getElementById('attachment-list');
+  if (!list) return;
+  var items = list.querySelectorAll('.att-item');
+  updateProcAttachmentCount(items.length, _sourceCount);
+}
+
+function setupOwnListObserver() {
+  var list = document.getElementById('attachment-list');
+  if (!list) return;
+  if (_procBadgeObserver) _procBadgeObserver.disconnect();
+  _procBadgeObserver = new MutationObserver(function () {
+    refreshOwnCount();
+  });
+  _procBadgeObserver.observe(list, { childList: true, subtree: true });
+}
+
 function loadSourceAttachments(config) {
   if (!config.sourceListUrl) return;
 
@@ -109,9 +129,10 @@ function loadSourceAttachments(config) {
       var groups = data.groups || [];
       renderSourceAttachments(sourceContainer, groups);
 
-      var ownCount = config.ownAttachmentCount || 0;
-      var sourceCount = data.total_count || 0;
-      updateProcAttachmentCount(ownCount, sourceCount);
+      _sourceCount = data.total_count || 0;
+      refreshOwnCount();
+
+      setupOwnListObserver();
 
       if (sourceContainer.parentElement) {
         sourceContainer.parentElement.addEventListener('click', function (e) {
@@ -137,6 +158,7 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     renderSourceAttachments: renderSourceAttachments,
     updateProcAttachmentCount: updateProcAttachmentCount,
+    refreshOwnCount: refreshOwnCount,
     loadSourceAttachments: loadSourceAttachments,
     escapeHtmlProc: escapeHtmlProc,
   };
@@ -146,6 +168,7 @@ if (typeof window !== 'undefined') {
   window.ProcurementAttachment = {
     renderSourceAttachments: renderSourceAttachments,
     updateProcAttachmentCount: updateProcAttachmentCount,
+    refreshOwnCount: refreshOwnCount,
     loadSourceAttachments: loadSourceAttachments,
     escapeHtmlProc: escapeHtmlProc,
   };

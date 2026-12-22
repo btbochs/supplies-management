@@ -291,6 +291,75 @@ def test_procurement_attachment_own_and_source(
 
 
 @pytest.mark.django_db(transaction=True)
+def test_attachment_count_updates_after_upload_and_delete(
+    page, live_server, n4_planner, n4_project, n4_data, attachment_root, pdf_file
+):
+    """e2e: 上传前显示 2（来源），上传一个自己的之后显示 3，删除它（填原因）之后回到 2。"""
+    _login_planner(page, live_server)
+
+    dp = n4_data["dp"]
+    from django.contrib.contenttypes.models import ContentType
+
+    from apps.attachments.models import Attachment
+
+    ct = ContentType.objects.get_for_model(dp)
+    for i in range(2):
+        Attachment.objects.create(
+            content_type=ct,
+            object_id=dp.pk,
+            project=n4_project,
+            attachment_type="other",
+            original_name=f"src_{i}.pdf",
+            stored_path=f"2026/12/src_{i}.pdf",
+            size=100,
+            sha256=f"abc{i}",
+            mime_type="application/pdf",
+            uploaded_by=n4_planner,
+        )
+
+    page.goto(f"{live_server.url}/procurement/plan/new/")
+    page.wait_for_selector(".demand-row", timeout=10000)
+    checkboxes = page.query_selector_all(".item-checkbox:not([disabled])")
+    checkboxes[0].click()
+    page.query_selector('button[type="submit"]').click()
+    page.wait_for_load_state("networkidle", timeout=15000)
+
+    page.query_selector('button[type="submit"]').click()
+    page.wait_for_load_state("networkidle", timeout=15000)
+    page.wait_for_url("**/procurement/plan/*/edit/**", timeout=15000)
+
+    att_btn = page.query_selector("button.attachment-btn")
+    att_btn.click()
+    page.wait_for_selector("#attachment-drawer.open", timeout=5000)
+    page.wait_for_timeout(2000)
+
+    badge = page.query_selector(".proc-attachment-badge")
+    assert badge is not None, "应该有附件数量 badge"
+    initial_n = badge.text_content().strip()
+    assert initial_n == "2", f"上传前应该显示 2（来源附件），实际是 {initial_n}"
+
+    page.set_input_files("#attachment-file", pdf_file)
+    page.click("#attachment-upload-btn")
+    page.wait_for_selector("#attachment-list .att-item", timeout=10000)
+    page.wait_for_timeout(500)
+
+    badge_after_upload = page.query_selector(".proc-attachment-badge")
+    n_after_upload = badge_after_upload.text_content().strip()
+    assert n_after_upload == "3", f"上传一个后应该显示 3，实际是 {n_after_upload}"
+
+    delete_btn = page.query_selector("#attachment-list .btn-delete")
+    assert delete_btn is not None, "应该有删除按钮"
+
+    page.on("dialog", lambda dialog: dialog.accept("测试删除原因"))
+    delete_btn.click()
+    page.wait_for_timeout(2000)
+
+    badge_after_delete = page.query_selector(".proc-attachment-badge")
+    n_after_delete = badge_after_delete.text_content().strip()
+    assert n_after_delete == "2", f"删除后应该回到 2，实际是 {n_after_delete}"
+
+
+@pytest.mark.django_db(transaction=True)
 def test_keeper_sees_both_sections_no_upload(
     page, live_server, n4_planner, n4_keeper, n4_project, n4_data, attachment_root
 ):
