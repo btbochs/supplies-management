@@ -19,7 +19,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.paginator import Paginator
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.http import HttpResponse, HttpResponseForbidden, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -40,7 +40,11 @@ from apps.core.services.material import normalize_for_lineage
 from apps.core.services.roles import INFO_ADMIN, KEEPER, PLANNER
 from apps.core.utils.project import get_current_project, set_current_project
 from apps.planning.models import ApprovalStatus, DemandPlan, DemandPlanItem, DemandPlanStatus
-from apps.planning.services.demand_plan import submit_plan
+from apps.planning.services.demand_plan import (
+    DemandPlanError,
+    submit_plan,
+    validate_group_system_demand_no,
+)
 
 
 def _user_is_planner(user) -> bool:
@@ -88,39 +92,39 @@ def demand_plan_list(request):
         .order_by("-created_at")
     )
 
-    # 多条件筛选
-    status_filter = request.GET.get("status")
-    if status_filter and status_filter in dict(DemandPlanStatus.choices):
-        plans = plans.filter(status=status_filter)
+    # 多条件筛选（多选）
+    status_filters = [v for v in request.GET.getlist("status") if v]
+    if status_filters:
+        plans = plans.filter(status__in=status_filters)
 
-    team_id_filter = request.GET.get("team_id")
-    if team_id_filter:
-        plans = plans.filter(team_id=team_id_filter)
+    team_id_filters = [v for v in request.GET.getlist("team_id") if v]
+    if team_id_filters:
+        plans = plans.filter(team_id__in=team_id_filters)
 
-    drawing_id_filter = request.GET.get("drawing_id")
-    if drawing_id_filter:
-        plans = plans.filter(drawing_id=drawing_id_filter)
+    drawing_id_filters = [v for v in request.GET.getlist("drawing_id") if v]
+    if drawing_id_filters:
+        plans = plans.filter(drawing_id__in=drawing_id_filters)
 
-    submitted_by_filter = request.GET.get("submitted_by")
-    if submitted_by_filter:
-        plans = plans.filter(submitted_by=submitted_by_filter)
+    submitted_by_filters = [v for v in request.GET.getlist("submitted_by") if v]
+    if submitted_by_filters:
+        plans = plans.filter(submitted_by__in=submitted_by_filters)
 
-    entered_by_filter = request.GET.get("entered_by")
-    if entered_by_filter:
-        plans = plans.filter(entered_by_id=entered_by_filter)
+    entered_by_filters = [v for v in request.GET.getlist("entered_by") if v]
+    if entered_by_filters:
+        plans = plans.filter(entered_by_id__in=entered_by_filters)
 
-    group_no_filter = request.GET.get("group_no")
-    if group_no_filter:
-        plans = plans.filter(group_system_demand_no__icontains=group_no_filter)
+    group_no_filters = [v for v in request.GET.getlist("group_no") if v]
+    if group_no_filters:
+        plans = plans.filter(group_system_demand_no__in=group_no_filters)
 
-    plan_no_filter = request.GET.get("plan_no")
-    if plan_no_filter:
-        plans = plans.filter(plan_no__icontains=plan_no_filter)
+    plan_no_filters = [v for v in request.GET.getlist("plan_no") if v]
+    if plan_no_filters:
+        plans = plans.filter(plan_no__in=plan_no_filters)
 
-    # 物资筛选（从明细中查找）
-    material_id_filter = request.GET.get("material_id")
-    if material_id_filter:
-        plans = plans.filter(items__material_id=material_id_filter).distinct()
+    # 物资筛选（从明细中查找，多选）
+    material_id_filters = [v for v in request.GET.getlist("material_id") if v]
+    if material_id_filters:
+        plans = plans.filter(items__material_id__in=material_id_filters).distinct()
 
     # 提交日期筛选
     # 提交时间筛选
@@ -191,15 +195,15 @@ def demand_plan_list(request):
             "group_no_list": group_no_list,
             "submit_date_list": submit_date_list,
             "submit_month_list": submit_month_list,
-            # 当前筛选条件
-            "status_filter": status_filter,
-            "team_id_filter": team_id_filter,
-            "drawing_id_filter": drawing_id_filter,
-            "submitted_by_filter": submitted_by_filter,
-            "entered_by_filter": entered_by_filter,
-            "group_no_filter": group_no_filter,
-            "plan_no_filter": plan_no_filter,
-            "material_id_filter": material_id_filter,
+            # 当前筛选条件（多选）
+            "status_filters": status_filters,
+            "team_id_filters": team_id_filters,
+            "drawing_id_filters": drawing_id_filters,
+            "submitted_by_filters": submitted_by_filters,
+            "entered_by_filters": entered_by_filters,
+            "group_no_filters": group_no_filters,
+            "plan_no_filters": plan_no_filters,
+            "material_id_filters": material_id_filters,
             "submit_date_filter": submit_date_filter,
             "submit_month_filter": submit_month_filter,
             "can_create": can_create,
@@ -398,17 +402,63 @@ def demand_plan_new(request):
                 },
             )
 
-        with transaction.atomic():
-            plan = DemandPlan.objects.create(
-                project=project,
-                team_id=team_id,
-                drawing_id=drawing_id,
-                submitted_by=submitted_by,
-                entered_by=request.user,
-                group_system_demand_no=group_no,
-                remark=remark,
+        try:
+            group_no = validate_group_system_demand_no(
+                group_no,
+                DemandPlan(project=project),
             )
-            _save_plan_items(plan, items_data)
+        except DemandPlanError as e:
+            form_errors.append(str(e))
+            return render(
+                request,
+                "planning/demand_plan_edit.html",
+                {
+                    "plan": None,
+                    "items": posted_items,
+                    "teams": teams,
+                    "drawings": drawings,
+                    "grades": grades,
+                    "materials": materials,
+                    "is_new": True,
+                    "is_readonly": False,
+                    "form_errors": form_errors,
+                    "post_data": request.POST,
+                    "can_edit": _user_can_edit(request.user),
+                },
+            )
+
+        plan = None
+        try:
+            with transaction.atomic():
+                plan = DemandPlan.objects.create(
+                    project=project,
+                    team_id=team_id,
+                    drawing_id=drawing_id,
+                    submitted_by=submitted_by,
+                    entered_by=request.user,
+                    group_system_demand_no=group_no,
+                    remark=remark,
+                )
+                _save_plan_items(plan, items_data)
+        except IntegrityError:
+            form_errors.append(f"集团系统需求编号 {group_no} 已被其他需求计划使用，请更换")
+            return render(
+                request,
+                "planning/demand_plan_edit.html",
+                {
+                    "plan": None,
+                    "items": posted_items,
+                    "teams": teams,
+                    "drawings": drawings,
+                    "grades": grades,
+                    "materials": materials,
+                    "is_new": True,
+                    "is_readonly": False,
+                    "form_errors": form_errors,
+                    "post_data": request.POST,
+                    "can_edit": _user_can_edit(request.user),
+                },
+            )
 
         if action == "submit":
             try:
@@ -479,6 +529,11 @@ def demand_plan_edit(request, pk):
         if not items_data and not item_errors:
             form_errors.append("至少需要一条明细")
 
+        try:
+            group_no = validate_group_system_demand_no(group_no, plan)
+        except DemandPlanError as e:
+            form_errors.append(str(e))
+
         if form_errors:
             return render(
                 request,
@@ -499,14 +554,35 @@ def demand_plan_edit(request, pk):
                 },
             )
 
-        with transaction.atomic():
-            plan.team_id = team_id
-            plan.drawing_id = drawing_id
-            plan.submitted_by = submitted_by
-            plan.group_system_demand_no = group_no
-            plan.remark = remark
-            plan.save()
-            _save_plan_items(plan, items_data)
+        try:
+            with transaction.atomic():
+                plan.team_id = team_id
+                plan.drawing_id = drawing_id
+                plan.submitted_by = submitted_by
+                plan.group_system_demand_no = group_no
+                plan.remark = remark
+                plan.save()
+                _save_plan_items(plan, items_data)
+        except IntegrityError:
+            form_errors.append(f"集团系统需求编号 {group_no} 已被其他需求计划使用，请更换")
+            return render(
+                request,
+                "planning/demand_plan_edit.html",
+                {
+                    "plan": plan,
+                    "items": posted_items,
+                    "teams": teams,
+                    "drawings": drawings,
+                    "grades": grades,
+                    "materials": materials,
+                    "is_new": False,
+                    "is_readonly": False,
+                    "form_errors": form_errors,
+                    "post_data": request.POST,
+                    "can_edit": _user_can_edit(request.user),
+                    "can_delete_draft": _user_can_edit(request.user),
+                },
+            )
 
         if action == "submit":
             try:
@@ -568,6 +644,36 @@ def demand_plan_detail(request, pk):
             "is_keeper": is_keeper,
         },
     )
+
+
+@require_http_methods(["POST"])
+@login_required
+def demand_plan_update_group_no(request, pk):
+    """修改已提交需求计划的集团系统需求编号。"""
+    if not _user_can_edit(request.user):
+        return HttpResponseForbidden("权限不足：只有计划员和信息管理员可以修改集团系统需求编号")
+
+    plan = get_object_or_404(DemandPlan, pk=pk)
+
+    if plan.status != DemandPlanStatus.SUBMITTED:
+        messages.error(request, "只有已提交的需求计划才能修改集团系统需求编号")
+        return redirect("planning:demand_plan_detail", pk=pk)
+
+    group_no = request.POST.get("group_system_demand_no", "").strip()
+
+    try:
+        from apps.planning.services.demand_plan import update_group_system_demand_no
+
+        update_group_system_demand_no(plan, group_no, request.user)
+        messages.success(request, "集团系统需求编号已更新")
+    except DjangoValidationError as e:
+        messages.error(request, str(e))
+    except DemandPlanError as e:
+        messages.error(request, str(e))
+    except IntegrityError:
+        messages.error(request, f"集团系统需求编号 {group_no} 已被其他需求计划使用，请更换")
+
+    return redirect("planning:demand_plan_detail", pk=pk)
 
 
 @login_required
@@ -1216,3 +1322,122 @@ def import_unit_hint(request):
             "remark_trace": remark_trace,
         }
     )
+
+
+@login_required
+def demand_filter_options_api(request):
+    """需求计划列表 - 列筛选联动值列表 API。
+
+    GET /planning/api/demand-filter-options/?column=team_id&status=submitted&...
+    返回指定列的去重值列表，排除该列自身的筛选条件。
+    """
+
+    column = request.GET.get("column")
+    valid_columns = {
+        "plan_no",
+        "team_id",
+        "drawing_id",
+        "submitted_by",
+        "entered_by",
+        "status",
+        "group_no",
+        "material_id",
+    }
+    if not column or column not in valid_columns:
+        return JsonResponse({"error": "invalid column"}, status=400)
+
+    project = get_current_project(request)
+    if not project:
+        return JsonResponse({"values": []})
+
+    is_keeper = _user_is_keeper(request.user)
+    base_qs = DemandPlan.objects.filter(project=project)
+    if is_keeper:
+        base_qs = base_qs.exclude(status=DemandPlanStatus.DRAFT)
+
+    status_filters = [v for v in request.GET.getlist("status") if v]
+    team_id_filters = [v for v in request.GET.getlist("team_id") if v]
+    drawing_id_filters = [v for v in request.GET.getlist("drawing_id") if v]
+    submitted_by_filters = [v for v in request.GET.getlist("submitted_by") if v]
+    entered_by_filters = [v for v in request.GET.getlist("entered_by") if v]
+    group_no_filters = [v for v in request.GET.getlist("group_no") if v]
+    plan_no_filters = [v for v in request.GET.getlist("plan_no") if v]
+    material_id_filters = [v for v in request.GET.getlist("material_id") if v]
+
+    qs = base_qs
+    if status_filters and column != "status":
+        qs = qs.filter(status__in=status_filters)
+    if team_id_filters and column != "team_id":
+        qs = qs.filter(team_id__in=team_id_filters)
+    if drawing_id_filters and column != "drawing_id":
+        qs = qs.filter(drawing_id__in=drawing_id_filters)
+    if submitted_by_filters and column != "submitted_by":
+        qs = qs.filter(submitted_by__in=submitted_by_filters)
+    if entered_by_filters and column != "entered_by":
+        qs = qs.filter(entered_by_id__in=entered_by_filters)
+    if group_no_filters and column != "group_no":
+        qs = qs.filter(group_system_demand_no__in=group_no_filters)
+    if plan_no_filters and column != "plan_no":
+        qs = qs.filter(plan_no__in=plan_no_filters)
+    if material_id_filters and column != "material_id":
+        qs = qs.filter(items__material_id__in=material_id_filters).distinct()
+
+    values = _extract_demand_filter_values(qs, column, project)
+    return JsonResponse({"values": values})
+
+
+def _extract_demand_filter_values(qs, column, project):
+    from django.contrib.auth.models import User
+
+    if column == "plan_no":
+        return [{"value": v, "label": v} for v in qs.values_list("plan_no", flat=True).distinct().order_by("plan_no")]
+
+    if column == "team_id":
+        from apps.core.models import Team
+
+        team_ids = qs.values_list("team_id", flat=True).distinct()
+        teams = Team.objects.filter(id__in=team_ids).order_by("team_name")
+        return [{"value": str(t.id), "label": t.team_name} for t in teams]
+
+    if column == "drawing_id":
+        drawing_ids = qs.values_list("drawing_id", flat=True).distinct()
+        drawings = DrawingInfo.objects.filter(id__in=drawing_ids).order_by("drawing_no")
+        return [{"value": str(d.id), "label": f"{d.drawing_no} - {d.purpose}"} for d in drawings]
+
+    if column == "submitted_by":
+        names = qs.values_list("submitted_by", flat=True).distinct().order_by("submitted_by")
+        return [{"value": n, "label": n} for n in names if n]
+
+    if column == "entered_by":
+        user_ids = qs.values_list("entered_by_id", flat=True).distinct()
+        users = User.objects.filter(id__in=user_ids).order_by("username")
+        return [{"value": str(u.id), "label": u.username} for u in users]
+
+    if column == "status":
+        present_statuses = set(qs.values_list("status", flat=True).distinct())
+        return [{"value": v, "label": label} for v, label in DemandPlanStatus.choices if v in present_statuses]
+
+    if column == "group_no":
+        nos = (
+            qs.exclude(group_system_demand_no="")
+            .values_list("group_system_demand_no", flat=True)
+            .distinct()
+            .order_by("group_system_demand_no")
+        )
+        return [{"value": n, "label": n} for n in nos]
+
+    if column == "material_id":
+        mat_ids = (
+            MaterialMaster.objects.filter(demand_plan_items__demand_plan__in=qs).values_list("id", flat=True).distinct()
+        )
+        materials = (
+            MaterialMaster.objects.filter(id__in=mat_ids).select_related("standard_reference").order_by("material_code")
+        )
+        result = []
+        for m in materials:
+            std_text = f" {m.standard_reference.standard_no}" if m.standard_reference else ""
+            label = f"{m.material_code} - {m.name} {m.spec_model}{std_text}"
+            result.append({"value": str(m.id), "label": label})
+        return result
+
+    return []

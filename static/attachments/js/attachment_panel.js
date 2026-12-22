@@ -217,7 +217,7 @@ function initAttachmentPanel(config) {
   }
 
   function updateBadge(count) {
-    var badges = document.querySelectorAll('.attachment-badge');
+    var badges = document.querySelectorAll('.attachment-badge:not(.proc-attachment-badge)');
     badges.forEach(function (badge) {
       badge.textContent = count;
       badge.style.display = count > 0 ? 'inline' : 'none';

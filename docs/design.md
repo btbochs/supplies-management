@@ -233,7 +233,7 @@
 | entered_by | FK→系统用户 | 录入人（计划员或信息管理员），系统自动记录 |
 | submit_date | datetime | |
 | status | enum | 草稿 / 已提交 / 已作废 |
-| group_system_demand_no | varchar，可空 | |
+| group_system_demand_no | varchar，可空 | 集团系统需求编号。**同一项目内不能重复**（忽略首尾空格和大小写；空值不参与；已作废的需求计划所占的编号可以被再次使用） |
 | remark | text | |
 
 **约束**：status='已提交' 后，**业务内容字段**不允许 UPDATE（表头：班组、图号、申报人、备注；明细：物资、数量、单位、需用日期、压力管道相关字段、品牌/特殊要求、备注）。但有三个**状态跟踪字段**在提交后仍可由计划员和信息管理员修改，并留修改记录：表头的 `group_system_demand_no`（集团系统编号，要在集团系统录入之后才有）、明细的 `approval_status` 和 `current_submission_no`（报审进度）。内容有变更，走"新建 demand_plan + origin_plan_id 指回原计划"。
@@ -347,9 +347,11 @@
 | project_id | FK→project | |
 | created_by | varchar | |
 | create_date | date | |
-| status | enum | 草稿 / 已上报集团 / 已完成采购（仅进度标记） |
-| group_system_procurement_no | varchar，可空 | |
+| status | enum | 草稿 / 已上报集团 / 已完成采购（仅进度标记）/ 已作废 |
+| group_system_procurement_no | varchar，可空 | 已上报后仍可修改（状态跟踪字段，记录修改人和时间）。**同一项目内不能重复**（忽略首尾空格和大小写；空值不参与；已作废的采购计划所占用的编号可以被再次使用） |
 | remark | text | |
+| void_reason | text | 作废原因，作废时必填 |
+| voided_by / voided_at | FK→user / datetime | 作废人、作废时间。不单独建作废记录表 |
 
 ### 3.2 procurement_plan_item 采购计划明细
 | 字段 | 类型 | 说明 |
@@ -373,7 +375,7 @@
 | id | PK | |
 | procurement_plan_item_id | FK→procurement_plan_item | |
 | demand_plan_item_id | FK→demand_plan_item | |
-| allocated_qty | decimal | |
+| allocated_qty | decimal | 纳入数量：这条需求明细有多少数量被纳入这条采购明细（页面上叫"纳入数量"，业务上也叫"分摊"）。作用：①防止同一需求被重复采购（需求数量 − 已纳入 = 待汇总）；②一条采购明细来自多个班组、图号时，记录各占多少，用于追溯和采购盈亏分析 |
 
 ### 3.4 stock_balance_record 库存平衡记录
 | 字段 | 类型 | 说明 |
@@ -392,8 +394,8 @@
 |---|---|---|
 | id | PK | |
 | project_id | FK→project | |
-| contract_type | enum | 普通采购合同 / 框架合同 |
-| procurement_plan_id | FK→procurement_plan，可空 | 框架合同不对应具体采购计划，留空 |
+| contract_type | enum | 普通采购合同 / 框架合同 / 商城订单（商城订单是框架合同的一种）。系统行为依赖它，所以是固定选项，不是字典 |
+| procurement_plan_id | FK→procurement_plan，可空 | 框架合同不对应具体采购计划，留空。**T5b 起，普通合同的采购计划关联放在明细上（procurement_plan_item_id），一份合同可以覆盖多份采购计划的明细，所以这个字段不再使用** |
 | estimate_plan_id | FK→framework_estimate_plan，可空 | 框架合同签订前，先报的整体预估计划（见3.7a），普通合同留空 |
 | supplier_id | FK→supplier | |
 | group_system_purchase_no | varchar，可空 | |
@@ -401,9 +403,14 @@
 | sign_date | date，可空 | |
 | framework_valid_from / framework_valid_to | date，可空 | 框架合同有效期（仅contract_type=框架合同时填写） |
 | result_entry_date | date | |
-| procurement_source | enum | 集团公司采购 / 项目部零星采购 / 公司委托项目部采购 |
+| procurement_source | enum | **公司集中采购 / 公司委托项目采购 / 项目自采**（合同的属性，采购计划上显示的"采购来源"由它自动推出，详见 T5b 要求文档） |
 | entrust_info | varchar，可空 | 委托方/委托说明（procurement_source为委托类型时填写） |
 | status | enum | 采购结果已录入 / 合同已补录（仅数据完整度标记） |
+| contract_subject | varchar | 合同标的 |
+| contract_amount | decimal(18,2)，可空 | 合同金额（含税）。默认带出明细含税合计，可以修改；与明细合计相差时给出提示 |
+| contact_person / contact_phone | varchar，可空 | 联系人、联系方式（默认取自供应商资料，可以按合同修改） |
+| pricing_method | enum | 固定单价 / 固定总价 / 单价可调 / 总价可调。系统行为依赖它（见 T5b 要求文档 2A），所以是固定选项 |
+| payment_method | varchar | 付款方式，自由填写 |
 | remark | text | |
 
 ### 3.6 procurement_contract_item 采购合同明细

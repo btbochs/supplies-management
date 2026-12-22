@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+import contextlib
+
 from django.apps import apps
 from django.contrib.auth.models import Group, Permission
 from django.contrib.contenttypes.models import ContentType
@@ -38,9 +40,19 @@ PLANNING_MODEL_NAMES = [
     "DemandPlanCancellation",
 ]
 
+PROCUREMENT_MODEL_NAMES = [
+    "ProcurementPlan",
+    "ProcurementPlanItem",
+    "ProcurementPlanItemDemandLink",
+]
+
 
 def _get_models(model_names: list[str], app_label: str = "core") -> list:
-    return [apps.get_model(app_label, name) for name in model_names]
+    models = []
+    for name in model_names:
+        with contextlib.suppress(LookupError, RuntimeError):
+            models.append(apps.get_model(app_label, name))
+    return models
 
 
 def _get_perms(models: list, actions: list[str]) -> list[Permission]:
@@ -54,7 +66,7 @@ def _get_perms(models: list, actions: list[str]) -> list[Permission]:
     return perms
 
 
-def ensure_roles() -> None:
+def ensure_roles(sender=None, **kwargs) -> None:
     """
     创建三个用户组（计划员、信息管理员、仓库管理员）并分配权限。
     幂等：可重复执行，已存在的组会被更新权限。
@@ -62,6 +74,7 @@ def ensure_roles() -> None:
     basic_models = _get_models(BASIC_MODEL_NAMES)
     material_models = _get_models(MATERIAL_MODEL_NAMES)
     planning_models = _get_models(PLANNING_MODEL_NAMES, "planning")
+    procurement_models = _get_models(PROCUREMENT_MODEL_NAMES, "procurement")
 
     basic_add_change_view = _get_perms(basic_models, ["add", "change", "view"])
     material_add_change_view = _get_perms(material_models, ["add", "change", "view"])
@@ -69,29 +82,40 @@ def ensure_roles() -> None:
     material_view_only = _get_perms(material_models, ["view"])
     planning_add_change_view = _get_perms(planning_models, ["add", "change", "view"])
     planning_view_only = _get_perms(planning_models, ["view"])
+    procurement_add_change_view = _get_perms(procurement_models, ["add", "change", "view"])
+    procurement_view_only = _get_perms(procurement_models, ["view"])
 
     basic_delete = _get_perms(basic_models, ["delete"])
     material_delete = _get_perms(material_models, ["delete"])
     demand_plan = apps.get_model("planning", "DemandPlan")
     demand_plan_delete = _get_perms([demand_plan], ["delete"])
+    procurement_plan = apps.get_model("procurement", "ProcurementPlan")
+    procurement_plan_delete = _get_perms([procurement_plan], ["delete"])
 
     planner, _ = Group.objects.get_or_create(name=PLANNER)
     planner.permissions.set(
         basic_add_change_view
         + material_add_change_view
         + planning_add_change_view
+        + procurement_add_change_view
         + basic_delete
         + material_delete
         + demand_plan_delete
+        + procurement_plan_delete
     )
 
     info_admin, _ = Group.objects.get_or_create(name=INFO_ADMIN)
     info_admin.permissions.set(
-        basic_add_change_view + material_view_only + planning_add_change_view + demand_plan_delete
+        basic_add_change_view
+        + material_view_only
+        + planning_add_change_view
+        + procurement_add_change_view
+        + demand_plan_delete
+        + procurement_plan_delete
     )
 
     keeper, _ = Group.objects.get_or_create(name=KEEPER)
-    keeper.permissions.set(basic_view_only + material_view_only + planning_view_only)
+    keeper.permissions.set(basic_view_only + material_view_only + planning_view_only + procurement_view_only)
 
 
 def ensure_roles_if_missing() -> None:
