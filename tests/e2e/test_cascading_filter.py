@@ -178,24 +178,31 @@ def test_demand_plan_list_cascading_filter(page, live_server, e2e_project, e2e_p
     team_panel = page.locator('.filter-panel[data-filter-panel="team_id"]')
     team_panel.wait_for(state="visible", timeout=3000)
 
-    team_select = team_panel.locator("select")
-    team_select.select_option(label="土建A班")
+    team_cbs = team_panel.locator('.filter-checkbox-list input[type="checkbox"]')
+    for i in range(team_cbs.count()):
+        label_el = team_cbs.nth(i).locator("..").locator("label")
+        if "土建A班" in (label_el.text_content() or ""):
+            team_cbs.nth(i).check()
+            break
+
     team_panel.locator(".filter-apply").click()
     page.wait_for_load_state("networkidle")
 
     drawing_icon = page.locator('.filter-icon[data-field="drawing_id"]')
     drawing_icon.click()
     drawing_panel = page.locator('.filter-panel[data-filter-panel="drawing_id"]')
-    drawing_panel.wait_for(state="visible", timeout=3000)
+    drawing_panel.wait_for(state="visible", timeout=5000)
 
-    drawing_options = drawing_panel.locator("select option")
+    drawing_cbs = drawing_panel.locator('.filter-checkbox-list input[type="checkbox"]')
     option_texts = []
-    for i in range(drawing_options.count()):
-        text = drawing_options.nth(i).text_content()
-        if text and text.strip() and text.strip() != "全部":
+    for i in range(drawing_cbs.count()):
+        label_el = drawing_cbs.nth(i).locator("..").locator("label")
+        text = label_el.text_content()
+        if text and text.strip():
             option_texts.append(text.strip())
 
     assert any("DWG-J-001" in t for t in option_texts), f"DWG-J-001 should be in options, got: {option_texts}"
+    assert not any("DWG-J-002" in t for t in option_texts), f"DWG-J-002 should NOT be in options after team filter, got: {option_texts}"
 
 
 @pytest.mark.e2e
