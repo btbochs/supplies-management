@@ -500,7 +500,8 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/column_filter.js' %}?v=20261218"></script>
+<script src="{% static 'js/column_filter.js' %}?v=20261222"></script>
+<script src="{% static 'js/cascading_filter.js' %}?v=20261222"></script>
 <script>
 function applyFilters() {
     var params = new URLSearchParams();
@@ -550,5 +551,12 @@ function removeFilter(field) {
 function clearAllFilters() {
     window.location.href = window.location.pathname;
 }
+
+document.addEventListener('DOMContentLoaded', function() {
+    CascadingFilter.init({
+        apiUrl: '/procurement/api/plan-filter-options/',
+        dateFields: ['date_range']
+    });
+});
 </script>
 {% endblock %}

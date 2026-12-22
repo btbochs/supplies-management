@@ -1322,3 +1322,126 @@ def import_unit_hint(request):
             "remark_trace": remark_trace,
         }
     )
+
+
+@login_required
+def demand_filter_options_api(request):
+    """需求计划列表 - 列筛选联动值列表 API。
+
+    GET /planning/api/demand-filter-options/?column=team_id&status=submitted&...
+    返回指定列的去重值列表，排除该列自身的筛选条件。
+    """
+
+    column = request.GET.get("column")
+    valid_columns = {
+        "plan_no",
+        "team_id",
+        "drawing_id",
+        "submitted_by",
+        "entered_by",
+        "status",
+        "group_no",
+        "material_id",
+    }
+    if not column or column not in valid_columns:
+        return JsonResponse({"error": "invalid column"}, status=400)
+
+    project = get_current_project(request)
+    if not project:
+        return JsonResponse({"values": []})
+
+    is_keeper = _user_is_keeper(request.user)
+    base_qs = DemandPlan.objects.filter(project=project)
+    if is_keeper:
+        base_qs = base_qs.exclude(status=DemandPlanStatus.DRAFT)
+
+    status_filter = request.GET.get("status")
+    if status_filter and status_filter in dict(DemandPlanStatus.choices) and column != "status":
+        base_qs = base_qs.filter(status=status_filter)
+
+    team_id_filter = request.GET.get("team_id")
+    if team_id_filter and column != "team_id":
+        base_qs = base_qs.filter(team_id=team_id_filter)
+
+    drawing_id_filter = request.GET.get("drawing_id")
+    if drawing_id_filter and column != "drawing_id":
+        base_qs = base_qs.filter(drawing_id=drawing_id_filter)
+
+    submitted_by_filter = request.GET.get("submitted_by")
+    if submitted_by_filter and column != "submitted_by":
+        base_qs = base_qs.filter(submitted_by=submitted_by_filter)
+
+    entered_by_filter = request.GET.get("entered_by")
+    if entered_by_filter and column != "entered_by":
+        base_qs = base_qs.filter(entered_by_id=entered_by_filter)
+
+    group_no_filter = request.GET.get("group_no")
+    if group_no_filter and column != "group_no":
+        base_qs = base_qs.filter(group_system_demand_no__icontains=group_no_filter)
+
+    plan_no_filter = request.GET.get("plan_no")
+    if plan_no_filter and column != "plan_no":
+        base_qs = base_qs.filter(plan_no__icontains=plan_no_filter)
+
+    material_id_filter = request.GET.get("material_id")
+    if material_id_filter and column != "material_id":
+        base_qs = base_qs.filter(items__material_id=material_id_filter).distinct()
+
+    values = _extract_demand_filter_values(base_qs, column, project)
+    return JsonResponse({"values": values})
+
+
+def _extract_demand_filter_values(qs, column, project):
+    from django.contrib.auth.models import User
+
+    if column == "plan_no":
+        return [{"value": v, "label": v} for v in qs.values_list("plan_no", flat=True).distinct().order_by("plan_no")]
+
+    if column == "team_id":
+        from apps.core.models import Team
+
+        team_ids = qs.values_list("team_id", flat=True).distinct()
+        teams = Team.objects.filter(id__in=team_ids).order_by("team_name")
+        return [{"value": str(t.id), "label": t.team_name} for t in teams]
+
+    if column == "drawing_id":
+        drawing_ids = qs.values_list("drawing_id", flat=True).distinct()
+        drawings = DrawingInfo.objects.filter(id__in=drawing_ids).order_by("drawing_no")
+        return [{"value": str(d.id), "label": f"{d.drawing_no} - {d.purpose}"} for d in drawings]
+
+    if column == "submitted_by":
+        names = qs.values_list("submitted_by", flat=True).distinct().order_by("submitted_by")
+        return [{"value": n, "label": n} for n in names if n]
+
+    if column == "entered_by":
+        user_ids = qs.values_list("entered_by_id", flat=True).distinct()
+        users = User.objects.filter(id__in=user_ids).order_by("username")
+        return [{"value": str(u.id), "label": u.username} for u in users]
+
+    if column == "status":
+        return [{"value": v, "label": label} for v, label in DemandPlanStatus.choices]
+
+    if column == "group_no":
+        nos = (
+            qs.exclude(group_system_demand_no="")
+            .values_list("group_system_demand_no", flat=True)
+            .distinct()
+            .order_by("group_system_demand_no")
+        )
+        return [{"value": n, "label": n} for n in nos]
+
+    if column == "material_id":
+        mat_ids = (
+            MaterialMaster.objects.filter(demand_plan_items__demand_plan__in=qs).values_list("id", flat=True).distinct()
+        )
+        materials = (
+            MaterialMaster.objects.filter(id__in=mat_ids).select_related("standard_reference").order_by("material_code")
+        )
+        result = []
+        for m in materials:
+            std_text = f" {m.standard_reference.standard_no}" if m.standard_reference else ""
+            label = f"{m.material_code} - {m.name} {m.spec_model}{std_text}"
+            result.append({"value": str(m.id), "label": label})
+        return result
+
+    return []

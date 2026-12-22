@@ -432,10 +432,49 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/column_filter.js' %}?v=20261218"></script>
+<script src="{% static 'js/column_filter.js' %}?v=20261222"></script>
+<script src="{% static 'js/cascading_filter.js' %}?v=20261222"></script>
 <script>
+function applyFilters() {
+    var params = new URLSearchParams();
+    document.querySelectorAll('.filter-panel').forEach(function(panel) {
+        var field = panel.dataset.filterPanel;
+        if (field === 'submit_date') {
+            var monthSelect = panel.querySelector('select[name="submit_month"]');
+            var dateSelect = panel.querySelector('select[name="submit_date"]');
+            if (monthSelect && monthSelect.value) params.set('submit_month', monthSelect.value);
+            if (dateSelect && dateSelect.value) params.set('submit_date', dateSelect.value);
+        } else {
+            var select = panel.querySelector('select');
+            if (select && select.value) params.set(field, select.value);
+        }
+    });
+    window.location.href = '?' + params.toString();
+}
+
+function showActiveFilters() {
+    var params = new URLSearchParams(window.location.search);
+    document.querySelectorAll('.filter-icon').forEach(function(icon) {
+        var field = icon.dataset.field;
+        if (field === 'submit_date') {
+            if ((params.has('submit_date') && params.get('submit_date')) ||
+                (params.has('submit_month') && params.get('submit_month'))) {
+                icon.classList.add('active');
+            } else {
+                icon.classList.remove('active');
+            }
+        } else {
+            if (params.has(field) && params.get(field)) {
+                icon.classList.add('active');
+            } else {
+                icon.classList.remove('active');
+            }
+        }
+    });
+}
+
 function removeFilter(field) {
-    const params = new URLSearchParams(window.location.search);
+    var params = new URLSearchParams(window.location.search);
     params.delete(field);
     window.location.href = '?' + params.toString();
 }
@@ -443,5 +482,12 @@ function removeFilter(field) {
 function clearAllFilters() {
     window.location.href = window.location.pathname;
 }
+
+document.addEventListener('DOMContentLoaded', function() {
+    CascadingFilter.init({
+        apiUrl: '/planning/api/demand-filter-options/',
+        dateFields: ['submit_date']
+    });
+});
 </script>
 {% endblock %}
