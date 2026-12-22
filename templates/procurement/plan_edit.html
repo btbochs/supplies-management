@@ -1,9 +1,11 @@
 {% extends "core/base.html" %}
 {% load static %}
+{% load attachment_tags %}
 
 {% block title %}{% if is_unsaved %}新建采购计划（未保存）{% else %}编辑采购计划 - {{ plan.plan_no }}{% endif %}{% endblock %}
 
 {% block extra_css %}
+<link rel="stylesheet" href="{% static 'attachments/css/attachment_panel.css' %}">
 <style>
     .plan-header {
         background: var(--color-bg-secondary);
@@ -170,6 +172,13 @@
     <button type="button" class="btn btn-danger" data-modal-id="delete-modal">删除草稿</button>
     <a href="{% url 'procurement:plan_detail' plan.pk %}" class="btn">查看详情</a>
     {% endif %}
+    {% if not is_unsaved %}
+    {% load attachment_tags %}
+    {% attachment_count plan as att_count %}
+    {% endif %}
+    <button type="button" class="btn attachment-btn" onclick="openAttachmentDrawer()" {% if is_unsaved %}disabled title="请先保存草稿后再上传附件"{% endif %}>
+        附件{% if att_count > 0 %}<span class="attachment-badge proc-attachment-badge">{{ att_count }}</span>{% else %}<span class="attachment-badge proc-attachment-badge" style="display:none;">0</span>{% endif %}
+    </button>
     <a href="{% url 'procurement:plan_list' %}" class="btn">返回列表</a>
 </div>
 
@@ -372,9 +381,59 @@
         创建时间：{{ plan.created_at|date:"Y-m-d H:i" }} | 更新时间：{{ plan.updated_at|date:"Y-m-d H:i" }}
     </div>
 </form>
+
+{% if not is_unsaved %}
+<!-- 附件抽屉 -->
+<div class="attachment-overlay" id="attachment-overlay" onclick="closeAttachmentDrawer()"></div>
+<div class="attachment-drawer" id="attachment-drawer">
+  <div class="attachment-drawer-header">
+    <h3>附件</h3>
+    <button class="attachment-drawer-close" onclick="closeAttachmentDrawer()" type="button">&times;</button>
+  </div>
+
+  <div class="attachment-drawer-body">
+    <div id="attachment-status" class="attachment-status" style="display:none;"></div>
+
+    <div class="proc-att-section" id="proc-own-section">
+      <h4 style="margin:0 0 12px;font-size:14px;font-weight:600;color:#333;">本采购计划的附件</h4>
+      {% if can_upload_attachment %}
+      <div class="attachment-upload-form" id="attachment-upload-form">
+        <div class="form-group">
+          <label for="attachment-type">附件类型</label>
+          <select id="attachment-type">
+            <option value="other">其他</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="attachment-file">选择文件（可多选）</label>
+          <input type="file" id="attachment-file" multiple>
+        </div>
+        <div class="form-group">
+          <label for="attachment-remark">备注</label>
+          <input type="text" id="attachment-remark" placeholder="可选">
+        </div>
+        <button type="button" class="btn btn-primary" id="attachment-upload-btn">上传附件</button>
+      </div>
+      {% endif %}
+      <div id="attachment-list">
+        <div class="attachment-empty">加载中…</div>
+      </div>
+    </div>
+
+    <div class="proc-att-section" id="proc-source-section" style="margin-top:20px;padding-top:16px;border-top:1px solid #e5e5e5;">
+      <h4 style="margin:0 0 12px;font-size:14px;font-weight:600;color:#333;">来源需求计划的附件</h4>
+      <div id="source-attachment-list">
+        <div class="attachment-empty">加载中…</div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
 {% endblock %}
 
 {% block extra_js %}
+<script src="{% static 'attachments/js/attachment_panel.js' %}?v=20261222"></script>
+<script src="{% static 'procurement/js/procurement_attachment.js' %}?v=20261222"></script>
 <script src="{% static 'procurement/js/procurement_recalc.js' %}?v=20261211"></script>
 <script src="{% static 'procurement/js/procurement_plan_actions.js' %}?v=20261215"></script>
 <script>
@@ -396,47 +455,80 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     var reportBtn = document.getElementById('report-btn');
-    if (!reportBtn) return;
+    if (reportBtn) {
+        var formDirty = false;
 
-    var formDirty = false;
-
-    function markDirty() {
-        formDirty = true;
-        reportBtn.disabled = true;
-        reportBtn.title = '请先保存草稿';
-    }
-
-    function markClean() {
-        formDirty = false;
-        reportBtn.disabled = false;
-        reportBtn.title = '';
-    }
-
-    var editForm = document.getElementById('edit-form');
-    if (editForm) {
-        editForm.addEventListener('input', markDirty);
-        editForm.addEventListener('change', markDirty);
-        editForm.addEventListener('submit', markClean);
-    }
-
-    var groupNoInput = document.querySelector('input[name="group_system_no"]');
-    if (groupNoInput) {
-        groupNoInput.addEventListener('input', markDirty);
-        groupNoInput.addEventListener('change', markDirty);
-    }
-
-    var remarkInput = document.querySelector('input[name="plan_remark"]');
-    if (remarkInput) {
-        remarkInput.addEventListener('input', markDirty);
-        remarkInput.addEventListener('change', markDirty);
-    }
-
-    reportBtn.addEventListener('click', function(e) {
-        if (formDirty) {
-            e.preventDefault();
-            e.stopImmediatePropagation();
+        function markDirty() {
+            formDirty = true;
+            reportBtn.disabled = true;
+            reportBtn.title = '请先保存草稿';
         }
-    });
+
+        function markClean() {
+            formDirty = false;
+            reportBtn.disabled = false;
+            reportBtn.title = '';
+        }
+
+        var editForm = document.getElementById('edit-form');
+        if (editForm) {
+            editForm.addEventListener('input', markDirty);
+            editForm.addEventListener('change', markDirty);
+            editForm.addEventListener('submit', markClean);
+        }
+
+        var groupNoInput = document.querySelector('input[name="group_system_no"]');
+        if (groupNoInput) {
+            groupNoInput.addEventListener('input', markDirty);
+            groupNoInput.addEventListener('change', markDirty);
+        }
+
+        var remarkInput = document.querySelector('input[name="plan_remark"]');
+        if (remarkInput) {
+            remarkInput.addEventListener('input', markDirty);
+            remarkInput.addEventListener('change', markDirty);
+        }
+
+        reportBtn.addEventListener('click', function(e) {
+            if (formDirty) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+            }
+        });
+    }
+
+    var drawer = document.getElementById('attachment-drawer');
+    if (drawer && typeof AttachmentPanel !== 'undefined') {
+        var planPk = {{ plan.pk|default:"null" }};
+        var contentTypePk = {{ content_type_id|default:"null" }};
+        if (planPk) {
+            AttachmentPanel.initAttachmentPanel({
+                objectPk: planPk,
+                contentTypePk: contentTypePk,
+                canUpload: {{ can_upload_attachment|yesno:"true,false" }},
+                uploadUrl: '{% url "attachments:upload" %}',
+                listUrl: '{% url "attachments:list" %}?content_type_id={{ content_type_id }}&object_id={{ plan.pk }}',
+                allowedTypes: [{"value": "other", "label": "其他"}]
+            });
+        }
+
+        if (typeof ProcurementAttachment !== 'undefined' && planPk) {
+            ProcurementAttachment.loadSourceAttachments({
+                sourceListUrl: '{% if plan.pk %}{% url "procurement:plan_source_attachments" plan.pk %}{% endif %}',
+                ownAttachmentCount: {{ att_count|default:0 }}
+            });
+        }
+    }
 });
+
+function openAttachmentDrawer() {
+    document.getElementById('attachment-drawer').classList.add('open');
+    document.getElementById('attachment-overlay').classList.add('open');
+}
+
+function closeAttachmentDrawer() {
+    document.getElementById('attachment-drawer').classList.remove('open');
+    document.getElementById('attachment-overlay').classList.remove('open');
+}
 </script>
 {% endblock %}

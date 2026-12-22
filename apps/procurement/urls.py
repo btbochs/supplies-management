@@ -20,4 +20,7 @@ urlpatterns = [
     path("plan/<int:pk>/delete/", views.procurement_plan_delete, name="plan_delete"),
     path("plan/<int:pk>/export/", views.procurement_plan_export, name="plan_export"),
     path("api/plan-filter-options/", views.procurement_plan_filter_options_api, name="plan_filter_options"),
+    path(
+        "plan/<int:pk>/source-attachments/", views.procurement_plan_source_attachments, name="plan_source_attachments"
+    ),
 ]

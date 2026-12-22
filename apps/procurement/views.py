@@ -10,6 +10,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_GET
 
 from apps.core.services.roles import KEEPER
 from apps.core.utils.project import get_current_project
@@ -488,11 +489,19 @@ def procurement_plan_detail(request: HttpRequest, pk: int) -> HttpResponse:
 
     items_with_allocations = _build_items_with_allocations(plan)
 
+    from django.contrib.contenttypes.models import ContentType
+
+    ct = ContentType.objects.get_for_model(ProcurementPlan)
+
+    can_upload = _user_can_edit(request.user)
+
     context = {
         "plan": plan,
         "items_with_allocations": items_with_allocations,
         "can_edit": _user_can_edit(request.user),
         "is_keeper": keeper,
+        "content_type_id": ct.id,
+        "can_upload_attachment": can_upload,
     }
     return render(request, "procurement/plan_detail.html", context)
 
@@ -571,10 +580,20 @@ def procurement_plan_edit(request: HttpRequest, pk: int) -> HttpResponse:
         return _handle_edit_post(request, plan)
 
     items_with_allocations = _build_items_with_allocations(plan, include_max=True)
+
+    from django.contrib.contenttypes.models import ContentType
+
+    ct = ContentType.objects.get_for_model(ProcurementPlan)
+
     return render(
         request,
         "procurement/plan_edit.html",
-        {"plan": plan, "items_with_allocations": items_with_allocations},
+        {
+            "plan": plan,
+            "items_with_allocations": items_with_allocations,
+            "content_type_id": ct.id,
+            "can_upload_attachment": True,
+        },
     )
 
 
@@ -1305,3 +1324,100 @@ def _extract_procurement_filter_values(qs, column, base_qs):
         return result
 
     return []
+
+
+@login_required
+@require_GET
+def procurement_plan_source_attachments(request, pk):
+    """采购计划来源需求计划的附件列表（只读，按需求计划编号分组）。"""
+    from django.http import JsonResponse
+
+    project = get_current_project(request)
+    if not project:
+        return JsonResponse({"groups": [], "total_count": 0})
+
+    try:
+        plan = ProcurementPlan.objects.get(pk=pk, project=project)
+    except ProcurementPlan.DoesNotExist:
+        raise Http404 from None
+
+    if _is_keeper(request.user) and plan.status == ProcurementPlanStatus.DRAFT:
+        raise Http404
+
+    from apps.attachments.models import Attachment
+    from apps.planning.models import DemandPlanCancellation
+
+    demand_item_ids = list(
+        ProcurementPlanItemDemandLink.objects.filter(
+            procurement_plan_item__procurement_plan=plan,
+        ).values_list("demand_plan_item_id", flat=True)
+    )
+
+    if not demand_item_ids:
+        return JsonResponse({"groups": [], "total_count": 0})
+
+    from django.contrib.contenttypes.models import ContentType
+
+    from apps.planning.models import DemandPlan, DemandPlanItem
+
+    demand_plan_ids = list(
+        DemandPlanItem.objects.filter(id__in=demand_item_ids).values_list("demand_plan_id", flat=True).distinct()
+    )
+
+    if not demand_plan_ids:
+        return JsonResponse({"groups": [], "total_count": 0})
+
+    demand_plans = {dp.id: dp for dp in DemandPlan.objects.filter(id__in=demand_plan_ids).select_related("team")}
+
+    dp_content_type = ContentType.objects.get_for_model(DemandPlan)
+    attachments = list(
+        Attachment.objects.filter(
+            content_type=dp_content_type,
+            object_id__in=demand_plan_ids,
+            is_deleted=False,
+        )
+        .select_related("uploaded_by")
+        .order_by("object_id", "uploaded_at")
+    )
+
+    protected_group_ids = set()
+    group_ids = {att.group_id for att in attachments if att.group_id and att.attachment_type == "change_evidence"}
+    if group_ids:
+        cancellations = DemandPlanCancellation.objects.filter(group_id__in=group_ids).order_by("record_date")
+        cancellation_map = {c.group_id: c.record_date.strftime("%Y-%m-%d %H:%M") for c in cancellations}
+        protected_group_ids = set(cancellation_map.keys())
+    else:
+        cancellation_map = {}
+
+    groups_by_dp = {}
+    for att in attachments:
+        dp_id = att.object_id
+        if dp_id not in groups_by_dp:
+            dp = demand_plans.get(dp_id)
+            if dp:
+                groups_by_dp[dp_id] = {
+                    "demand_plan_no": dp.plan_no,
+                    "attachments": [],
+                }
+
+        if dp_id in groups_by_dp:
+            is_evidence = att.group_id is not None and att.attachment_type == "change_evidence"
+            is_protected = is_evidence and att.group_id in protected_group_ids
+            groups_by_dp[dp_id]["attachments"].append(
+                {
+                    "id": att.pk,
+                    "original_name": att.original_name,
+                    "attachment_type_display": att.get_attachment_type_display(),
+                    "uploaded_by": att.uploaded_by.get_username(),
+                    "uploaded_at": att.uploaded_at.isoformat(),
+                    "remark": att.remark,
+                    "can_preview": att.mime_type in {"application/pdf", "image/jpeg", "image/png", "image/gif"},
+                    "is_cancellation_evidence": is_protected,
+                    "cancellation_date": cancellation_map.get(att.group_id, "") if is_protected else "",
+                }
+            )
+
+    groups = sorted(groups_by_dp.values(), key=lambda g: g["demand_plan_no"])
+    total_count = sum(len(g["attachments"]) for g in groups)
+
+    return JsonResponse({"groups": groups, "total_count": total_count})
