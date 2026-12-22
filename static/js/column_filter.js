@@ -26,6 +26,7 @@ var ColumnFilter = (function () {
                 if (typeof applyFilters === 'function') {
                     applyFilters();
                 }
+                closeAllPanels();
             });
         });
 
