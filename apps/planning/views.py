@@ -92,39 +92,39 @@ def demand_plan_list(request):
         .order_by("-created_at")
     )
 
-    # 多条件筛选
-    status_filter = request.GET.get("status")
-    if status_filter and status_filter in dict(DemandPlanStatus.choices):
-        plans = plans.filter(status=status_filter)
+    # 多条件筛选（多选）
+    status_filters = [v for v in request.GET.getlist("status") if v]
+    if status_filters:
+        plans = plans.filter(status__in=status_filters)
 
-    team_id_filter = request.GET.get("team_id")
-    if team_id_filter:
-        plans = plans.filter(team_id=team_id_filter)
+    team_id_filters = [v for v in request.GET.getlist("team_id") if v]
+    if team_id_filters:
+        plans = plans.filter(team_id__in=team_id_filters)
 
-    drawing_id_filter = request.GET.get("drawing_id")
-    if drawing_id_filter:
-        plans = plans.filter(drawing_id=drawing_id_filter)
+    drawing_id_filters = [v for v in request.GET.getlist("drawing_id") if v]
+    if drawing_id_filters:
+        plans = plans.filter(drawing_id__in=drawing_id_filters)
 
-    submitted_by_filter = request.GET.get("submitted_by")
-    if submitted_by_filter:
-        plans = plans.filter(submitted_by=submitted_by_filter)
+    submitted_by_filters = [v for v in request.GET.getlist("submitted_by") if v]
+    if submitted_by_filters:
+        plans = plans.filter(submitted_by__in=submitted_by_filters)
 
-    entered_by_filter = request.GET.get("entered_by")
-    if entered_by_filter:
-        plans = plans.filter(entered_by_id=entered_by_filter)
+    entered_by_filters = [v for v in request.GET.getlist("entered_by") if v]
+    if entered_by_filters:
+        plans = plans.filter(entered_by_id__in=entered_by_filters)
 
-    group_no_filter = request.GET.get("group_no")
-    if group_no_filter:
-        plans = plans.filter(group_system_demand_no__icontains=group_no_filter)
+    group_no_filters = [v for v in request.GET.getlist("group_no") if v]
+    if group_no_filters:
+        plans = plans.filter(group_system_demand_no__in=group_no_filters)
 
-    plan_no_filter = request.GET.get("plan_no")
-    if plan_no_filter:
-        plans = plans.filter(plan_no__icontains=plan_no_filter)
+    plan_no_filters = [v for v in request.GET.getlist("plan_no") if v]
+    if plan_no_filters:
+        plans = plans.filter(plan_no__in=plan_no_filters)
 
-    # 物资筛选（从明细中查找）
-    material_id_filter = request.GET.get("material_id")
-    if material_id_filter:
-        plans = plans.filter(items__material_id=material_id_filter).distinct()
+    # 物资筛选（从明细中查找，多选）
+    material_id_filters = [v for v in request.GET.getlist("material_id") if v]
+    if material_id_filters:
+        plans = plans.filter(items__material_id__in=material_id_filters).distinct()
 
     # 提交日期筛选
     # 提交时间筛选
@@ -195,15 +195,15 @@ def demand_plan_list(request):
             "group_no_list": group_no_list,
             "submit_date_list": submit_date_list,
             "submit_month_list": submit_month_list,
-            # 当前筛选条件
-            "status_filter": status_filter,
-            "team_id_filter": team_id_filter,
-            "drawing_id_filter": drawing_id_filter,
-            "submitted_by_filter": submitted_by_filter,
-            "entered_by_filter": entered_by_filter,
-            "group_no_filter": group_no_filter,
-            "plan_no_filter": plan_no_filter,
-            "material_id_filter": material_id_filter,
+            # 当前筛选条件（多选）
+            "status_filters": status_filters,
+            "team_id_filters": team_id_filters,
+            "drawing_id_filters": drawing_id_filters,
+            "submitted_by_filters": submitted_by_filters,
+            "entered_by_filters": entered_by_filters,
+            "group_no_filters": group_no_filters,
+            "plan_no_filters": plan_no_filters,
+            "material_id_filters": material_id_filters,
             "submit_date_filter": submit_date_filter,
             "submit_month_filter": submit_month_filter,
             "can_create": can_create,
@@ -1355,39 +1355,34 @@ def demand_filter_options_api(request):
     if is_keeper:
         base_qs = base_qs.exclude(status=DemandPlanStatus.DRAFT)
 
-    status_filter = request.GET.get("status")
-    if status_filter and status_filter in dict(DemandPlanStatus.choices) and column != "status":
-        base_qs = base_qs.filter(status=status_filter)
+    status_filters = [v for v in request.GET.getlist("status") if v]
+    team_id_filters = [v for v in request.GET.getlist("team_id") if v]
+    drawing_id_filters = [v for v in request.GET.getlist("drawing_id") if v]
+    submitted_by_filters = [v for v in request.GET.getlist("submitted_by") if v]
+    entered_by_filters = [v for v in request.GET.getlist("entered_by") if v]
+    group_no_filters = [v for v in request.GET.getlist("group_no") if v]
+    plan_no_filters = [v for v in request.GET.getlist("plan_no") if v]
+    material_id_filters = [v for v in request.GET.getlist("material_id") if v]
 
-    team_id_filter = request.GET.get("team_id")
-    if team_id_filter and column != "team_id":
-        base_qs = base_qs.filter(team_id=team_id_filter)
+    qs = base_qs
+    if status_filters and column != "status":
+        qs = qs.filter(status__in=status_filters)
+    if team_id_filters and column != "team_id":
+        qs = qs.filter(team_id__in=team_id_filters)
+    if drawing_id_filters and column != "drawing_id":
+        qs = qs.filter(drawing_id__in=drawing_id_filters)
+    if submitted_by_filters and column != "submitted_by":
+        qs = qs.filter(submitted_by__in=submitted_by_filters)
+    if entered_by_filters and column != "entered_by":
+        qs = qs.filter(entered_by_id__in=entered_by_filters)
+    if group_no_filters and column != "group_no":
+        qs = qs.filter(group_system_demand_no__in=group_no_filters)
+    if plan_no_filters and column != "plan_no":
+        qs = qs.filter(plan_no__in=plan_no_filters)
+    if material_id_filters and column != "material_id":
+        qs = qs.filter(items__material_id__in=material_id_filters).distinct()
 
-    drawing_id_filter = request.GET.get("drawing_id")
-    if drawing_id_filter and column != "drawing_id":
-        base_qs = base_qs.filter(drawing_id=drawing_id_filter)
-
-    submitted_by_filter = request.GET.get("submitted_by")
-    if submitted_by_filter and column != "submitted_by":
-        base_qs = base_qs.filter(submitted_by=submitted_by_filter)
-
-    entered_by_filter = request.GET.get("entered_by")
-    if entered_by_filter and column != "entered_by":
-        base_qs = base_qs.filter(entered_by_id=entered_by_filter)
-
-    group_no_filter = request.GET.get("group_no")
-    if group_no_filter and column != "group_no":
-        base_qs = base_qs.filter(group_system_demand_no__icontains=group_no_filter)
-
-    plan_no_filter = request.GET.get("plan_no")
-    if plan_no_filter and column != "plan_no":
-        base_qs = base_qs.filter(plan_no__icontains=plan_no_filter)
-
-    material_id_filter = request.GET.get("material_id")
-    if material_id_filter and column != "material_id":
-        base_qs = base_qs.filter(items__material_id=material_id_filter).distinct()
-
-    values = _extract_demand_filter_values(base_qs, column, project)
+    values = _extract_demand_filter_values(qs, column, project)
     return JsonResponse({"values": values})
 
 
@@ -1419,7 +1414,8 @@ def _extract_demand_filter_values(qs, column, project):
         return [{"value": str(u.id), "label": u.username} for u in users]
 
     if column == "status":
-        return [{"value": v, "label": label} for v, label in DemandPlanStatus.choices]
+        present_statuses = set(qs.values_list("status", flat=True).distinct())
+        return [{"value": v, "label": label} for v, label in DemandPlanStatus.choices if v in present_statuses]
 
     if column == "group_no":
         nos = (

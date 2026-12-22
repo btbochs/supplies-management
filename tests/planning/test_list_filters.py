@@ -280,7 +280,7 @@ class TestAdvancedFilters:
         assert plan2.plan_no not in tbody_content
 
     def test_filter_by_group_no_dropdown(self, planner_user, project, team, drawing, material):
-        """测试集团系统编号下拉选项只包含非空的编号"""
+        """测试集团系统编号筛选选项只包含非空的编号"""
         client = Client()
         client.force_login(planner_user)
         session = client.session
@@ -310,15 +310,12 @@ class TestAdvancedFilters:
         response = client.get(url)
         assert response.status_code == 200
         content = response.content.decode("utf-8")
-        # 验证筛选面板中包含 GROUP001
         assert 'value="GROUP001"' in content
-        # 验证集团系统编号筛选面板只有一个"全部"选项（value=""）
-        # 提取 group_no 筛选面板的内容
         group_panel_start = content.find('data-filter-panel="group_no"')
-        group_panel_end = content.find("</div>", group_panel_start + 100)
-        if group_panel_start != -1 and group_panel_end != -1:
-            group_panel_content = content[group_panel_start:group_panel_end]
-            assert group_panel_content.count('value=""') == 1  # 只有"全部"选项
+        group_panel_end = content.find('class="filter-panel-buttons"', group_panel_start)
+        assert group_panel_start != -1
+        group_panel_content = content[group_panel_start:group_panel_end]
+        assert group_panel_content.count('class="filter-option"') == 1
 
     def test_filter_by_submit_date(self, planner_user, project, team, drawing, material):
         """测试按提交日期筛选"""

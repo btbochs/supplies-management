@@ -23,7 +23,6 @@
         width: 16px;
         height: 16px;
     }
-    
     .filter-panel {
         position: absolute;
         background: white;
@@ -31,7 +30,7 @@
         border-radius: 4px;
         box-shadow: 0 2px 8px rgba(0,0,0,0.15);
         padding: 12px;
-        min-width: 200px;
+        min-width: 220px;
         z-index: 1000;
         display: none;
     }
@@ -40,13 +39,61 @@
         font-size: 14px;
         font-weight: 600;
     }
-    .filter-panel select,
     .filter-panel input[type="text"] {
         width: 100%;
         padding: 6px 8px;
         border: 1px solid var(--color-border);
         border-radius: 4px;
         margin-bottom: 8px;
+        box-sizing: border-box;
+    }
+    .filter-panel input[type="date"] {
+        width: 100%;
+        padding: 6px 8px;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        margin-bottom: 8px;
+        box-sizing: border-box;
+    }
+    .filter-date-label {
+        display: block;
+        margin: 8px 0 4px 0;
+        font-size: 12px;
+        color: #666;
+    }
+    .filter-panel-actions {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 8px;
+    }
+    .filter-panel-actions button {
+        padding: 4px 10px;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 12px;
+        background: white;
+    }
+    .filter-checkbox-list {
+        max-height: 200px;
+        overflow-y: auto;
+        margin-bottom: 8px;
+    }
+    .filter-option {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 3px 0;
+        font-size: 13px;
+    }
+    .filter-option input[type="checkbox"] {
+        flex-shrink: 0;
+    }
+    .filter-option label {
+        cursor: pointer;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
     .filter-panel-buttons {
         display: flex;
@@ -69,11 +116,9 @@
     .filter-clear {
         background: white;
     }
-    
     th {
         position: relative;
     }
-    
     .active-filters {
         display: flex;
         flex-wrap: wrap;
@@ -117,56 +162,56 @@
     {% endif %}
 </div>
 
-{% if status_filter or team_id_filter or drawing_id_filter or submitted_by_filter or entered_by_filter or group_no_filter or plan_no_filter or material_id_filter or submit_date_filter or submit_month_filter %}
+{% if status_filters or team_id_filters or drawing_id_filters or submitted_by_filters or entered_by_filters or group_no_filters or plan_no_filters or material_id_filters or submit_date_filter or submit_month_filter %}
 <div class="active-filters">
-    {% if status_filter %}
+    {% for sf in status_filters %}
     <span class="active-filter-tag">
-        状态: {% for value, label in statuses %}{% if value == status_filter %}{{ label }}{% endif %}{% endfor %}
+        状态: {% for value, label in statuses %}{% if value == sf %}{{ label }}{% endif %}{% endfor %}
         <span class="remove" onclick="removeFilter('status')">×</span>
     </span>
-    {% endif %}
-    {% if team_id_filter %}
+    {% endfor %}
+    {% for tf in team_id_filters %}
     <span class="active-filter-tag">
-        班组: {% for team in teams %}{% if team.id|stringformat:"s" == team_id_filter %}{{ team.team_name }}{% endif %}{% endfor %}
+        班组: {% for team in teams %}{% if team.id|stringformat:"s" == tf %}{{ team.team_name }}{% endif %}{% endfor %}
         <span class="remove" onclick="removeFilter('team_id')">×</span>
     </span>
-    {% endif %}
-    {% if drawing_id_filter %}
+    {% endfor %}
+    {% for df in drawing_id_filters %}
     <span class="active-filter-tag">
-        图号: {% for drawing in drawings %}{% if drawing.id|stringformat:"s" == drawing_id_filter %}{{ drawing.drawing_no }}{% endif %}{% endfor %}
+        图号: {% for drawing in drawings %}{% if drawing.id|stringformat:"s" == df %}{{ drawing.drawing_no }}{% endif %}{% endfor %}
         <span class="remove" onclick="removeFilter('drawing_id')">×</span>
     </span>
-    {% endif %}
-    {% if submitted_by_filter %}
+    {% endfor %}
+    {% for sbf in submitted_by_filters %}
     <span class="active-filter-tag">
-        申报人: {{ submitted_by_filter }}
+        申报人: {{ sbf }}
         <span class="remove" onclick="removeFilter('submitted_by')">×</span>
     </span>
-    {% endif %}
-    {% if entered_by_filter %}
+    {% endfor %}
+    {% for ebf in entered_by_filters %}
     <span class="active-filter-tag">
-        录入人: {% for user in entered_by_list %}{% if user.id|stringformat:"s" == entered_by_filter %}{{ user.username }}{% endif %}{% endfor %}
+        录入人: {% for user in entered_by_list %}{% if user.id|stringformat:"s" == ebf %}{{ user.username }}{% endif %}{% endfor %}
         <span class="remove" onclick="removeFilter('entered_by')">×</span>
     </span>
-    {% endif %}
-    {% if group_no_filter %}
+    {% endfor %}
+    {% for gnf in group_no_filters %}
     <span class="active-filter-tag">
-        集团系统编号: {{ group_no_filter }}
+        集团系统编号: {{ gnf }}
         <span class="remove" onclick="removeFilter('group_no')">×</span>
     </span>
-    {% endif %}
-    {% if plan_no_filter %}
+    {% endfor %}
+    {% for pnf in plan_no_filters %}
     <span class="active-filter-tag">
-        计划编号: {{ plan_no_filter }}
+        计划编号: {{ pnf }}
         <span class="remove" onclick="removeFilter('plan_no')">×</span>
     </span>
-    {% endif %}
-    {% if material_id_filter %}
+    {% endfor %}
+    {% for mf in material_id_filters %}
     <span class="active-filter-tag">
-        物资: {% for material in materials %}{% if material.id|stringformat:"s" == material_id_filter %}{{ material.material_code }} - {{ material.name }} {{ material.spec_model }}{% if material.standard_reference %} {{ material.standard_reference.standard_no }}{% endif %}{% endif %}{% endfor %}
+        物资: {% for material in materials %}{% if material.id|stringformat:"s" == mf %}{{ material.material_code }} - {{ material.name }} {{ material.spec_model }}{% if material.standard_reference %} {{ material.standard_reference.standard_no }}{% endif %}{% endif %}{% endfor %}
         <span class="remove" onclick="removeFilter('material_id')">×</span>
     </span>
-    {% endif %}
+    {% endfor %}
     {% if submit_month_filter %}
     <span class="active-filter-tag">
         提交月份: {{ submit_month_filter }}
@@ -193,15 +238,22 @@
                 </span>
                 <div class="filter-panel" data-filter-panel="plan_no">
                     <h4>筛选计划编号</h4>
-                    <select name="plan_no">
-                        <option value="">全部</option>
-                        {% for plan_no in plan_no_list %}
-                        <option value="{{ plan_no }}" {% if plan_no_filter == plan_no %}selected{% endif %}>{{ plan_no }}</option>
+                    <input type="text" class="filter-search" placeholder="搜索..." oninput="ColumnFilter.filterCheckboxOptions(this)">
+                    <div class="filter-panel-actions">
+                        <button type="button" onclick="ColumnFilter.selectAllCheckboxes(this.closest('.filter-panel'))">全选</button>
+                        <button type="button" onclick="ColumnFilter.clearAllCheckboxes(this.closest('.filter-panel'))">清空</button>
+                    </div>
+                    <div class="filter-checkbox-list">
+                        {% for pn in plan_no_list %}
+                        <div class="filter-option">
+                            <input type="checkbox" name="plan_no" value="{{ pn }}" id="fp_plan_{{ forloop.counter }}" {% if pn in plan_no_filters %}checked{% endif %}>
+                            <label for="fp_plan_{{ forloop.counter }}">{{ pn }}</label>
+                        </div>
                         {% endfor %}
-                    </select>
+                    </div>
                     <div class="filter-panel-buttons">
-                        <button class="filter-clear">清除</button>
-                        <button class="filter-apply">应用</button>
+                        <button class="filter-clear" type="button">清除</button>
+                        <button class="filter-apply" type="button">应用</button>
                     </div>
                 </div>
             </th>
@@ -212,15 +264,22 @@
                 </span>
                 <div class="filter-panel" data-filter-panel="team_id">
                     <h4>筛选申报班组</h4>
-                    <select name="team_id">
-                        <option value="">全部</option>
+                    <input type="text" class="filter-search" placeholder="搜索..." oninput="ColumnFilter.filterCheckboxOptions(this)">
+                    <div class="filter-panel-actions">
+                        <button type="button" onclick="ColumnFilter.selectAllCheckboxes(this.closest('.filter-panel'))">全选</button>
+                        <button type="button" onclick="ColumnFilter.clearAllCheckboxes(this.closest('.filter-panel'))">清空</button>
+                    </div>
+                    <div class="filter-checkbox-list">
                         {% for team in teams %}
-                        <option value="{{ team.id }}" {% if team_id_filter == team.id|stringformat:"s" %}selected{% endif %}>{{ team.team_name }}</option>
+                        <div class="filter-option">
+                            <input type="checkbox" name="team_id" value="{{ team.id }}" id="fp_team_{{ forloop.counter }}" {% if team.id|stringformat:"s" in team_id_filters %}checked{% endif %}>
+                            <label for="fp_team_{{ forloop.counter }}">{{ team.team_name }}</label>
+                        </div>
                         {% endfor %}
-                    </select>
+                    </div>
                     <div class="filter-panel-buttons">
-                        <button class="filter-clear">清除</button>
-                        <button class="filter-apply">应用</button>
+                        <button class="filter-clear" type="button">清除</button>
+                        <button class="filter-apply" type="button">应用</button>
                     </div>
                 </div>
             </th>
@@ -231,15 +290,22 @@
                 </span>
                 <div class="filter-panel" data-filter-panel="drawing_id">
                     <h4>筛选图号</h4>
-                    <select name="drawing_id">
-                        <option value="">全部</option>
+                    <input type="text" class="filter-search" placeholder="搜索..." oninput="ColumnFilter.filterCheckboxOptions(this)">
+                    <div class="filter-panel-actions">
+                        <button type="button" onclick="ColumnFilter.selectAllCheckboxes(this.closest('.filter-panel'))">全选</button>
+                        <button type="button" onclick="ColumnFilter.clearAllCheckboxes(this.closest('.filter-panel'))">清空</button>
+                    </div>
+                    <div class="filter-checkbox-list">
                         {% for drawing in drawings %}
-                        <option value="{{ drawing.id }}" {% if drawing_id_filter == drawing.id|stringformat:"s" %}selected{% endif %}>{{ drawing.drawing_no }}</option>
+                        <div class="filter-option">
+                            <input type="checkbox" name="drawing_id" value="{{ drawing.id }}" id="fp_drawing_{{ forloop.counter }}" {% if drawing.id|stringformat:"s" in drawing_id_filters %}checked{% endif %}>
+                            <label for="fp_drawing_{{ forloop.counter }}">{{ drawing.drawing_no }}</label>
+                        </div>
                         {% endfor %}
-                    </select>
+                    </div>
                     <div class="filter-panel-buttons">
-                        <button class="filter-clear">清除</button>
-                        <button class="filter-apply">应用</button>
+                        <button class="filter-clear" type="button">清除</button>
+                        <button class="filter-apply" type="button">应用</button>
                     </div>
                 </div>
             </th>
@@ -250,15 +316,22 @@
                 </span>
                 <div class="filter-panel" data-filter-panel="submitted_by">
                     <h4>筛选申报人</h4>
-                    <select name="submitted_by">
-                        <option value="">全部</option>
+                    <input type="text" class="filter-search" placeholder="搜索..." oninput="ColumnFilter.filterCheckboxOptions(this)">
+                    <div class="filter-panel-actions">
+                        <button type="button" onclick="ColumnFilter.selectAllCheckboxes(this.closest('.filter-panel'))">全选</button>
+                        <button type="button" onclick="ColumnFilter.clearAllCheckboxes(this.closest('.filter-panel'))">清空</button>
+                    </div>
+                    <div class="filter-checkbox-list">
                         {% for name in submitted_by_list %}
-                        <option value="{{ name }}" {% if submitted_by_filter == name %}selected{% endif %}>{{ name }}</option>
+                        <div class="filter-option">
+                            <input type="checkbox" name="submitted_by" value="{{ name }}" id="fp_sb_{{ forloop.counter }}" {% if name in submitted_by_filters %}checked{% endif %}>
+                            <label for="fp_sb_{{ forloop.counter }}">{{ name }}</label>
+                        </div>
                         {% endfor %}
-                    </select>
+                    </div>
                     <div class="filter-panel-buttons">
-                        <button class="filter-clear">清除</button>
-                        <button class="filter-apply">应用</button>
+                        <button class="filter-clear" type="button">清除</button>
+                        <button class="filter-apply" type="button">应用</button>
                     </div>
                 </div>
             </th>
@@ -269,15 +342,22 @@
                 </span>
                 <div class="filter-panel" data-filter-panel="entered_by">
                     <h4>筛选录入人</h4>
-                    <select name="entered_by">
-                        <option value="">全部</option>
+                    <input type="text" class="filter-search" placeholder="搜索..." oninput="ColumnFilter.filterCheckboxOptions(this)">
+                    <div class="filter-panel-actions">
+                        <button type="button" onclick="ColumnFilter.selectAllCheckboxes(this.closest('.filter-panel'))">全选</button>
+                        <button type="button" onclick="ColumnFilter.clearAllCheckboxes(this.closest('.filter-panel'))">清空</button>
+                    </div>
+                    <div class="filter-checkbox-list">
                         {% for user in entered_by_list %}
-                        <option value="{{ user.id }}" {% if entered_by_filter == user.id|stringformat:"s" %}selected{% endif %}>{{ user.username }}</option>
+                        <div class="filter-option">
+                            <input type="checkbox" name="entered_by" value="{{ user.id }}" id="fp_eb_{{ forloop.counter }}" {% if user.id|stringformat:"s" in entered_by_filters %}checked{% endif %}>
+                            <label for="fp_eb_{{ forloop.counter }}">{{ user.username }}</label>
+                        </div>
                         {% endfor %}
-                    </select>
+                    </div>
                     <div class="filter-panel-buttons">
-                        <button class="filter-clear">清除</button>
-                        <button class="filter-apply">应用</button>
+                        <button class="filter-clear" type="button">清除</button>
+                        <button class="filter-apply" type="button">应用</button>
                     </div>
                 </div>
             </th>
@@ -288,15 +368,17 @@
                 </span>
                 <div class="filter-panel" data-filter-panel="status">
                     <h4>筛选状态</h4>
-                    <select name="status">
-                        <option value="">全部</option>
+                    <div class="filter-checkbox-list">
                         {% for value, label in statuses %}
-                        <option value="{{ value }}" {% if status_filter == value %}selected{% endif %}>{{ label }}</option>
+                        <div class="filter-option">
+                            <input type="checkbox" name="status" value="{{ value }}" id="fp_status_{{ forloop.counter }}" {% if value in status_filters %}checked{% endif %}>
+                            <label for="fp_status_{{ forloop.counter }}">{{ label }}</label>
+                        </div>
                         {% endfor %}
-                    </select>
+                    </div>
                     <div class="filter-panel-buttons">
-                        <button class="filter-clear">清除</button>
-                        <button class="filter-apply">应用</button>
+                        <button class="filter-clear" type="button">清除</button>
+                        <button class="filter-apply" type="button">应用</button>
                     </div>
                 </div>
             </th>
@@ -334,15 +416,22 @@
                 </span>
                 <div class="filter-panel" data-filter-panel="group_no">
                     <h4>筛选集团系统编号</h4>
-                    <select name="group_no">
-                        <option value="">全部</option>
-                        {% for group_no in group_no_list %}
-                        <option value="{{ group_no }}" {% if group_no_filter == group_no %}selected{% endif %}>{{ group_no }}</option>
+                    <input type="text" class="filter-search" placeholder="搜索..." oninput="ColumnFilter.filterCheckboxOptions(this)">
+                    <div class="filter-panel-actions">
+                        <button type="button" onclick="ColumnFilter.selectAllCheckboxes(this.closest('.filter-panel'))">全选</button>
+                        <button type="button" onclick="ColumnFilter.clearAllCheckboxes(this.closest('.filter-panel'))">清空</button>
+                    </div>
+                    <div class="filter-checkbox-list">
+                        {% for gn in group_no_list %}
+                        <div class="filter-option">
+                            <input type="checkbox" name="group_no" value="{{ gn }}" id="fp_gn_{{ forloop.counter }}" {% if gn in group_no_filters %}checked{% endif %}>
+                            <label for="fp_gn_{{ forloop.counter }}">{{ gn }}</label>
+                        </div>
                         {% endfor %}
-                    </select>
+                    </div>
                     <div class="filter-panel-buttons">
-                        <button class="filter-clear">清除</button>
-                        <button class="filter-apply">应用</button>
+                        <button class="filter-clear" type="button">清除</button>
+                        <button class="filter-apply" type="button">应用</button>
                     </div>
                 </div>
             </th>
@@ -353,15 +442,22 @@
                 </span>
                 <div class="filter-panel" data-filter-panel="material_id">
                     <h4>筛选物资</h4>
-                    <select name="material_id">
-                        <option value="">全部</option>
+                    <input type="text" class="filter-search" placeholder="搜索..." oninput="ColumnFilter.filterCheckboxOptions(this)">
+                    <div class="filter-panel-actions">
+                        <button type="button" onclick="ColumnFilter.selectAllCheckboxes(this.closest('.filter-panel'))">全选</button>
+                        <button type="button" onclick="ColumnFilter.clearAllCheckboxes(this.closest('.filter-panel'))">清空</button>
+                    </div>
+                    <div class="filter-checkbox-list">
                         {% for material in materials %}
-                        <option value="{{ material.id }}" {% if material_id_filter == material.id|stringformat:"s" %}selected{% endif %}>{{ material.material_code }} - {{ material.name }} {{ material.spec_model }}{% if material.standard_reference %} {{ material.standard_reference.standard_no }}{% endif %}</option>
+                        <div class="filter-option">
+                            <input type="checkbox" name="material_id" value="{{ material.id }}" id="fp_mat_{{ forloop.counter }}" {% if material.id|stringformat:"s" in material_id_filters %}checked{% endif %}>
+                            <label for="fp_mat_{{ forloop.counter }}">{{ material.material_code }} - {{ material.name }} {{ material.spec_model }}{% if material.standard_reference %} {{ material.standard_reference.standard_no }}{% endif %}</label>
+                        </div>
                         {% endfor %}
-                    </select>
+                    </div>
                     <div class="filter-panel-buttons">
-                        <button class="filter-clear">清除</button>
-                        <button class="filter-apply">应用</button>
+                        <button class="filter-clear" type="button">清除</button>
+                        <button class="filter-apply" type="button">应用</button>
                     </div>
                 </div>
             </th>
@@ -445,8 +541,9 @@ function applyFilters() {
             if (monthSelect && monthSelect.value) params.set('submit_month', monthSelect.value);
             if (dateSelect && dateSelect.value) params.set('submit_date', dateSelect.value);
         } else {
-            var select = panel.querySelector('select');
-            if (select && select.value) params.set(field, select.value);
+            panel.querySelectorAll('.filter-checkbox-list input[type="checkbox"]:checked').forEach(function(cb) {
+                params.append(cb.name, cb.value);
+            });
         }
     });
     window.location.href = '?' + params.toString();
