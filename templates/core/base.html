@@ -38,6 +38,7 @@
         <a href="{% url 'admin:index' %}">首页</a>
         <a href="{% url 'planning:demand_plan_list' %}">需求计划</a>
         <a href="{% url 'procurement:plan_list' %}">采购计划</a>
+        <a href="{% url 'procurement:contract_list' %}">采购合同</a>
         {% if user.is_staff %}
         <a href="{% url 'admin:app_list' 'core' %}">基础数据</a>
         {% endif %}

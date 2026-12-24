@@ -254,11 +254,16 @@ def create_contract(
         if qty <= 0:
             raise ContractError(f"第 {line_no} 行合同数量必须大于 0")
 
-        price = item_data.get("unit_price_excl_tax")
-        if price is not None:
-            price = round6(Decimal(str(price)))
-
         tax_rate = Decimal(str(item_data.get("tax_rate", 13)))
+
+        price_incl = item_data.get("unit_price_incl_tax")
+        price_excl = item_data.get("unit_price_excl_tax")
+        if price_incl is not None:
+            price_incl = Decimal(str(price_incl))
+            price_excl = round6(price_incl / (1 + tax_rate / Decimal("100")))
+        elif price_excl is not None:
+            price_excl = round6(Decimal(str(price_excl)))
+            price_incl = round2(price_excl * (1 + tax_rate / Decimal("100")))
 
         if plan_item:
             material = plan_item.material
@@ -277,7 +282,8 @@ def create_contract(
             discipline=discipline,
             contracted_qty=qty,
             unit=unit,
-            unit_price_excl_tax=price,
+            unit_price_excl_tax=price_excl,
+            unit_price_incl_tax=price_incl,
             tax_rate=tax_rate,
             remark=item_data.get("remark", ""),
         )
@@ -384,11 +390,16 @@ def update_contract(
         if qty <= 0:
             raise ContractError(f"第 {line_no} 行合同数量必须大于 0")
 
-        price = item_data.get("unit_price_excl_tax")
-        if price is not None:
-            price = round6(Decimal(str(price)))
-
         tax_rate = Decimal(str(item_data.get("tax_rate", 13)))
+
+        price_incl = item_data.get("unit_price_incl_tax")
+        price_excl = item_data.get("unit_price_excl_tax")
+        if price_incl is not None:
+            price_incl = Decimal(str(price_incl))
+            price_excl = round6(price_incl / (1 + tax_rate / Decimal("100")))
+        elif price_excl is not None:
+            price_excl = round6(Decimal(str(price_excl)))
+            price_incl = round2(price_excl * (1 + tax_rate / Decimal("100")))
 
         if plan_item:
             material = plan_item.material
@@ -407,7 +418,8 @@ def update_contract(
             discipline=discipline,
             contracted_qty=qty,
             unit=unit,
-            unit_price_excl_tax=price,
+            unit_price_excl_tax=price_excl,
+            unit_price_incl_tax=price_incl,
             tax_rate=tax_rate,
             remark=item_data.get("remark", ""),
         )

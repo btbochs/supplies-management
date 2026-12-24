@@ -1,0 +1,89 @@
+{% extends "core/base.html" %}
+{% block title %}合同详情 - {{ contract.system_no }}{% endblock %}
+{% block content %}
+<div class="page-header" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+  <h2 style="margin:0;">合同详情 {{ contract.system_no }}</h2>
+  <a href="{% url 'procurement:contract_list' %}" class="btn btn-sm">返回列表</a>
+</div>
+
+<div style="background:#fff;border:1px solid #ddd;border-radius:4px;padding:16px;margin-bottom:16px;">
+  <h3 style="margin:0 0 12px;font-size:15px;color:#1a5276;border-bottom:2px solid #1a5276;padding-bottom:6px;">合同头</h3>
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px 16px;font-size:13px;">
+    <div><b>系统编号：</b>{{ contract.system_no }}</div>
+    <div><b>合同号：</b>{{ contract.contract_no|default:"-" }}</div>
+    <div><b>状态：</b>{% if contract.is_active %}<span class="status-tag status-active">有效</span>{% else %}<span class="status-tag status-voided">已作废</span>{% endif %}</div>
+    <div><b>采购来源：</b>{{ contract.get_procurement_source_display }}</div>
+    <div><b>供方：</b>{{ contract.supplier.supplier_name }}</div>
+    <div><b>联系人：</b>{{ contract.contact_person|default:"-" }}</div>
+    <div><b>联系方式：</b>{{ contract.contact_phone|default:"-" }}</div>
+    <div><b>合同类型：</b>{{ contract.get_contract_type_display }}</div>
+    <div><b>计价方式：</b>{{ contract.get_pricing_method_display }}</div>
+    <div><b>合同标的：</b>{{ contract.contract_subject }}</div>
+    <div><b>合同金额：</b>{% if contract.contract_amount %}{{ contract.contract_amount }}{% else %}-{% endif %}</div>
+    <div><b>签订日期：</b>{{ contract.sign_date|default:"-" }}</div>
+    <div><b>付款方式：</b>{{ contract.payment_method|default:"-" }}</div>
+    <div><b>录入人：</b>{{ contract.created_by.username }}</div>
+    <div><b>录入日期：</b>{{ contract.created_at|date:"Y-m-d H:i" }}</div>
+    <div><b>集团编号：</b>{{ contract.group_system_purchase_no|default:"-" }}</div>
+    {% if contract.entrust_info %}<div style="grid-column:span 4;"><b>委托说明：</b>{{ contract.entrust_info }}</div>{% endif %}
+    {% if contract.remark %}<div style="grid-column:span 4;"><b>备注：</b>{{ contract.remark }}</div>{% endif %}
+    {% if contract.is_voided %}
+    <div style="grid-column:span 4;color:#c0392b;"><b>作废原因：</b>{{ contract.void_reason }} ({{ contract.voided_by.username }} {{ contract.voided_at|date:"Y-m-d H:i" }})</div>
+    {% endif %}
+  </div>
+</div>
+
+<div style="background:#fff;border:1px solid #ddd;border-radius:4px;padding:16px;">
+  <h3 style="margin:0 0 12px;font-size:15px;color:#1a5276;border-bottom:2px solid #1a5276;padding-bottom:6px;">合同明细</h3>
+  <table class="data-table" style="width:100%;border-collapse:collapse;font-size:13px;">
+    <thead>
+      <tr>
+        <th style="text-align:center;">序号</th>
+        <th>物资</th>
+        <th>专业</th>
+        <th>单位</th>
+        <th style="text-align:right;">合同数量</th>
+        <th style="text-align:right;">含税单价</th>
+        <th style="text-align:right;">不含税单价</th>
+        <th style="text-align:right;">税率</th>
+        <th style="text-align:right;">不含税金额</th>
+        <th style="text-align:right;">税额</th>
+        <th style="text-align:right;">含税金额</th>
+        <th>采购计划编号</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for entry in items_with_calc %}
+      <tr>
+        <td style="text-align:center;">{{ entry.item.line_no }}</td>
+        <td>{{ entry.item.material.material_code }} - {{ entry.item.material.name }} {{ entry.item.material.spec_model }}{% if entry.item.material.standard_reference %} {{ entry.item.material.standard_reference.standard_no }}{% endif %}</td>
+        <td>{{ entry.item.get_discipline_display }}</td>
+        <td>{{ entry.item.unit }}</td>
+        <td style="text-align:right;">{{ entry.item.contracted_qty }}</td>
+        <td style="text-align:right;">{% if entry.item.unit_price_incl_tax %}{{ entry.item.unit_price_incl_tax }}{% else %}-{% endif %}</td>
+        <td style="text-align:right;">{% if entry.item.unit_price_excl_tax %}{{ entry.item.unit_price_excl_tax }}{% else %}-{% endif %}</td>
+        <td style="text-align:right;">{{ entry.item.tax_rate }}%</td>
+        <td style="text-align:right;">{{ entry.amount_excl_tax }}</td>
+        <td style="text-align:right;">{{ entry.tax_amount }}</td>
+        <td style="text-align:right;">{{ entry.amount_incl_tax }}</td>
+        <td>{% if entry.plan_no %}{{ entry.plan_no }}{% else %}无采购计划{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr style="font-weight:bold;background:#f0f7ff;">
+        <td colspan="8" style="text-align:right;">合计：</td>
+        <td style="text-align:right;">{{ total_excl_tax }}</td>
+        <td style="text-align:right;">{{ total_tax }}</td>
+        <td style="text-align:right;">{{ total_incl_tax }}</td>
+        <td></td>
+      </tr>
+      {% if amount_diff is not None and amount_diff != 0 %}
+      <tr>
+        <td colspan="12" style="color:#c0392b;font-size:12px;">合同金额与明细含税合计差额：{{ amount_diff }}</td>
+      </tr>
+      {% endif %}
+    </tfoot>
+  </table>
+</div>
+{% endblock %}

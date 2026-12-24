@@ -169,3 +169,36 @@ class TestPermissions:
         change_perm = Permission.objects.get(content_type=ct, codename=f"change_{ct.model}")
         assert not keeper_user.has_perm(f"procurement.{add_perm.codename}")
         assert not keeper_user.has_perm(f"procurement.{change_perm.codename}")
+
+    def test_keeper_cannot_void(self, project, supplier, planner_user, keeper_user, plan_item):
+        from django.contrib.auth.models import Permission
+        from django.contrib.contenttypes.models import ContentType
+
+        ct = ContentType.objects.get_for_model(ProcurementContract)
+        delete_perm = Permission.objects.get(content_type=ct, codename=f"delete_{ct.model}")
+        assert not keeper_user.has_perm(f"procurement.{delete_perm.codename}")
+
+
+class TestContractNoPhysicalDelete:
+    def test_contract_no_delete_in_admin(self, keeper_user):
+        from django.contrib.auth.models import Permission
+        from django.contrib.contenttypes.models import ContentType
+
+        ct = ContentType.objects.get_for_model(ProcurementContract)
+        delete_perm = Permission.objects.get(content_type=ct, codename=f"delete_{ct.model}")
+        assert not keeper_user.has_perm(f"procurement.{delete_perm.codename}")
+
+    def test_contract_only_void_not_delete(self, project, supplier, planner_user, plan_item):
+        contract = create_contract(
+            project=project,
+            user=planner_user,
+            contract_type=ContractType.NORMAL,
+            supplier=supplier,
+            procurement_source=ProcurementSource.PROJECT_SELF,
+            contract_subject="测试合同",
+            pricing_method=PricingMethod.FIXED_UNIT,
+            items_data=[_make_item_data(plan_item)],
+        )
+        result = void_contract(contract, "测试作废", planner_user)
+        assert result.is_voided
+        assert ProcurementContract.objects.filter(pk=contract.pk).exists()

@@ -731,6 +731,69 @@ class TestUpdateContract:
             )
 
 
+class TestCrossProjectRejection:
+    def test_other_project_plan_item_rejected(self, project, supplier, user, material):
+        from apps.core.models import Project, ProjectStatus
+
+        other_project = Project.objects.create(
+            project_name="其他项目", project_code="P002", status=ProjectStatus.ACTIVE
+        )
+        other_plan = ProcurementPlan.objects.create(
+            project=other_project,
+            created_by=user,
+            status=ProcurementPlanStatus.REPORTED,
+        )
+        other_item = ProcurementPlanItem.objects.create(
+            procurement_plan=other_plan,
+            line_no=1,
+            material=material,
+            discipline=TeamDiscipline.CIVIL,
+            qty_needed_total=Decimal("100"),
+            qty_from_stock=Decimal("0"),
+            qty_to_purchase=Decimal("100"),
+            unit="米",
+        )
+        with pytest.raises(ContractError, match="不属于当前项目"):
+            create_contract(
+                project=project,
+                user=user,
+                contract_type=ContractType.NORMAL,
+                supplier=supplier,
+                procurement_source=ProcurementSource.PROJECT_SELF,
+                contract_subject="测试合同",
+                pricing_method=PricingMethod.FIXED_UNIT,
+                items_data=[_make_item_data(other_item)],
+            )
+
+
+class TestZeroQuantityRejection:
+    def test_zero_qty_rejected(self, project, supplier, user, reported_plan_item):
+        with pytest.raises(ContractError, match="大于 0"):
+            create_contract(
+                project=project,
+                user=user,
+                contract_type=ContractType.NORMAL,
+                supplier=supplier,
+                procurement_source=ProcurementSource.PROJECT_SELF,
+                contract_subject="测试合同",
+                pricing_method=PricingMethod.FIXED_UNIT,
+                items_data=[_make_item_data(reported_plan_item, qty=0)],
+            )
+
+    def test_negative_qty_rejected(self, project, supplier, user, reported_plan_item):
+        with pytest.raises(ContractError, match="大于 0"):
+            create_contract(
+                project=project,
+                user=user,
+                contract_type=ContractType.NORMAL,
+                supplier=supplier,
+                procurement_source=ProcurementSource.PROJECT_SELF,
+                contract_subject="测试合同",
+                pricing_method=PricingMethod.FIXED_UNIT,
+                items_data=[_make_item_data(reported_plan_item, qty=-5)],
+            )
+
+
 class TestDuplicateItemInContract:
     def test_same_plan_item_twice_rejected(self, project, supplier, user, reported_plan_item):
         from django.db import IntegrityError

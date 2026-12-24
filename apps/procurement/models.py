@@ -384,6 +384,13 @@ class ProcurementContractItem(models.Model):
         null=True,
         blank=True,
     )
+    unit_price_incl_tax = models.DecimalField(
+        "含税单价",
+        max_digits=18,
+        decimal_places=6,
+        null=True,
+        blank=True,
+    )
     tax_rate = models.DecimalField("税率", max_digits=5, decimal_places=2, default=13)
     remark = models.TextField("备注", blank=True, default="")
 

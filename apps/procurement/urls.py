@@ -1,8 +1,8 @@
-"""T5a: 采购计划 URL 路由配置。"""
+"""T5a/T5b: 采购计划与采购合同 URL 路由配置。"""
 
 from django.urls import path
 
-from . import views
+from . import views, views_contract
 
 app_name = "procurement"
 
@@ -22,5 +22,15 @@ urlpatterns = [
     path("api/plan-filter-options/", views.procurement_plan_filter_options_api, name="plan_filter_options"),
     path(
         "plan/<int:pk>/source-attachments/", views.procurement_plan_source_attachments, name="plan_source_attachments"
+    ),
+    path("contract/", views_contract.contract_list, name="contract_list"),
+    path("contract/new/", views_contract.contract_new, name="contract_new"),
+    path("contract/<int:pk>/", views_contract.contract_detail, name="contract_detail"),
+    path("api/contract/supplier/", views_contract.contract_supplier_api, name="contract_supplier_api"),
+    path("api/contract/plan-items/", views_contract.contract_plan_items_api, name="contract_plan_items_api"),
+    path(
+        "api/contract/material-search/",
+        views_contract.contract_material_search_api,
+        name="contract_material_search_api",
     ),
 ]

@@ -1,0 +1,236 @@
+{% extends "core/base.html" %}
+{% load static %}
+{% block title %}新建采购合同{% endblock %}
+{% block extra_css %}
+<style>
+.contract-form{display:flex;flex-direction:column;gap:20px;}
+.form-section{background:#fff;border:1px solid #ddd;border-radius:4px;padding:16px;}
+.form-section h3{margin:0 0 12px;font-size:15px;color:#1a5276;border-bottom:2px solid #1a5276;padding-bottom:6px;}
+.form-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 16px;}
+.form-field{display:flex;flex-direction:column;}
+.form-field label{font-size:13px;color:#555;margin-bottom:3px;font-weight:500;}
+.form-field input,.form-field select,.form-field textarea{padding:6px 8px;border:1px solid #ccc;border-radius:3px;font-size:13px;}
+.form-field.full-width{grid-column:span 4;}
+.form-field.half-width{grid-column:span 2;}
+.plan-items-table{width:100%;border-collapse:collapse;font-size:13px;}
+.plan-items-table th{background:#f5f5f5;padding:6px 8px;text-align:left;border:1px solid #ddd;white-space:nowrap;}
+.plan-items-table td{padding:5px 8px;border:1px solid #ddd;}
+.plan-items-table tr.disabled-row{background:#f9f9f9;color:#999;}
+.plan-items-table tr.disabled-row input[type=checkbox]{pointer-events:none;}
+.items-table{width:100%;border-collapse:collapse;font-size:13px;}
+.items-table th{background:#f5f5f5;padding:6px 8px;text-align:center;border:1px solid #ddd;white-space:nowrap;}
+.items-table td{padding:4px 6px;border:1px solid #ddd;text-align:center;}
+.items-table input,.items-table select{width:100%;padding:4px;border:1px solid #ccc;border-radius:2px;font-size:13px;text-align:right;}
+.items-table .text-left{text-align:left;}
+.items-table input[type=number]{text-align:right;}
+.excess-warning{color:#e67e22;font-size:12px;font-weight:bold;}
+.amount-diff{color:#c0392b;font-size:12px;}
+.totals-row td{font-weight:bold;background:#f0f7ff;}
+.btn-bar{display:flex;gap:10px;align-items:center;padding:12px 0;}
+.error-box{background:#fef0f0;border:1px solid #f5c6cb;color:#721c24;padding:10px;border-radius:4px;margin-bottom:12px;}
+.plan-select-panel{max-height:300px;overflow-y:auto;border:1px solid #ddd;border-radius:4px;}
+.material-search-box{position:relative;}
+.material-search-results{position:absolute;top:100%;left:0;right:0;background:#fff;border:1px solid #ddd;border-radius:0 0 4px 4px;max-height:200px;overflow-y:auto;z-index:100;display:none;}
+.material-search-results .search-item{padding:6px 8px;cursor:pointer;font-size:12px;}
+.material-search-results .search-item:hover{background:#e8f4fd;}
+.step-badge{display:inline-block;background:#1a5276;color:#fff;border-radius:50%;width:22px;height:22px;line-height:22px;text-align:center;font-size:12px;margin-right:6px;}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+  <h2 style="margin:0;">新建采购合同</h2>
+  <a href="{% url 'procurement:contract_list' %}" class="btn btn-sm">返回列表</a>
+</div>
+
+{% if error %}
+<div class="error-box">{{ error }}</div>
+{% endif %}
+
+<form method="post" action="{% url 'procurement:contract_new' %}" id="contractForm">
+  {% csrf_token %}
+  <input type="hidden" name="items_json" id="itemsJson" value="[]">
+  <input type="hidden" name="confirmed" id="confirmedField" value="0">
+
+  <div class="contract-form">
+    <div class="form-section">
+      <h3><span class="step-badge">1</span>合同头</h3>
+      <div class="form-grid">
+        <div class="form-field">
+          <label>采购来源 *</label>
+          <select name="procurement_source" id="procurementSource" required>
+            <option value="">请选择</option>
+            {% for val, label in source_choices %}
+            <option value="{{ val }}" {% if header.procurement_source == val %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-field">
+          <label>供方 *</label>
+          <select name="supplier_id" id="supplierId" required>
+            <option value="">请选择</option>
+            {% for s in suppliers %}
+            <option value="{{ s.pk }}" data-contact="{{ s.contact_person }}" data-phone="{{ s.contact_phone }}" {% if header.supplier_id == s.pk|stringformat:"d" %}selected{% endif %}>{{ s.supplier_name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-field">
+          <label>联系人</label>
+          <input type="text" name="contact_person" id="contactPerson" value="{{ header.contact_person|default:'' }}" maxlength="50">
+        </div>
+        <div class="form-field">
+          <label>联系方式</label>
+          <input type="text" name="contact_phone" id="contactPhone" value="{{ header.contact_phone|default:'' }}" maxlength="50">
+        </div>
+        <div class="form-field">
+          <label>合同类型 *</label>
+          <select name="contract_type" id="contractType" required>
+            {% for val, label in contract_type_choices %}
+            <option value="{{ val }}" {% if header.contract_type == val %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-field">
+          <label>计价方式 *</label>
+          <select name="pricing_method" id="pricingMethod" required>
+            {% for val, label in pricing_method_choices %}
+            <option value="{{ val }}" {% if header.pricing_method == val %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-field half-width">
+          <label>合同标的 *</label>
+          <input type="text" name="contract_subject" id="contractSubject" required value="{{ header.contract_subject|default:'' }}" maxlength="500">
+        </div>
+        <div class="form-field">
+          <label>合同金额</label>
+          <input type="number" name="contract_amount" id="contractAmount" step="0.01" value="{{ header.contract_amount|default:'' }}">
+        </div>
+        <div class="form-field">
+          <label>合同号（可后补）</label>
+          <input type="text" name="contract_no" value="{{ header.contract_no|default:'' }}" maxlength="200">
+        </div>
+        <div class="form-field">
+          <label>签订日期（可后补）</label>
+          <input type="date" name="sign_date" value="{{ header.sign_date|default:'' }}">
+        </div>
+        <div class="form-field">
+          <label>付款方式</label>
+          <input type="text" name="payment_method" value="{{ header.payment_method|default:'' }}" maxlength="200">
+        </div>
+        <div class="form-field">
+          <label>集团系统采购编号</label>
+          <input type="text" name="group_system_purchase_no" value="{{ header.group_system_purchase_no|default:'' }}" maxlength="100">
+        </div>
+        <div class="form-field" id="entrustField" style="display:none;">
+          <label>委托说明</label>
+          <input type="text" name="entrust_info" value="{{ header.entrust_info|default:'' }}" maxlength="500">
+        </div>
+        <div class="form-field full-width">
+          <label>备注</label>
+          <textarea name="remark" rows="2">{{ header.remark|default:'' }}</textarea>
+        </div>
+      </div>
+    </div>
+
+    <div class="form-section">
+      <h3><span class="step-badge">2</span>选择采购计划明细</h3>
+      <div class="plan-select-panel">
+        <table class="plan-items-table" id="planItemsTable">
+          <thead>
+            <tr>
+              <th style="width:30px;"><input type="checkbox" id="selectAllPlanItems"></th>
+              <th>采购计划编号</th>
+              <th>需求计划编号</th>
+              <th>物资</th>
+              <th>专业</th>
+              <th>单位</th>
+              <th style="text-align:right;">需采购</th>
+              <th style="text-align:right;">已采购</th>
+              <th style="text-align:right;">待采购</th>
+            </tr>
+          </thead>
+          <tbody id="planItemsBody">
+            {% for entry in plan_items %}
+            <tr class="{% if entry.existing_source and entry.existing_source != '' %}{% endif %}" data-item-id="{{ entry.item.pk }}" data-pending="{{ entry.pending_qty }}" data-purchased="{{ entry.purchased_qty }}" data-plan-no="{{ entry.item.procurement_plan.plan_no }}" data-material="{{ entry.item.material.name }} {{ entry.item.material.spec_model }} {{ entry.item.material.material_texture }}" data-discipline="{{ entry.item.get_discipline_display }}" data-unit="{{ entry.item.unit }}" data-existing-source="{{ entry.existing_source|default:'' }}">
+              <td><input type="checkbox" class="plan-item-check" value="{{ entry.item.pk }}"></td>
+              <td>{{ entry.item.procurement_plan.plan_no }}</td>
+              <td>{{ entry.demand_plan_nos|join:", " }}</td>
+              <td>{{ entry.item.material.material_code }} - {{ entry.item.material.name }} {{ entry.item.material.spec_model }}{% if entry.item.material.standard_reference %} {{ entry.item.material.standard_reference.standard_no }}{% endif %}</td>
+              <td>{{ entry.item.get_discipline_display }}</td>
+              <td>{{ entry.item.unit }}</td>
+              <td style="text-align:right;">{{ entry.item.qty_to_purchase }}</td>
+              <td style="text-align:right;">{{ entry.purchased_qty }}</td>
+              <td style="text-align:right;">{{ entry.pending_qty }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="9" style="text-align:center;color:#999;">暂无可采购的采购计划明细</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="form-section">
+      <h3><span class="step-badge">3</span>数量和价格</h3>
+      <div style="margin-bottom:8px;">
+        <button type="button" class="btn btn-sm" id="addNoPlanRow">+ 添加无采购计划物资</button>
+      </div>
+      <table class="items-table" id="contractItemsTable">
+        <thead>
+          <tr>
+            <th style="width:30px;">序号</th>
+            <th>物资</th>
+            <th style="width:60px;">专业</th>
+            <th style="width:50px;">单位</th>
+            <th style="width:90px;">合同数量</th>
+            <th style="width:110px;">含税单价</th>
+            <th style="width:70px;">税率</th>
+            <th style="width:100px;">不含税金额</th>
+            <th style="width:90px;">税额</th>
+            <th style="width:100px;">含税金额</th>
+            <th style="width:120px;">超量提示</th>
+            <th style="width:40px;">操作</th>
+          </tr>
+        </thead>
+        <tbody id="contractItemsBody"></tbody>
+        <tfoot>
+          <tr class="totals-row">
+            <td colspan="7" style="text-align:right;">合计：</td>
+            <td id="totalExclTax" style="text-align:right;">0.00</td>
+            <td id="totalTax" style="text-align:right;">0.00</td>
+            <td id="totalInclTax" style="text-align:right;">0.00</td>
+            <td colspan="2"></td>
+          </tr>
+        </tfoot>
+      </table>
+      <div id="amountDiffHint" style="margin-top:6px;display:none;"></div>
+    </div>
+  </div>
+
+  <div class="btn-bar">
+    <button type="submit" class="btn btn-primary" id="saveContractBtn">保存合同</button>
+    <a href="{% url 'procurement:contract_list' %}" class="btn">取消</a>
+  </div>
+</form>
+
+<div id="excessModal" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:1000;">
+  <div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#fff;border-radius:6px;padding:20px;max-width:600px;width:90%;max-height:80vh;overflow-y:auto;">
+    <h3 style="margin:0 0 12px;color:#c0392b;">超量确认</h3>
+    <p>以下明细超出计划 20%，请确认：</p>
+    <table class="items-table" id="excessModalTable">
+      <thead><tr><th>物资</th><th>计划量</th><th>合同量</th><th>超出比例</th></tr></thead>
+      <tbody id="excessModalBody"></tbody>
+    </table>
+    <div style="margin-top:12px;text-align:right;">
+      <button type="button" class="btn" id="excessCancelBtn">取消</button>
+      <button type="button" class="btn btn-primary" id="excessConfirmBtn" style="margin-left:8px;">确认保存</button>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'procurement/js/contract_new.js' %}"></script>
+{% endblock %}
