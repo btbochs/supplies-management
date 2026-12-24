@@ -59,6 +59,7 @@ tests/
    - `tax_amount = round2(amount_excl_tax × tax_rate / 100)`
    - `amount_incl_tax = amount_excl_tax + tax_amount`
    - `unit_price_incl_tax = round2(unit_price_excl_tax × (1 + tax_rate / 100))`
+   - **例外（合同及由合同带价的单据）**：以录入的含税单价为准：含税金额 = round2(数量 × 含税单价)；不含税金额 = round2(含税金额 ÷ (1 + 税率/100))；税额 = 两者之差；不含税单价 6 位小数仅用于显示和带出。见 `docs/T5b-采购合同要求.md` 第 11 节。税率取自税率字典，不写死在代码里。
    - 含税金额以"不含税金额 + 税额"为准，**不等于**"数量 × 含税单价"，相差几分钱是正常的，不要去"修正"。
 5. 发票金额以人工核对后的值为准（后续阶段的发票模块处理），系统计算值与人工值并存，不得用计算值覆盖人工值。
 
