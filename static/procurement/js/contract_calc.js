@@ -31,18 +31,12 @@ function calcItemAmounts(qty, unitPriceInclTax, taxRate) {
   const q = new Decimal(qty);
   const p = new Decimal(unitPriceInclTax);
   const r = new Decimal(taxRate);
+  const factor = new Decimal("1").add(r.div(new Decimal("100")));
 
-  // 不含税单价 = 含税单价 / (1 + 税率/100)，保留 6 位小数
-  const unitPriceExcl = decRound6(p.div(new Decimal("1").add(r.div(new Decimal("100")))));
-
-  // 不含税金额 = 合同数量 × 不含税单价，保留 2 位小数
-  const exclTax = decRound2(q.mul(unitPriceExcl));
-
-  // 税额 = 不含税金额 × 税率 / 100，保留 2 位小数
-  const taxAmt = decRound2(exclTax.mul(r).div(new Decimal("100")));
-
-  // 含税金额 = 不含税金额 + 税额
-  const inclTax = exclTax.add(taxAmt);
+  const inclTax = decRound2(q.mul(p));
+  const exclTax = decRound2(inclTax.div(factor));
+  const taxAmt = inclTax.minus(exclTax);
+  const unitPriceExcl = decRound6(p.div(factor));
 
   return {
     unitPriceExcl: unitPriceExcl.toFixed(6),

@@ -14,14 +14,15 @@
   }
 
   function calcItemAmounts(qty, priceInclTax, taxRate) {
-    if (!qty || !priceInclTax || !taxRate) return { exclTax: "0", taxAmt: "0", inclTax: "0", priceExcl: "0" };
+    if (!qty || !priceInclTax || !taxRate) return { exclTax: "0.00", taxAmt: "0.00", inclTax: "0.00", priceExcl: "0.000000" };
     var q = new Decimal(qty);
     var p = new Decimal(priceInclTax);
     var r = new Decimal(taxRate);
-    var priceExcl = decRound6(p.div(new Decimal("1").add(r.div(new Decimal("100")))));
-    var amtExcl = decRound2(q.mul(priceExcl));
-    var taxAmt = decRound2(amtExcl.mul(r).div(new Decimal("100")));
-    var amtIncl = amtExcl.add(taxAmt);
+    var factor = new Decimal("1").add(r.div(new Decimal("100")));
+    var amtIncl = decRound2(q.mul(p));
+    var amtExcl = decRound2(amtIncl.div(factor));
+    var taxAmt = amtIncl.minus(amtExcl);
+    var priceExcl = decRound6(p.div(factor));
     return {
       exclTax: amtExcl.toFixed(2),
       taxAmt: taxAmt.toFixed(2),
@@ -187,6 +188,7 @@
         '<option value="9"' + (item.taxRate === "9" ? " selected" : "") + '>9%</option>' +
         '<option value="3"' + (item.taxRate === "3" ? " selected" : "") + '>3%</option>' +
       '</select></td>' +
+      '<td class="calc-price-excl" style="text-align:right;">0.000000</td>' +
       '<td class="calc-excl" style="text-align:right;">0.00</td>' +
       '<td class="calc-tax" style="text-align:right;">0.00</td>' +
       '<td class="calc-incl" style="text-align:right;">0.00</td>' +
@@ -261,6 +263,8 @@
       var tr = document.getElementById("citem-" + item.idx);
       if (!tr) return;
       var res = calcItemAmounts(item.contractedQty, item.unitPriceInclTax, item.taxRate);
+      var priceExclCell = tr.querySelector(".calc-price-excl");
+      if (priceExclCell) priceExclCell.textContent = res.priceExcl;
       tr.querySelector(".calc-excl").textContent = res.exclTax;
       tr.querySelector(".calc-tax").textContent = res.taxAmt;
       tr.querySelector(".calc-incl").textContent = res.inclTax;
@@ -337,11 +341,15 @@
     if (!form) return;
     form.addEventListener("submit", function (e) {
       e.preventDefault();
-      var excessItems = getExcessItems();
-      if (excessItems.length > 0) {
-        showExcessModal(excessItems);
-      } else {
-        doSubmit(false);
+      try {
+        var excessItems = getExcessItems();
+        if (excessItems.length > 0) {
+          showExcessModal(excessItems);
+        } else {
+          doSubmit(false);
+        }
+      } catch (err) {
+        showSaveError("保存失败：" + (err.message || "未知错误"));
       }
     });
   }
@@ -392,30 +400,53 @@
     };
   }
 
+  function showSaveError(msg) {
+    var existing = document.querySelector(".error-box");
+    if (existing) existing.remove();
+    var div = document.createElement("div");
+    div.className = "error-box";
+    div.textContent = msg;
+    var form = document.getElementById("contractForm");
+    if (form) form.insertBefore(div, form.firstChild);
+    window.scrollTo(0, 0);
+  }
+
   function doSubmit(confirmed) {
     var form = document.getElementById("contractForm");
     var itemsJson = document.getElementById("itemsJson");
     var confirmedField = document.getElementById("confirmedField");
-    if (!form || !itemsJson || !confirmedField) return;
+    if (!form || !itemsJson || !confirmedField) {
+      showSaveError("页面元素缺失，无法保存合同");
+      return;
+    }
 
-    var data = contractItems.map(function (item) {
-      var obj = {
-        contracted_qty: item.contractedQty,
-        unit_price_incl_tax: item.unitPriceInclTax,
-        tax_rate: item.taxRate,
-        remark: item.remark || ""
-      };
-      if (item.planItemId) {
-        obj.procurement_plan_item_id = item.planItemId;
-      } else {
-        obj.material_id = item.materialId || "";
-        obj.discipline = item.discipline || "";
-      }
-      return obj;
-    });
-    itemsJson.value = JSON.stringify(data);
-    confirmedField.value = confirmed ? "1" : "0";
-    form.submit();
+    if (contractItems.length === 0) {
+      showSaveError("合同至少需要一条明细");
+      return;
+    }
+
+    try {
+      var data = contractItems.map(function (item) {
+        var obj = {
+          contracted_qty: item.contractedQty,
+          unit_price_incl_tax: item.unitPriceInclTax,
+          tax_rate: item.taxRate,
+          remark: item.remark || ""
+        };
+        if (item.planItemId) {
+          obj.procurement_plan_item_id = item.planItemId;
+        } else {
+          obj.material_id = item.materialId || "";
+          obj.discipline = item.discipline || "";
+        }
+        return obj;
+      });
+      itemsJson.value = JSON.stringify(data);
+      confirmedField.value = confirmed ? "1" : "0";
+      form.submit();
+    } catch (e) {
+      showSaveError("保存失败：" + (e.message || "未知错误"));
+    }
   }
 
   var addNoPlanBtn = document.getElementById("addNoPlanRow");
@@ -465,6 +496,7 @@
       '<td><select data-field="tax" data-idx="' + item.idx + '">' +
         '<option value="13" selected>13%</option><option value="10">10%</option><option value="9">9%</option><option value="3">3%</option>' +
       '</select></td>' +
+      '<td class="calc-price-excl" style="text-align:right;">0.000000</td>' +
       '<td class="calc-excl" style="text-align:right;">0.00</td>' +
       '<td class="calc-tax" style="text-align:right;">0.00</td>' +
       '<td class="calc-incl" style="text-align:right;">0.00</td>' +
