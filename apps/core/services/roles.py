@@ -44,6 +44,8 @@ PROCUREMENT_MODEL_NAMES = [
     "ProcurementPlan",
     "ProcurementPlanItem",
     "ProcurementPlanItemDemandLink",
+    "ProcurementContract",
+    "ProcurementContractItem",
 ]
 
 

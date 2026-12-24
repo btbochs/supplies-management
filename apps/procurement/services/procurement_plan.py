@@ -386,6 +386,13 @@ def void_plan(plan: ProcurementPlan, reason: str, user: User) -> ProcurementPlan
     if not reason or not reason.strip():
         raise ProcurementPlanError("作废原因不能为空")
 
+    from apps.procurement.services.contract import ContractError, validate_plan_can_void
+
+    try:
+        validate_plan_can_void(plan)
+    except ContractError as e:
+        raise ProcurementPlanError(str(e)) from e
+
     plan.status = ProcurementPlanStatus.VOIDED
     plan.void_reason = reason.strip()
     plan.voided_by = user

@@ -1,0 +1,452 @@
+"""T5b: 采购合同服务层。"""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from typing import TYPE_CHECKING
+
+from django.db import transaction
+from django.db.models import Sum
+from django.utils import timezone
+
+from apps.core.money import round2, round6
+from apps.procurement.models import (
+    ContractStatus,
+    PricingMethod,
+    ProcurementContract,
+    ProcurementContractItem,
+    ProcurementPlan,
+    ProcurementPlanItem,
+    ProcurementPlanStatus,
+    ProcurementSource,
+)
+
+if TYPE_CHECKING:
+    from django.contrib.auth.models import User
+
+
+class ContractError(Exception):
+    pass
+
+
+VALID_PLAN_STATUSES = [ProcurementPlanStatus.REPORTED, ProcurementPlanStatus.COMPLETED]
+
+
+def is_contract_referenced_by_receipt(contract: ProcurementContract) -> bool:
+    return False
+
+
+def get_purchased_qty(plan_item: ProcurementPlanItem, exclude_contract=None) -> Decimal:
+    qs = ProcurementContractItem.objects.filter(
+        procurement_plan_item=plan_item,
+        contract__status=ContractStatus.ACTIVE,
+    )
+    if exclude_contract is not None:
+        qs = qs.exclude(contract=exclude_contract)
+    total = qs.aggregate(total=Sum("contracted_qty"))["total"]
+    return total or Decimal("0")
+
+
+def get_pending_purchase_qty(plan_item: ProcurementPlanItem) -> Decimal:
+    purchased = get_purchased_qty(plan_item)
+    pending = plan_item.qty_to_purchase - purchased
+    return max(Decimal("0"), pending)
+
+
+def get_item_procurement_source(plan_item: ProcurementPlanItem) -> str | None:
+    sources = (
+        ProcurementContractItem.objects.filter(
+            procurement_plan_item=plan_item,
+            contract__status=ContractStatus.ACTIVE,
+        )
+        .values_list("contract__procurement_source", flat=True)
+        .distinct()
+    )
+    if not sources:
+        return None
+    if len(sources) == 1:
+        return sources[0]
+    return None
+
+
+def get_plan_procurement_sources(plan: ProcurementPlan) -> dict:
+    result = {}
+    for item in plan.items.all():
+        source = get_item_procurement_source(item)
+        result[item.id] = source
+    sources = [v for v in result.values() if v]
+    if not sources:
+        return {"items": result, "plan_source": None, "is_multiple": False}
+    unique = set(sources)
+    if len(unique) == 1:
+        return {"items": result, "plan_source": unique.pop(), "is_multiple": False}
+    return {"items": result, "plan_source": None, "is_multiple": True}
+
+
+def get_purchase_progress(plan_item: ProcurementPlanItem) -> dict:
+    purchased = get_purchased_qty(plan_item)
+    needed = plan_item.qty_to_purchase
+    if needed <= 0:
+        return {"purchased": purchased, "needed": needed, "status": "unknown", "excess_pct": None}
+    if purchased <= 0:
+        return {"purchased": purchased, "needed": needed, "status": "not_purchased", "excess_pct": None}
+    if purchased < needed:
+        return {"purchased": purchased, "needed": needed, "status": "partial", "excess_pct": None}
+    if purchased == needed:
+        return {"purchased": purchased, "needed": needed, "status": "full", "excess_pct": None}
+    excess_pct = round2((purchased - needed) / needed * 100)
+    return {"purchased": purchased, "needed": needed, "status": "excess", "excess_pct": excess_pct}
+
+
+def _validate_contract_no(contract_no, project, exclude_pk=None):
+    if not contract_no:
+        return contract_no
+    cleaned = contract_no.strip()
+    if not cleaned:
+        return None
+    qs = ProcurementContract.objects.filter(
+        project=project,
+        status=ContractStatus.ACTIVE,
+    )
+    if exclude_pk is not None:
+        qs = qs.exclude(pk=exclude_pk)
+    normalized = cleaned.upper()
+    for existing in qs:
+        existing_no = (existing.contract_no or "").strip().upper()
+        if existing_no == normalized:
+            raise ContractError(f"合同号 {cleaned} 已被合同 {existing.system_no} 使用，请更换")
+    return cleaned
+
+
+def _validate_source_consistency(plan_item: ProcurementPlanItem, new_source: str, exclude_contract=None):
+    existing_sources = (
+        ProcurementContractItem.objects.filter(
+            procurement_plan_item=plan_item,
+            contract__status=ContractStatus.ACTIVE,
+        )
+        .exclude(contract=exclude_contract)
+        .values_list("contract__procurement_source", flat=True)
+        .distinct()
+    )
+    if existing_sources and existing_sources[0] != new_source:
+        existing_label = dict(ProcurementSource.choices).get(existing_sources[0], existing_sources[0])
+        raise ContractError(f"该明细已由「{existing_label}」采购，来源不同，不能选择")
+
+
+def _check_excess_20pct(
+    plan_item: ProcurementPlanItem,
+    new_qty: Decimal,
+    pricing_method: str,
+    confirmed: bool,
+    exclude_contract=None,
+) -> dict | None:
+    if pricing_method == PricingMethod.TOTAL_ADJUSTABLE:
+        return None
+    already_purchased = get_purchased_qty(plan_item, exclude_contract=exclude_contract)
+    total = already_purchased + new_qty
+    needed = plan_item.qty_to_purchase
+    if needed <= 0 or total <= needed:
+        return None
+    excess_pct = (total - needed) / needed * 100
+    if excess_pct > Decimal("20") and not confirmed:
+        return {
+            "plan_item": plan_item,
+            "needed": needed,
+            "purchased": already_purchased,
+            "new_qty": new_qty,
+            "total": total,
+            "excess_pct": round2(excess_pct),
+        }
+    return None
+
+
+@transaction.atomic
+def create_contract(
+    project,
+    user: User,
+    contract_type: str,
+    supplier,
+    procurement_source: str,
+    contract_subject: str,
+    pricing_method: str,
+    items_data: list[dict],
+    contract_no=None,
+    sign_date=None,
+    entrust_info=None,
+    contract_amount=None,
+    contact_person=None,
+    contact_phone=None,
+    payment_method="",
+    group_system_purchase_no=None,
+    remark="",
+    confirmed=False,
+) -> ProcurementContract:
+    if not items_data:
+        raise ContractError("合同至少需要一条明细")
+
+    if pricing_method == PricingMethod.FIXED_TOTAL and contract_amount is None:
+        raise ContractError("固定总价合同的合同金额必填")
+
+    for item_data in items_data:
+        plan_item = item_data.get("procurement_plan_item")
+        if plan_item:
+            if plan_item.procurement_plan.project != project:
+                raise ContractError("采购计划明细不属于当前项目")
+            if plan_item.procurement_plan.status not in VALID_PLAN_STATUSES:
+                raise ContractError(
+                    f"采购计划 {plan_item.procurement_plan.plan_no} 状态为「{plan_item.procurement_plan.get_status_display()}」，"
+                    f"只有已上报或已完成的采购计划才能被采购"
+                )
+
+    plan_item_ids = []
+    for item in items_data:
+        plan_item = item.get("procurement_plan_item")
+        if plan_item:
+            plan_item_ids.append(plan_item.pk)
+
+    if plan_item_ids:
+        ProcurementPlanItem.objects.select_for_update().filter(pk__in=sorted(plan_item_ids))
+
+    _validate_contract_no(contract_no, project)
+
+    excess_warnings = []
+    for item_data in items_data:
+        plan_item = item_data.get("procurement_plan_item")
+        if plan_item:
+            _validate_source_consistency(plan_item, procurement_source)
+            qty = Decimal(str(item_data["contracted_qty"]))
+            warning = _check_excess_20pct(plan_item, qty, pricing_method, confirmed)
+            if warning:
+                excess_warnings.append(warning)
+
+    if excess_warnings and not confirmed:
+        raise ContractError(
+            "以下明细超出计划 20%，需确认："
+            + "；".join(
+                f"{w['plan_item'].material.name} 需{w['needed']} 实{w['total']} 超{w['excess_pct']}%"
+                for w in excess_warnings
+            )
+        )
+
+    contract = ProcurementContract(
+        project=project,
+        created_by=user,
+        contract_type=contract_type,
+        supplier=supplier,
+        contract_no=contract_no,
+        sign_date=sign_date,
+        procurement_source=procurement_source,
+        entrust_info=entrust_info,
+        contract_subject=contract_subject,
+        contract_amount=contract_amount,
+        contact_person=contact_person,
+        contact_phone=contact_phone,
+        pricing_method=pricing_method,
+        payment_method=payment_method or "",
+        group_system_purchase_no=group_system_purchase_no,
+        remark=remark or "",
+    )
+    contract.save()
+
+    for line_no, item_data in enumerate(items_data, start=1):
+        plan_item = item_data.get("procurement_plan_item")
+        qty = Decimal(str(item_data["contracted_qty"]))
+        if qty <= 0:
+            raise ContractError(f"第 {line_no} 行合同数量必须大于 0")
+
+        price = item_data.get("unit_price_excl_tax")
+        if price is not None:
+            price = round6(Decimal(str(price)))
+
+        tax_rate = Decimal(str(item_data.get("tax_rate", 13)))
+
+        if plan_item:
+            material = plan_item.material
+            discipline = plan_item.discipline
+            unit = plan_item.unit
+        else:
+            material = item_data["material"]
+            discipline = item_data["discipline"]
+            unit = item_data["unit"]
+
+        ProcurementContractItem.objects.create(
+            contract=contract,
+            procurement_plan_item=plan_item,
+            line_no=line_no,
+            material=material,
+            discipline=discipline,
+            contracted_qty=qty,
+            unit=unit,
+            unit_price_excl_tax=price,
+            tax_rate=tax_rate,
+            remark=item_data.get("remark", ""),
+        )
+
+    return contract
+
+
+@transaction.atomic
+def update_contract(
+    contract: ProcurementContract,
+    items_data: list[dict],
+    contract_type=None,
+    supplier=None,
+    procurement_source=None,
+    contract_subject=None,
+    pricing_method=None,
+    contract_no=None,
+    sign_date=None,
+    entrust_info=None,
+    contract_amount=None,
+    contact_person=None,
+    contact_phone=None,
+    payment_method=None,
+    group_system_purchase_no=None,
+    remark=None,
+    confirmed=False,
+) -> ProcurementContract:
+    if contract.is_voided:
+        raise ContractError("已作废的合同不能修改")
+
+    if pricing_method == PricingMethod.FIXED_TOTAL and contract_amount is None:
+        raise ContractError("固定总价合同的合同金额必填")
+
+    if not items_data:
+        raise ContractError("合同至少需要一条明细")
+
+    plan_item_ids = []
+    for item in items_data:
+        plan_item = item.get("procurement_plan_item")
+        if plan_item:
+            plan_item_ids.append(plan_item.pk)
+
+    if plan_item_ids:
+        ProcurementPlanItem.objects.select_for_update().filter(pk__in=sorted(plan_item_ids))
+
+    if contract_no is not None:
+        _validate_contract_no(contract_no, contract.project, exclude_pk=contract.pk)
+
+    source = procurement_source or contract.procurement_source
+    pm = pricing_method or contract.pricing_method
+
+    excess_warnings = []
+    for item_data in items_data:
+        plan_item = item_data.get("procurement_plan_item")
+        if plan_item:
+            _validate_source_consistency(plan_item, source, exclude_contract=contract)
+            qty = Decimal(str(item_data["contracted_qty"]))
+            warning = _check_excess_20pct(plan_item, qty, pm, confirmed, exclude_contract=contract)
+            if warning:
+                excess_warnings.append(warning)
+
+    if excess_warnings and not confirmed:
+        raise ContractError(
+            "以下明细超出计划 20%，需确认："
+            + "；".join(
+                f"{w['plan_item'].material.name} 需{w['needed']} 实{w['total']} 超{w['excess_pct']}%"
+                for w in excess_warnings
+            )
+        )
+
+    if contract_type is not None:
+        contract.contract_type = contract_type
+    if supplier is not None:
+        contract.supplier = supplier
+    if procurement_source is not None:
+        contract.procurement_source = procurement_source
+    if contract_subject is not None:
+        contract.contract_subject = contract_subject
+    if pricing_method is not None:
+        contract.pricing_method = pricing_method
+    if contract_no is not None:
+        contract.contract_no = contract_no if contract_no else None
+    if sign_date is not None:
+        contract.sign_date = sign_date
+    if entrust_info is not None:
+        contract.entrust_info = entrust_info
+    if contract_amount is not None:
+        contract.contract_amount = contract_amount
+    if contact_person is not None:
+        contract.contact_person = contact_person
+    if contact_phone is not None:
+        contract.contact_phone = contact_phone
+    if payment_method is not None:
+        contract.payment_method = payment_method
+    if group_system_purchase_no is not None:
+        contract.group_system_purchase_no = group_system_purchase_no
+    if remark is not None:
+        contract.remark = remark
+
+    contract.items.all().delete()
+    for line_no, item_data in enumerate(items_data, start=1):
+        plan_item = item_data.get("procurement_plan_item")
+        qty = Decimal(str(item_data["contracted_qty"]))
+        if qty <= 0:
+            raise ContractError(f"第 {line_no} 行合同数量必须大于 0")
+
+        price = item_data.get("unit_price_excl_tax")
+        if price is not None:
+            price = round6(Decimal(str(price)))
+
+        tax_rate = Decimal(str(item_data.get("tax_rate", 13)))
+
+        if plan_item:
+            material = plan_item.material
+            discipline = plan_item.discipline
+            unit = plan_item.unit
+        else:
+            material = item_data["material"]
+            discipline = item_data["discipline"]
+            unit = item_data["unit"]
+
+        ProcurementContractItem.objects.create(
+            contract=contract,
+            procurement_plan_item=plan_item,
+            line_no=line_no,
+            material=material,
+            discipline=discipline,
+            contracted_qty=qty,
+            unit=unit,
+            unit_price_excl_tax=price,
+            tax_rate=tax_rate,
+            remark=item_data.get("remark", ""),
+        )
+
+    contract.save()
+    return contract
+
+
+@transaction.atomic
+def void_contract(contract: ProcurementContract, reason: str, user: User) -> ProcurementContract:
+    if contract.is_voided:
+        raise ContractError("合同已作废，不能重复作废")
+    if not reason or not reason.strip():
+        raise ContractError("作废原因不能为空")
+
+    if is_contract_referenced_by_receipt(contract):
+        raise ContractError("该合同已被收料引用，不能作废")
+
+    contract.status = ContractStatus.VOIDED
+    contract.void_reason = reason.strip()
+    contract.voided_by = user
+    contract.voided_at = timezone.now()
+    contract.save()
+    return contract
+
+
+def get_plan_contracts(plan: ProcurementPlan) -> list[ProcurementContract]:
+    item_ids = plan.items.values_list("id", flat=True)
+    contract_ids = (
+        ProcurementContractItem.objects.filter(procurement_plan_item_id__in=item_ids)
+        .values_list("contract_id", flat=True)
+        .distinct()
+    )
+    return list(ProcurementContract.objects.filter(id__in=contract_ids))
+
+
+def validate_plan_can_void(plan: ProcurementPlan) -> None:
+    contracts = get_plan_contracts(plan)
+    active = [c for c in contracts if c.is_active]
+    if active:
+        nos = "、".join(c.system_no for c in active)
+        raise ContractError(f"该采购计划被有效合同引用，请先作废相关合同：{nos}")
