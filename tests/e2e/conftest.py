@@ -225,3 +225,110 @@ def exe_file(tmp_path, exe_bytes):
     p = tmp_path / "malware.exe"
     p.write_bytes(exe_bytes)
     return p
+
+
+@pytest.fixture
+def contract_test_data(db):
+    """采购合同 e2e 测试数据。"""
+    from decimal import Decimal
+
+    from apps.core.models import (
+        MaterialMaster,
+        Project,
+        StandardReference,
+        Supplier,
+    )
+    from apps.core.services.roles import ensure_roles
+    from apps.procurement.models import (
+        ProcurementPlan,
+        ProcurementPlanItem,
+        ProcurementPlanStatus,
+    )
+
+    ensure_roles()
+
+    project = Project.objects.create(
+        project_name="合同测试项目",
+        project_code="CT",
+        status="active",
+    )
+
+    from django.contrib.auth.models import Group, User
+
+    planner = User.objects.create_user(username="ct_planner", password=TEST_PASSWORD, is_staff=True)
+    planner.groups.add(Group.objects.get(name="计划员"))
+
+    keeper = User.objects.create_user(username="ct_keeper", password=TEST_PASSWORD, is_staff=True)
+    keeper.groups.add(Group.objects.get(name="仓库管理员"))
+
+    supplier = Supplier.objects.create(
+        supplier_name="测试供应商A",
+        contact_person="张经理",
+        contact_phone="13800001111",
+    )
+
+    std1 = StandardReference.objects.create(
+        standard_no="GB/T 8163-2018",
+        standard_family_code="GB 8163",
+        standard_name="输送流体用无缝钢管",
+    )
+    mat1 = MaterialMaster(
+        name="无缝钢管",
+        spec_model="Φ159×6",
+        material_texture="20",
+        standard_reference=std1,
+        base_unit="米",
+    )
+    mat1.save()
+
+    std2 = StandardReference.objects.create(
+        standard_no="GB 1499.2-2024",
+        standard_family_code="GB 1499.2",
+        standard_name="钢筋混凝土用钢",
+    )
+    mat2 = MaterialMaster(
+        name="螺纹钢",
+        spec_model="HRB400 Φ16",
+        material_texture="HRB400",
+        standard_reference=std2,
+        base_unit="吨",
+    )
+    mat2.save()
+
+    plan = ProcurementPlan.objects.create(
+        project=project,
+        created_by=planner,
+        status=ProcurementPlanStatus.REPORTED,
+        group_system_no="JT-CT-001",
+    )
+
+    plan_item1 = ProcurementPlanItem.objects.create(
+        procurement_plan=plan,
+        material=mat1,
+        discipline="civil",
+        qty_needed_total=Decimal("100"),
+        qty_from_stock=Decimal("0"),
+        qty_to_purchase=Decimal("100"),
+        unit="米",
+        line_no=1,
+    )
+    plan_item2 = ProcurementPlanItem.objects.create(
+        procurement_plan=plan,
+        material=mat2,
+        discipline="installation",
+        qty_needed_total=Decimal("200"),
+        qty_from_stock=Decimal("0"),
+        qty_to_purchase=Decimal("200"),
+        unit="吨",
+        line_no=2,
+    )
+
+    return {
+        "project": project,
+        "planner": planner,
+        "keeper": keeper,
+        "supplier": supplier,
+        "materials": [mat1, mat2],
+        "plan": plan,
+        "plan_items": [plan_item1, plan_item2],
+    }

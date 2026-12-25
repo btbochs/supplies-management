@@ -35,6 +35,7 @@
   var contractItems = [];
   var nextItemIdx = 0;
   var amountManuallyChanged = false;
+  var disciplineMap = { civil: "土建", installation: "安装" };
 
   document.addEventListener("DOMContentLoaded", function () {
     initSupplierAutoFill();
@@ -115,8 +116,10 @@
     var selectAll = document.getElementById("selectAllPlanItems");
     if (selectAll) {
       selectAll.addEventListener("change", function () {
-        body.querySelectorAll(".plan-item-check").forEach(function (cb) {
-          if (!cb.disabled) {
+        body.querySelectorAll("tr.plan-row").forEach(function (tr) {
+          if (tr.style.display === "none") return;
+          var cb = tr.querySelector(".plan-item-check");
+          if (cb && !cb.disabled) {
             cb.checked = selectAll.checked;
             cb.dispatchEvent(new Event("change"));
           }
@@ -156,7 +159,7 @@
     var item = {
       idx: idx,
       planItemId: tr.dataset.itemId,
-      materialText: tr.dataset.material,
+      materialText: tr.dataset.material_text || tr.dataset.material,
       discipline: tr.dataset.discipline,
       unit: tr.dataset.unit,
       contractedQty: tr.dataset.pending,
@@ -178,7 +181,7 @@
     tr.innerHTML =
       '<td>' + (contractItems.length) + '</td>' +
       '<td class="text-left">' + escHtml(item.materialText) + (item.isNoPlan ? ' <span style="color:#999;">(无采购计划)</span>' : '') + '</td>' +
-      '<td>' + escHtml(item.discipline) + '</td>' +
+      '<td>' + escHtml(disciplineMap[item.discipline] || item.discipline) + '</td>' +
       '<td>' + escHtml(item.unit) + '</td>' +
       '<td><input type="number" step="0.0001" min="0" value="' + escHtml(item.contractedQty) + '" data-field="qty" data-idx="' + item.idx + '"></td>' +
       '<td><input type="number" step="0.01" min="0" value="' + escHtml(item.unitPriceInclTax) + '" data-field="price" data-idx="' + item.idx + '"></td>' +
