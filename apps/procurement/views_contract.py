@@ -184,6 +184,7 @@ def _get_available_plan_items(project):
                 "purchased_qty": purchased,
                 "existing_source": existing_source,
                 "demand_plan_nos": demand_plan_nos,
+                "group_system_no": item.procurement_plan.group_system_no,
             }
         )
     return result
@@ -376,8 +377,10 @@ def contract_detail(request: HttpRequest, pk: int) -> HttpResponse:
         total_incl += amt_incl
 
         plan_no = ""
+        group_system_no = ""
         if item.procurement_plan_item:
             plan_no = item.procurement_plan_item.procurement_plan.plan_no
+            group_system_no = item.procurement_plan_item.procurement_plan.group_system_no
 
         items_with_calc.append(
             {
@@ -386,6 +389,7 @@ def contract_detail(request: HttpRequest, pk: int) -> HttpResponse:
                 "tax_amount": tax_amt,
                 "amount_incl_tax": amt_incl,
                 "plan_no": plan_no,
+                "group_system_no": group_system_no,
             }
         )
 

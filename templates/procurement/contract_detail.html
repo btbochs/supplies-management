@@ -49,7 +49,7 @@
         <th style="text-align:right;">不含税金额</th>
         <th style="text-align:right;">税额</th>
         <th style="text-align:right;">含税金额</th>
-        <th>采购计划编号</th>
+        <th>采购计划集团编号</th>
       </tr>
     </thead>
     <tbody>
@@ -66,7 +66,7 @@
         <td style="text-align:right;">{{ entry.amount_excl_tax }}</td>
         <td style="text-align:right;">{{ entry.tax_amount }}</td>
         <td style="text-align:right;">{{ entry.amount_incl_tax }}</td>
-        <td>{% if entry.plan_no %}{{ entry.plan_no }}{% else %}无采购计划{% endif %}</td>
+        <td>{% if entry.group_system_no %}{{ entry.group_system_no }}{% elif entry.plan_no %}<span style="color:#999;">{{ entry.plan_no }}</span>{% else %}无采购计划{% endif %}</td>
       </tr>
       {% endfor %}
     </tbody>
