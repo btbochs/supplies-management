@@ -3,11 +3,24 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 
-const templatePath = path.join(
-  __dirname,
-  "../../templates/procurement/contract_new.html"
+function readWithPartials(mainFile) {
+  const content = fs.readFileSync(mainFile, "utf8");
+  const includeRegex = /\{%\s*include\s+"([^"]+)"[^%]*%\}/g;
+  const templatesDir = path.join(__dirname, "../../templates");
+  const partials = [];
+  let m;
+  while ((m = includeRegex.exec(content)) !== null) {
+    const partialPath = path.join(templatesDir, m[1]);
+    if (fs.existsSync(partialPath)) {
+      partials.push(fs.readFileSync(partialPath, "utf8"));
+    }
+  }
+  return content + "\n" + partials.join("\n");
+}
+
+const templateCode = readWithPartials(
+  path.join(__dirname, "../../templates/procurement/contract_new.html")
 );
-const templateCode = fs.readFileSync(templatePath, "utf8");
 
 describe("合同录入第二步模板 - 集团编号列筛选（红灯检查）", () => {
   it("模板应引入 column_filter.js", () => {

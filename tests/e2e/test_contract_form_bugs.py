@@ -304,7 +304,11 @@ def test_new_page_tax_rate_select_not_truncated(page: Page, live_server, contrac
         };
     }""")
     assert width_info is not None, "无法获取税率下拉框尺寸"
-    assert width_info["selectWidth"] >= 45, f"税率下拉框宽度({width_info['selectWidth']}px)不应小于45px"
+    assert width_info["selectWidth"] >= width_info["textWidth"], (
+        f"税率下拉框宽度({width_info['selectWidth']}px)不足以完整显示"
+        f"'{width_info['selectedText']}'及下拉箭头"
+        f"（需要至少 {width_info['textWidth']}px）"
+    )
 
 
 def test_edit_page_tax_rate_select_not_truncated(page: Page, live_server, contract_test_data):
@@ -335,4 +339,8 @@ def test_edit_page_tax_rate_select_not_truncated(page: Page, live_server, contra
         };
     }""")
     assert width_info is not None, "无法获取税率下拉框尺寸"
-    assert width_info["selectWidth"] >= 45, f"税率下拉框宽度({width_info['selectWidth']}px)不应小于45px"
+    assert width_info["selectWidth"] >= width_info["textWidth"], (
+        f"税率下拉框宽度({width_info['selectWidth']}px)不足以完整显示"
+        f"'{width_info['selectedText']}'及下拉箭头"
+        f"（需要至少 {width_info['textWidth']}px）"
+    )
