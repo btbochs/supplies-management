@@ -1,5 +1,6 @@
 {% extends "core/base.html" %}
 {% load static %}
+{% load material_tags %}
 
 {% block title %}采购计划{% endblock %}
 
@@ -190,7 +191,7 @@
     <span class="active-filter-tag">图号: {% for dw in options.drawings %}{% if dw.id|stringformat:"s" == d %}{{ dw.drawing_no }}{% endif %}{% endfor %} <span class="remove" onclick="removeFilter('drawing')">×</span></span>
     {% endfor %}
     {% for m in filters.materials %}
-    <span class="active-filter-tag">物资: {% for mat in options.materials %}{% if mat.id|stringformat:"s" == m %}{{ mat.name }}{% endif %}{% endfor %} <span class="remove" onclick="removeFilter('material')">×</span></span>
+    <span class="active-filter-tag">物资: {% for mat in options.materials %}{% if mat.id|stringformat:"s" == m %}{{ mat|material_display }}{% endif %}{% endfor %} <span class="remove" onclick="removeFilter('material')">×</span></span>
     {% endfor %}
     {% for c in filters.creators %}
     <span class="active-filter-tag">创建人: {% for u in options.creators %}{% if u.id|stringformat:"s" == c %}{{ u.username }}{% endif %}{% endfor %} <span class="remove" onclick="removeFilter('created_by')">×</span></span>
@@ -401,7 +402,7 @@
                         {% for mat in options.materials %}
                         <div class="filter-option">
                             <input type="checkbox" name="material" value="{{ mat.id }}" id="fp_mat_{{ forloop.counter }}" {% if mat.id|stringformat:"s" in filters.materials %}checked{% endif %}>
-                            <label for="fp_mat_{{ forloop.counter }}">{{ mat.material_code }} - {{ mat.name }} {{ mat.spec_model }}{% if mat.standard_reference %} {{ mat.standard_reference.standard_no }}{% endif %}</label>
+                            <label for="fp_mat_{{ forloop.counter }}">{{ mat|material_display }}</label>
                         </div>
                         {% endfor %}
                     </div>

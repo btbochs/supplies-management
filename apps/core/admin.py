@@ -14,6 +14,7 @@ from apps.core.models import (
     DeletionLog,
     DictCategory,
     DictPressurePipeGrade,
+    DictTaxRate,
     DictWarehouse,
     DrawingInfo,
     MaterialAlias,
@@ -178,6 +179,36 @@ class DictPressurePipeGradeAdmin(DeleteWithReasonMixin, DeactivateMixin, admin.M
     list_filter = ("is_active",)
     search_fields = ("grade_code", "grade_name")
     actions = ["deactivate_selected", "delete_with_reason_action"]
+
+
+@admin.register(DictTaxRate)
+class DictTaxRateAdmin(DeactivateMixin, admin.ModelAdmin):
+    list_display = ("rate", "is_active", "is_default")
+    list_filter = ("is_active", "is_default")
+    actions = ["deactivate_selected"]
+
+    def has_module_perms(self, request):
+        return request.user.is_superuser
+
+    def has_add_permission(self, request):
+        return request.user.is_superuser
+
+    def has_change_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def get_actions(self, request):
+        actions = super().get_actions(request)
+        actions.pop("delete_selected", None)
+        return actions
+
+    def delete_view(self, request, object_id, extra_context=None):
+        from django.http import HttpResponseRedirect
+        from django.urls import reverse
+
+        return HttpResponseRedirect(reverse("admin:core_dicttaxrate_changelist"))
 
 
 @admin.register(SystemSetting)

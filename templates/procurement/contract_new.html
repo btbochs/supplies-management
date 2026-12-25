@@ -1,5 +1,6 @@
 {% extends "core/base.html" %}
 {% load static %}
+{% load material_tags %}
 {% block title %}新建采购合同{% endblock %}
 {% block extra_css %}
 <style>
@@ -199,12 +200,12 @@
           </thead>
           <tbody id="planItemsBody">
             {% for entry in plan_items %}
-            <tr class="plan-row" data-item-id="{{ entry.item.pk }}" data-pending="{{ entry.pending_qty }}" data-purchased="{{ entry.purchased_qty }}" data-plan_no="{{ entry.item.procurement_plan.plan_no }}" data-group_system_no="{{ entry.group_system_no }}" data-discipline="{{ entry.item.discipline }}" data-unit="{{ entry.item.unit }}" data-existing-source="{{ entry.existing_source|default:'' }}" data-material="{{ entry.item.material.pk }}" data-material_text="{{ entry.item.material.name }} {{ entry.item.material.spec_model }} {{ entry.item.material.material_code }}">
+            <tr class="plan-row" data-item-id="{{ entry.item.pk }}" data-pending="{{ entry.pending_qty }}" data-purchased="{{ entry.purchased_qty }}" data-plan_no="{{ entry.item.procurement_plan.plan_no }}" data-group_system_no="{{ entry.group_system_no }}" data-discipline="{{ entry.item.discipline }}" data-unit="{{ entry.item.unit }}" data-existing-source="{{ entry.existing_source|default:'' }}" data-material="{{ entry.item.material.pk }}" data-material_text="{{ entry.item.material|material_display }}">
               <td><input type="checkbox" class="plan-item-check item-checkbox" value="{{ entry.item.pk }}"></td>
               <td>{{ entry.item.procurement_plan.plan_no }}</td>
               <td>{% if entry.group_system_no %}{{ entry.group_system_no }}{% else %}<span style="color:#999;">{{ entry.item.procurement_plan.plan_no }}</span>{% endif %}</td>
               <td>{{ entry.demand_plan_nos|join:", " }}</td>
-              <td>{{ entry.item.material.material_code }} - {{ entry.item.material.name }} {{ entry.item.material.spec_model }}{% if entry.item.material.standard_reference %} {{ entry.item.material.standard_reference.standard_no }}{% endif %}</td>
+              <td>{{ entry.item.material|material_display }}</td>
               <td>{{ entry.item.get_discipline_display }}</td>
               <td>{{ entry.item.unit }}</td>
               <td style="text-align:right;">{{ entry.item.qty_to_purchase }}</td>
@@ -282,7 +283,15 @@
 
 {% block extra_js %}
 <script src="{% static 'vendor/decimal.js' %}"></script>
+<script>
+window.__TAX_RATE_CHOICES = [
+  {% for val, label in tax_rate_choices %}
+    {value: "{{ val }}", label: "{{ label }}"}{% if not forloop.last %},{% endif %}
+  {% endfor %}
+];
+</script>
 <script src="{% static 'js/column_filter.js' %}?v=20261225"></script>
+<script src="{% static 'js/material_format.js' %}?v=20261225"></script>
 <script src="{% static 'procurement/js/select_demands_filter.js' %}?v=20261225"></script>
 <script src="{% static 'procurement/js/contract_new.js' %}?v=20261225"></script>
 <script>

@@ -1,6 +1,7 @@
 {% extends "core/base.html" %}
 {% load static %}
 {% load attachment_tags %}
+{% load material_tags %}
 
 {% block title %}查看需求计划 {{ plan.plan_no }}{% endblock %}
 
@@ -267,8 +268,7 @@
                     </td>
                     <td class="col-line-no">{{ item.line_no|default:"" }}</td>
                     <td class="col-material material-cell">
-                        <span class="material-code">{{ item.material.material_code }}</span>
-                        {{ item.material.name }} {{ item.material.spec_model }} {{ item.material.texture }} {{ item.material.standard_reference.standard_no }}
+                        {{ item.material|material_display }}
                         {% if item.pk in cancelled_item_ids %}<span class="cancelled-badge">已作废</span>{% endif %}
                     </td>
                     <td class="col-qty text-right">{{ item.qty }}</td>

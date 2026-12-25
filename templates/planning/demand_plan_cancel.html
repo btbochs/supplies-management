@@ -1,5 +1,6 @@
 {% extends "core/base.html" %}
 {% load static %}
+{% load material_tags %}
 
 {% block title %}作废需求计划 {{ plan.plan_no }}{% endblock %}
 
@@ -111,7 +112,7 @@
             <div class="item-checkbox">
                 <input type="checkbox" name="item_ids" value="{{ item.pk }}" id="item_{{ item.pk }}">
                 <label for="item_{{ item.pk }}">
-                    {{ item.line_no }}. {{ item.material.name }} {{ item.material.spec_model }} - 
+                    {{ item.line_no }}. {{ item.material|material_display }} - 
                     {{ item.qty }} {{ item.unit }}
                 </label>
             </div>

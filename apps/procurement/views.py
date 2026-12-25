@@ -448,26 +448,14 @@ def _annotate_plans_with_summary(plan_list: list, summary: dict) -> None:
         plan.display_drawings_text = "、".join(drawings[:3]) + (f" 等 {len(drawings)} 个" if len(drawings) > 3 else "")
         plan.display_drawings_title = "、".join(drawings) if drawings else ""
 
+        from apps.core.utils import format_material_display
+
         mats = data["materials"]
         if mats:
             first = mats[0]
-            mat_str = first.name + " " + first.spec_model
-            try:
-                sr = first.standard_reference
-                if sr:
-                    mat_str += " " + sr.standard_no
-            except Exception:
-                pass
+            mat_str = format_material_display(first)
             plan.display_materials_text = mat_str + (f" 等 {len(mats)} 项" if len(mats) > 1 else "")
-            title_parts = []
-            for m in mats:
-                s = m.name + " " + m.spec_model
-                try:
-                    if m.standard_reference:
-                        s += " " + m.standard_reference.standard_no
-                except Exception:
-                    pass
-                title_parts.append(s)
+            title_parts = [format_material_display(m) for m in mats]
             plan.display_materials_title = "、".join(title_parts)
         else:
             plan.display_materials_text = ""
@@ -1312,15 +1300,15 @@ def _extract_procurement_filter_values(qs, column, base_qs):
             return [{"value": str(d.id), "label": d.drawing_no} for d in drawings]
 
     if column == "material":
+        from apps.core.utils import format_material_display
+
         mat_ids = qs.values_list("items__material_id", flat=True).distinct()
         materials = (
             MaterialMaster.objects.filter(id__in=mat_ids).select_related("standard_reference").order_by("material_code")
         )
         result = []
         for m in materials:
-            std_text = f" {m.standard_reference.standard_no}" if m.standard_reference else ""
-            label = f"{m.material_code} - {m.name} {m.spec_model}{std_text}"
-            result.append({"value": str(m.id), "label": label})
+            result.append({"value": str(m.id), "label": format_material_display(m)})
         return result
 
     return []

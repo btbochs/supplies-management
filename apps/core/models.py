@@ -217,7 +217,9 @@ class MaterialMaster(models.Model):
         ]
 
     def __str__(self) -> str:
-        return f"{self.material_code} {self.name} {self.spec_model}"
+        from apps.core.utils import format_material_display
+
+        return format_material_display(self)
 
     def save(self, *args, **kwargs):
         """
@@ -363,6 +365,20 @@ class DictPressurePipeGrade(models.Model):
 
     def __str__(self) -> str:
         return f"{self.grade_code} {self.grade_name}"
+
+
+class DictTaxRate(models.Model):
+    rate = models.DecimalField("税率", max_digits=5, decimal_places=2, unique=True)
+    is_active = models.BooleanField("启用", default=True)
+    is_default = models.BooleanField("默认", default=False)
+
+    class Meta:
+        verbose_name = "税率"
+        verbose_name_plural = "税率"
+        ordering = ["-rate"]
+
+    def __str__(self) -> str:
+        return f"{self.rate}%"
 
 
 class SystemSetting(models.Model):

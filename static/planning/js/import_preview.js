@@ -72,16 +72,6 @@ function canConfirm(summary, opts) {
     return { ok: true, message: '' };
 }
 
-function formatMaterialDisplay(material) {
-    var parts = [];
-    if (material.code) parts.push(material.code);
-    if (material.name) parts.push(material.name);
-    if (material.spec) parts.push(material.spec);
-    if (material.texture) parts.push(material.texture);
-    if (material.standard) parts.push(material.standard);
-    return parts.join(' ');
-}
-
 function ipDebounce(func, wait) {
     var timeout;
     return function () {

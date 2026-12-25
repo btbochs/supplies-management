@@ -1,5 +1,6 @@
 {% extends "core/base.html" %}
 {% load static %}
+{% load material_tags %}
 
 {% block title %}预览导入数据{% endblock %}
 
@@ -96,17 +97,15 @@
                                 </span>
                             {% elif row.match_status == 'matched' %}
                                 {% with mat=row.candidates.0 %}
-                                <strong>{{ mat.name }}</strong> {{ mat.spec_model }} {{ mat.material_texture }}
-                                {% if mat.standard_no %}{{ mat.standard_no }}{% endif %}
+                                {{ mat|material_display }}
                                 <input type="hidden" name="select_{{ row.excel_row }}" value="{{ mat.pk }}" class="selection-input" data-row="{{ row.excel_row }}">
-                                <br><small class="text-muted">{{ mat.material_code }}</small>
                                 {% endwith %}
                             {% elif row.match_status == 'needs_selection' %}
                                 <div class="needs-selection-container">
                                     <select name="select_{{ row.excel_row }}" class="form-select form-select-sm needs-selection" data-row="{{ row.excel_row }}">
                                         <option value="">请选择物资...</option>
                                         {% for c in row.candidates %}
-                                        <option value="{{ c.pk }}" {% if row.saved_selection == c.pk %}selected{% endif %}>{{ c.material_code }} - {{ c.name }} {{ c.spec_model }} {{ c.material_texture }} {{ c.standard_no }}</option>
+                                        <option value="{{ c.pk }}" {% if row.saved_selection == c.pk %}selected{% endif %}>{{ c|material_display }}</option>
                                         {% endfor %}
                                     </select>
                                 </div>
@@ -123,7 +122,7 @@
                                     <div class="unmatched-selected-area" {% if not row.saved_selection %}style="display:none;"{% endif %}>
                                         <span class="text-success unmatched-selected-display" data-row="{{ row.excel_row }}">
                                             {% if row.saved_material_detail %}
-                                            <strong>{{ row.saved_material_detail.material_code }}</strong> - {{ row.saved_material_detail.name }} {{ row.saved_material_detail.spec_model }} {{ row.saved_material_detail.material_texture }} {{ row.saved_material_detail.standard_no }}
+                                            {{ row.saved_material_detail|material_display }}
                                             {% elif row.saved_selection %}已选择物资 #{{ row.saved_selection }}{% endif %}
                                         </span>
                                         <button type="button" class="btn btn-sm btn-outline-danger ms-1 unmatched-clear-btn" data-row="{{ row.excel_row }}" title="清除选择">&times;</button>
@@ -247,5 +246,6 @@
         hasDuplicate: {% if duplicate %}true{% else %}false{% endif %},
     };
 </script>
-<script src="{% static 'planning/js/import_preview.js' %}?v=20261213"></script>
+<script src="{% static 'js/material_format.js' %}?v=20261225"></script>
+<script src="{% static 'planning/js/import_preview.js' %}?v=20261225"></script>
 {% endblock %}

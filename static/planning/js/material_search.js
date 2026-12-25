@@ -207,7 +207,7 @@ function selectItem(index) {
     
     // 更新输入框显示
     if (currentInputElement) {
-        const displayText = `${item.code} - ${item.name} ${item.spec} ${item.texture} ${item.standard}`;
+        const displayText = formatMaterialDisplay({ code: item.code, name: item.name, spec: item.spec, texture: item.texture, standard: item.standard });
         currentInputElement.value = displayText;
         
         // 存储选中的物资 ID

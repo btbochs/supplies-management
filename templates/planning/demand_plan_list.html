@@ -1,5 +1,6 @@
 {% extends "core/base.html" %}
 {% load static %}
+{% load material_tags %}
 
 {% block title %}需求计划{% endblock %}
 
@@ -208,7 +209,7 @@
     {% endfor %}
     {% for mf in material_id_filters %}
     <span class="active-filter-tag">
-        物资: {% for material in materials %}{% if material.id|stringformat:"s" == mf %}{{ material.material_code }} - {{ material.name }} {{ material.spec_model }}{% if material.standard_reference %} {{ material.standard_reference.standard_no }}{% endif %}{% endif %}{% endfor %}
+        物资: {% for material in materials %}{% if material.id|stringformat:"s" == mf %}{{ material|material_display }}{% endif %}{% endfor %}
         <span class="remove" onclick="removeFilter('material_id')">×</span>
     </span>
     {% endfor %}
@@ -451,7 +452,7 @@
                         {% for material in materials %}
                         <div class="filter-option">
                             <input type="checkbox" name="material_id" value="{{ material.id }}" id="fp_mat_{{ forloop.counter }}" {% if material.id|stringformat:"s" in material_id_filters %}checked{% endif %}>
-                            <label for="fp_mat_{{ forloop.counter }}">{{ material.material_code }} - {{ material.name }} {{ material.spec_model }}{% if material.standard_reference %} {{ material.standard_reference.standard_no }}{% endif %}</label>
+                            <label for="fp_mat_{{ forloop.counter }}">{{ material|material_display }}</label>
                         </div>
                         {% endfor %}
                     </div>

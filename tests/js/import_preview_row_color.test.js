@@ -11,6 +11,11 @@ const { JSDOM } = require('jsdom');
 const path = require('path');
 const fs = require('fs');
 
+const materialFormatSource = fs.readFileSync(
+  path.join(__dirname, '../../static/js/material_format.js'),
+  'utf-8'
+);
+
 const jsSource = fs.readFileSync(
   path.join(__dirname, '../../static/planning/js/import_preview.js'),
   'utf-8'
@@ -133,7 +138,7 @@ function setup(rows, fetchMock) {
     return Promise.resolve({ ok: true, json: function () { return Promise.resolve([]); } });
   };
   var script = win.document.createElement('script');
-  script.textContent = jsSource;
+  script.textContent = materialFormatSource + '\n' + jsSource;
   win.document.head.appendChild(script);
   win.IMPORT_PREVIEW_CONFIG = {
     confirmUrl: '/test/',
@@ -583,7 +588,7 @@ describe('行背景色 — 状态类互斥（任何时候最多一个）', funct
       return Promise.resolve({ ok: true, json: function () { return Promise.resolve([]); } });
     };
     var script = win.document.createElement('script');
-    script.textContent = jsSource;
+    script.textContent = materialFormatSource + '\n' + jsSource;
     win.document.head.appendChild(script);
     win.IMPORT_PREVIEW_CONFIG = { confirmUrl: '/test/', searchApiUrl: '/api/', csrfToken: 'test' };
     win.ImportPreview.initImportPreview(win.document);

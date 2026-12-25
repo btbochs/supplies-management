@@ -12,6 +12,11 @@ const { JSDOM } = require('jsdom');
 const path = require('path');
 const fs = require('fs');
 
+const materialFormatSource = fs.readFileSync(
+  path.join(__dirname, '../../static/js/material_format.js'),
+  'utf-8'
+);
+
 const jsSource = fs.readFileSync(
   path.join(__dirname, '../../static/planning/js/import_preview.js'),
   'utf-8'
@@ -115,7 +120,7 @@ function setupDOM4f(rows) {
   };
 
   var script = win.document.createElement('script');
-  script.textContent = jsSource;
+  script.textContent = materialFormatSource + '\n' + jsSource;
   win.document.head.appendChild(script);
 
   win.IMPORT_PREVIEW_CONFIG = {

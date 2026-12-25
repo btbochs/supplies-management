@@ -10,6 +10,7 @@ from django.db.models import Sum
 from django.utils import timezone
 
 from apps.core.money import round2, round6
+from apps.core.services.tax_rate import get_default_tax_rate, validate_tax_rate
 from apps.procurement.models import (
     ContractStatus,
     PricingMethod,
@@ -198,6 +199,13 @@ def create_contract(
                     f"只有已上报或已完成的采购计划才能被采购"
                 )
 
+    for item_data in items_data:
+        tax_rate_val = Decimal(str(item_data.get("tax_rate", get_default_tax_rate())))
+        try:
+            validate_tax_rate(tax_rate_val, allow_inactive=False)
+        except ValueError as e:
+            raise ContractError(str(e)) from e
+
     plan_item_ids = []
     for item in items_data:
         plan_item = item.get("procurement_plan_item")
@@ -254,7 +262,7 @@ def create_contract(
         if qty <= 0:
             raise ContractError(f"第 {line_no} 行合同数量必须大于 0")
 
-        tax_rate = Decimal(str(item_data.get("tax_rate", 13)))
+        tax_rate = Decimal(str(item_data.get("tax_rate", get_default_tax_rate())))
 
         price_incl = item_data.get("unit_price_incl_tax")
         price_excl = item_data.get("unit_price_excl_tax")
@@ -319,6 +327,13 @@ def update_contract(
 
     if not items_data:
         raise ContractError("合同至少需要一条明细")
+
+    for item_data in items_data:
+        tax_rate_val = Decimal(str(item_data.get("tax_rate", get_default_tax_rate())))
+        try:
+            validate_tax_rate(tax_rate_val, allow_inactive=True)
+        except ValueError as e:
+            raise ContractError(str(e)) from e
 
     plan_item_ids = []
     for item in items_data:
@@ -390,7 +405,7 @@ def update_contract(
         if qty <= 0:
             raise ContractError(f"第 {line_no} 行合同数量必须大于 0")
 
-        tax_rate = Decimal(str(item_data.get("tax_rate", 13)))
+        tax_rate = Decimal(str(item_data.get("tax_rate", get_default_tax_rate())))
 
         price_incl = item_data.get("unit_price_incl_tax")
         price_excl = item_data.get("unit_price_excl_tax")

@@ -12,6 +12,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET
 
 from apps.core.models import MaterialMaster, Supplier
+from apps.core.services.tax_rate import get_active_tax_rates
 from apps.core.utils.project import get_current_project
 from apps.procurement.models import (
     ContractStatus,
@@ -29,6 +30,10 @@ from apps.procurement.services.contract import (
     get_pending_purchase_qty,
     get_purchased_qty,
 )
+
+
+def _get_tax_rate_choices():
+    return [(str(r.rate), f"{r.rate}%") for r in get_active_tax_rates()]
 
 
 def _user_can_edit(user) -> bool:
@@ -145,7 +150,7 @@ def contract_new(request: HttpRequest) -> HttpResponse:
         "source_choices": ProcurementSource.choices,
         "contract_type_choices": ContractType.choices,
         "pricing_method_choices": PricingMethod.choices,
-        "tax_rate_choices": [("13", "13%"), ("10", "10%"), ("9", "9%"), ("3", "3%")],
+        "tax_rate_choices": _get_tax_rate_choices(),
         "can_edit": True,
     }
     return render(request, "procurement/contract_new.html", context)
@@ -270,7 +275,9 @@ def _parse_items(request: HttpRequest) -> list[dict]:
 
     result = []
     for i, raw in enumerate(raw_items, start=1):
-        item_data = {"line_no": i, "tax_rate": Decimal(str(raw.get("tax_rate", 13)))}
+        from apps.core.services.tax_rate import get_default_tax_rate
+
+        item_data = {"line_no": i, "tax_rate": Decimal(str(raw.get("tax_rate", get_default_tax_rate())))}
 
         qty_str = raw.get("contracted_qty", "")
         if not qty_str:
@@ -329,7 +336,7 @@ def _render_error(request: HttpRequest, error: str, header=None, items_data=None
         "source_choices": ProcurementSource.choices,
         "contract_type_choices": ContractType.choices,
         "pricing_method_choices": PricingMethod.choices,
-        "tax_rate_choices": [("13", "13%"), ("10", "10%"), ("9", "9%"), ("3", "3%")],
+        "tax_rate_choices": _get_tax_rate_choices(),
         "can_edit": True,
         "error": error,
         "header": header or {},

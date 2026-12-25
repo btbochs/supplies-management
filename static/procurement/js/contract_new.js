@@ -37,6 +37,18 @@
   var amountManuallyChanged = false;
   var disciplineMap = { civil: "土建", installation: "安装" };
 
+  var taxRateChoices = window.__TAX_RATE_CHOICES || [{value: "13", label: "13%"}];
+  var defaultTaxRate = taxRateChoices[0] ? taxRateChoices[0].value : "13";
+
+  function buildTaxRateOptions(selectedValue) {
+    var html = "";
+    for (var i = 0; i < taxRateChoices.length; i++) {
+      var c = taxRateChoices[i];
+      html += '<option value="' + c.value + '"' + (c.value === selectedValue ? " selected" : "") + '>' + c.label + '</option>';
+    }
+    return html;
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     initSupplierAutoFill();
     initContractTypeDefaults();
@@ -164,7 +176,7 @@
       unit: tr.dataset.unit,
       contractedQty: tr.dataset.pending,
       unitPriceInclTax: "",
-      taxRate: "13",
+      taxRate: defaultTaxRate,
       remark: "",
       isNoPlan: false
     };
@@ -186,10 +198,7 @@
       '<td><input type="number" step="0.0001" min="0" value="' + escHtml(item.contractedQty) + '" data-field="qty" data-idx="' + item.idx + '"></td>' +
       '<td><input type="number" step="0.01" min="0" value="' + escHtml(item.unitPriceInclTax) + '" data-field="price" data-idx="' + item.idx + '"></td>' +
       '<td><select data-field="tax" data-idx="' + item.idx + '">' +
-        '<option value="13"' + (item.taxRate === "13" ? " selected" : "") + '>13%</option>' +
-        '<option value="10"' + (item.taxRate === "10" ? " selected" : "") + '>10%</option>' +
-        '<option value="9"' + (item.taxRate === "9" ? " selected" : "") + '>9%</option>' +
-        '<option value="3"' + (item.taxRate === "3" ? " selected" : "") + '>3%</option>' +
+        buildTaxRateOptions(item.taxRate) +
       '</select></td>' +
       '<td class="calc-price-excl" style="text-align:right;">0.000000</td>' +
       '<td class="calc-excl" style="text-align:right;">0.00</td>' +
@@ -470,7 +479,7 @@
       unit: "",
       contractedQty: "",
       unitPriceInclTax: "",
-      taxRate: "13",
+      taxRate: defaultTaxRate,
       remark: "",
       isNoPlan: true
     };
@@ -497,7 +506,7 @@
       '<td><input type="number" step="0.0001" min="0" value="" data-field="qty" data-idx="' + item.idx + '"></td>' +
       '<td><input type="number" step="0.01" min="0" value="" data-field="price" data-idx="' + item.idx + '"></td>' +
       '<td><select data-field="tax" data-idx="' + item.idx + '">' +
-        '<option value="13" selected>13%</option><option value="10">10%</option><option value="9">9%</option><option value="3">3%</option>' +
+        buildTaxRateOptions(item.taxRate) +
       '</select></td>' +
       '<td class="calc-price-excl" style="text-align:right;">0.000000</td>' +
       '<td class="calc-excl" style="text-align:right;">0.00</td>' +
@@ -534,9 +543,9 @@
             data.results.forEach(function (m) {
               var div = document.createElement("div");
               div.className = "search-item";
-              div.textContent = m.material_code + " - " + m.name + " " + m.spec_model + m.standard_no;
+              div.textContent = formatMaterialDisplay({ code: m.material_code, name: m.name, spec: m.spec_model, texture: m.material_texture, standard: m.standard_no });
               div.addEventListener("click", function () {
-                item.materialText = m.name + " " + m.spec_model + " " + m.material_texture;
+                item.materialText = formatMaterialDisplay({ code: m.material_code, name: m.name, spec: m.spec_model, texture: m.material_texture, standard: m.standard_no });
                 item.materialId = String(m.id);
                 item.unit = m.unit;
                 searchInput.value = item.materialText;

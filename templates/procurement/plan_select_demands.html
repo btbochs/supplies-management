@@ -1,5 +1,6 @@
 {% extends "core/base.html" %}
 {% load static %}
+{% load material_tags %}
 
 {% block title %}{% if is_add_mode %}追加来源{% else %}选择需求明细{% endif %} - 采购计划{% endblock %}
 
@@ -378,7 +379,7 @@
                 data-drawing="{% if row.drawing %}{{ row.drawing.drawing_no }}{% endif %}"
                 data-purpose="{% if row.drawing %}{{ row.drawing.purpose|default:'' }}{% endif %}"
                 data-material="{{ row.demand_item.material.id }}"
-                data-material_text="{{ row.demand_item.material.name }} {{ row.demand_item.material.spec_model }} {{ row.demand_item.material.material_code }}"
+                data-material_text="{{ row.demand_item.material|material_display }}"
                 data-date_range="{{ row.demand_item.need_date|date:'Y-m-d' }}">
                 <td style="text-align: center;">
                     {% if not row.discipline %}
@@ -394,8 +395,7 @@
                 <td>{% if row.drawing %}{{ row.drawing.drawing_no }}{% else %}—{% endif %}</td>
                 <td>{% if row.drawing and row.drawing.purpose %}{{ row.drawing.purpose }}{% else %}—{% endif %}</td>
                 <td>
-                    {{ row.demand_item.material.name }}
-                    <span class="material-sub">{{ row.demand_item.material.spec_model }}</span>
+                    {{ row.demand_item.material|material_display }}
                 </td>
                 <td>{{ row.demand_item.unit }}</td>
                 <td class="text-right">{{ row.demand_item.qty }}</td>

@@ -1,4 +1,5 @@
 {% extends "core/base.html" %}
+{% load material_tags %}
 {% block title %}合同详情 - {{ contract.system_no }}{% endblock %}
 {% block content %}
 <div class="page-header" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
@@ -56,7 +57,7 @@
       {% for entry in items_with_calc %}
       <tr>
         <td style="text-align:center;">{{ entry.item.line_no }}</td>
-        <td>{{ entry.item.material.material_code }} - {{ entry.item.material.name }} {{ entry.item.material.spec_model }}{% if entry.item.material.standard_reference %} {{ entry.item.material.standard_reference.standard_no }}{% endif %}</td>
+        <td>{{ entry.item.material|material_display }}</td>
         <td>{{ entry.item.get_discipline_display }}</td>
         <td>{{ entry.item.unit }}</td>
         <td style="text-align:right;">{{ entry.item.contracted_qty }}</td>
