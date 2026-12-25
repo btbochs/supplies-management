@@ -1,12 +1,12 @@
 {% extends "core/base.html" %}
-{% load static %}
+{% load static static_tags %}
 {% load attachment_tags %}
 {% load material_tags %}
 
 {% block title %}查看需求计划 {{ plan.plan_no }}{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'attachments/css/attachment_panel.css' %}">
+<link rel="stylesheet" href="{% static_versioned 'attachments/css/attachment_panel.css' %}">
 <style>
     .readonly-page {
         background: var(--color-bg-muted);

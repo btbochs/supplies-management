@@ -1,5 +1,5 @@
 {% extends "core/base.html" %}
-{% load static %}
+{% load static static_tags %}
 {% load material_tags %}
 {% block title %}修改采购合同{% endblock %}
 {% block extra_css %}
@@ -293,7 +293,7 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'vendor/decimal.js' %}"></script>
+<script src="{% static_versioned 'vendor/decimal.js' %}"></script>
 <script>
 window.__TAX_RATE_CHOICES = [
   {% for val, label in tax_rate_choices %}
@@ -305,10 +305,10 @@ window.__REFERENCED = {% if referenced %}true{% else %}false{% endif %};
 window.__EXISTING_ITEMS = {{ existing_items|safe }};
 </script>
 {% if not referenced %}
-<script src="{% static 'js/column_filter.js' %}?v=20261225a"></script>
-<script src="{% static 'js/material_format.js' %}?v=20261225"></script>
-<script src="{% static 'procurement/js/select_demands_filter.js' %}?v=20261225"></script>
-<script src="{% static 'procurement/js/contract_new.js' %}?v=20261225a"></script>
+<script src="{% static_versioned 'js/column_filter.js' %}"></script>
+<script src="{% static_versioned 'js/material_format.js' %}"></script>
+<script src="{% static_versioned 'procurement/js/select_demands_filter.js' %}"></script>
+<script src="{% static_versioned 'procurement/js/contract_new.js' %}"></script>
 <script>
 (function() {
     var container = document.querySelector('.plan-select-panel');

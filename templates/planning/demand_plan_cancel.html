@@ -1,5 +1,5 @@
 {% extends "core/base.html" %}
-{% load static %}
+{% load static static_tags %}
 {% load material_tags %}
 
 {% block title %}作废需求计划 {{ plan.plan_no }}{% endblock %}
@@ -154,7 +154,7 @@
     </form>
 </div>
 
-<script src="{% static 'attachments/js/attachment_panel.js' %}"></script>
+<script src="{% static_versioned 'attachments/js/attachment_panel.js' %}"></script>
 <script>
 function togglePartialItems() {
     var partialRadio = document.querySelector('input[name="cancel_type"][value="partial"]');

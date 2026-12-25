@@ -1,11 +1,11 @@
 {% extends "core/base.html" %}
-{% load static %}
+{% load static static_tags %}
 {% load attachment_tags %}
 
 {% block title %}采购计划详情 - {{ plan.plan_no }}{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'attachments/css/attachment_panel.css' %}">
+<link rel="stylesheet" href="{% static_versioned 'attachments/css/attachment_panel.css' %}">
 <style>
 .source-row {
     display: none;
@@ -350,10 +350,10 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'attachments/js/attachment_panel.js' %}?v=20261222"></script>
-<script src="{% static 'procurement/js/procurement_attachment.js' %}?v=20261222"></script>
-<script src="{% static 'procurement/js/procurement_plan.js' %}"></script>
-<script src="{% static 'procurement/js/procurement_plan_actions.js' %}?v=20261214"></script>
+<script src="{% static_versioned 'attachments/js/attachment_panel.js' %}"></script>
+<script src="{% static_versioned 'procurement/js/procurement_attachment.js' %}"></script>
+<script src="{% static_versioned 'procurement/js/procurement_plan.js' %}"></script>
+<script src="{% static_versioned 'procurement/js/procurement_plan_actions.js' %}"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     if (typeof initProcurementActions === 'function') {

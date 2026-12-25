@@ -1,5 +1,5 @@
 {% extends "core/base.html" %}
-{% load static %}
+{% load static static_tags %}
 {% load material_tags %}
 
 {% block title %}需求计划{% endblock %}
@@ -418,8 +418,8 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/column_filter.js' %}?v=20261225a"></script>
-<script src="{% static 'js/cascading_filter.js' %}?v=20261222"></script>
+<script src="{% static_versioned 'js/column_filter.js' %}"></script>
+<script src="{% static_versioned 'js/cascading_filter.js' %}"></script>
 <script>
 function applyFilters() {
     var params = new URLSearchParams();

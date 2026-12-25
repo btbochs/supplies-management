@@ -1,5 +1,5 @@
 {% extends "core/base.html" %}
-{% load static %}
+{% load static static_tags %}
 {% load material_tags %}
 
 {% block title %}{% if is_add_mode %}追加来源{% else %}选择需求明细{% endif %} - 采购计划{% endblock %}
@@ -316,8 +316,8 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/column_filter.js' %}?v=20261225a"></script>
-<script src="{% static 'procurement/js/select_demands_filter.js' %}?v=20261219"></script>
+<script src="{% static_versioned 'js/column_filter.js' %}"></script>
+<script src="{% static_versioned 'procurement/js/select_demands_filter.js' %}"></script>
 <script>
 (function() {
     var container = document.body;

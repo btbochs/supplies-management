@@ -1,5 +1,5 @@
 {% extends "core/base.html" %}
-{% load static %}
+{% load static static_tags %}
 {% load material_tags %}
 
 {% block title %}预览导入数据{% endblock %}
@@ -246,6 +246,6 @@
         hasDuplicate: {% if duplicate %}true{% else %}false{% endif %},
     };
 </script>
-<script src="{% static 'js/material_format.js' %}?v=20261225"></script>
-<script src="{% static 'planning/js/import_preview.js' %}?v=20261225"></script>
+<script src="{% static_versioned 'js/material_format.js' %}"></script>
+<script src="{% static_versioned 'planning/js/import_preview.js' %}"></script>
 {% endblock %}

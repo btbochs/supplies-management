@@ -1,12 +1,12 @@
 {% extends "core/base.html" %}
-{% load static %}
+{% load static static_tags %}
 {% load attachment_tags %}
 {% load material_tags %}
 
 {% block title %}{% if is_new %}新建需求计划{% else %}编辑需求计划 {{ plan.plan_no }}{% endif %}{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'attachments/css/attachment_panel.css' %}">
+<link rel="stylesheet" href="{% static_versioned 'attachments/css/attachment_panel.css' %}">
 <style>
     .detail-table-container {
         overflow-x: auto;
@@ -455,11 +455,11 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'planning/js/row_operations.js' %}?v=20261108"></script>
-<script src="{% static 'planning/js/pressure_pipe.js' %}?v=20261108"></script>
-<script src="{% static 'planning/js/demand_plan.js' %}?v=20261202"></script>
-<script src="{% static 'js/material_format.js' %}?v=20261225"></script>
-<script src="{% static 'planning/js/material_search.js' %}?v=20261225"></script>
+<script src="{% static_versioned 'planning/js/row_operations.js' %}"></script>
+<script src="{% static_versioned 'planning/js/pressure_pipe.js' %}"></script>
+<script src="{% static_versioned 'planning/js/demand_plan.js' %}"></script>
+<script src="{% static_versioned 'js/material_format.js' %}"></script>
+<script src="{% static_versioned 'planning/js/material_search.js' %}"></script>
 <script>
 // 错误提示10秒后淡出
 (function() {

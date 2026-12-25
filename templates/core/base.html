@@ -1,4 +1,4 @@
-{% load static %}
+{% load static static_tags %}
 <!DOCTYPE html>
 <html lang="zh-hans">
 <head>
@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=1920">
     <title>{% block title %}物资管理系统{% endblock %}</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📦</text></svg>">
-    <link rel="stylesheet" href="{% static 'css/app.css' %}?v=20261213">
+    <link rel="stylesheet" href="{% static_versioned 'css/app.css' %}">
     {% block extra_css %}{% endblock %}
 </head>
 <body>
