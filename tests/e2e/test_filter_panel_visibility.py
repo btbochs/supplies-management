@@ -9,7 +9,7 @@ import re
 from decimal import Decimal
 
 import pytest
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Group, User
 from playwright.sync_api import Page
 
 from apps.core.models import Project, Supplier
@@ -29,38 +29,81 @@ TEST_PASSWORD = "e2e_test_pass_2026"
 
 @pytest.fixture
 def filter_panel_test_data(db):
-    """创建测试所需的筛选面板测试数据。"""
+    from apps.core.models import MaterialMaster, StandardReference
+    from apps.core.services.roles import ensure_roles
+
+    ensure_roles()
+
     project = Project.objects.create(
         project_name="筛选面板测试项目",
         project_code="FP",
         status="active",
     )
-    user = User.objects.create_user(username="fp_planner", password=TEST_PASSWORD)
-    supplier = Supplier.objects.create(supplier_name="测试供应商")
+
+    user = User.objects.create_user(
+        username="fp_planner",
+        password=TEST_PASSWORD,
+        is_staff=True,
+    )
+    user.groups.add(Group.objects.get(name="计划员"))
+
+    supplier = Supplier.objects.create(
+        supplier_name="测试供应商",
+        contact_person="张经理",
+        contact_phone="13800001111",
+    )
+
+    std = StandardReference.objects.create(
+        standard_no="GB/T 700-2006",
+        standard_name="碳素结构钢",
+        standard_family_code="GB 700",
+    )
+
+    mat1 = MaterialMaster(
+        name="测试物料1",
+        spec_model="规格1",
+        material_texture="Q235",
+        standard_reference=std,
+        base_unit="吨",
+    )
+    mat1.save()
+
+    mat2 = MaterialMaster(
+        name="测试物料2",
+        spec_model="规格2",
+        material_texture="Q235",
+        standard_reference=std,
+        base_unit="吨",
+    )
+    mat2.save()
 
     plan1 = ProcurementPlan.objects.create(
         project=project,
-        plan_no="PP2026001",
         created_by=user,
     )
     plan2 = ProcurementPlan.objects.create(
         project=project,
-        plan_no="PP2026002",
         created_by=user,
     )
 
     ProcurementPlanItem.objects.create(
-        plan=plan1,
+        procurement_plan=plan1,
         line_no=1,
-        material_desc="测试物料1",
-        qty=Decimal("100"),
+        material=mat1,
+        discipline="civil",
+        qty_needed_total=Decimal("100"),
+        qty_from_stock=Decimal("0"),
+        qty_to_purchase=Decimal("100"),
         unit="吨",
     )
     ProcurementPlanItem.objects.create(
-        plan=plan2,
+        procurement_plan=plan2,
         line_no=1,
-        material_desc="测试物料2",
-        qty=Decimal("200"),
+        material=mat2,
+        discipline="civil",
+        qty_needed_total=Decimal("200"),
+        qty_from_stock=Decimal("0"),
+        qty_to_purchase=Decimal("200"),
         unit="吨",
     )
 
@@ -68,10 +111,10 @@ def filter_panel_test_data(db):
         project=project,
         contract_no="C2026001",
         supplier=supplier,
-        contract_type=ContractType.PURCHASE,
-        pricing_method=PricingMethod.FIXED_PRICE,
-        procurement_source=ProcurementSource.COMPETITIVE,
-        total_amount=Decimal("100000"),
+        contract_type=ContractType.NORMAL,
+        pricing_method=PricingMethod.FIXED_UNIT,
+        procurement_source=ProcurementSource.COMPANY_CENTRALIZED,
+        contract_subject="测试合同",
         created_by=user,
     )
 
@@ -83,7 +126,6 @@ def filter_panel_test_data(db):
 
 
 def _login_planner(page: Page, live_server, username="fp_planner"):
-    """登录计划员账号并选择项目。"""
     page.goto(f"{live_server.url}/admin/login/?next=/planning/demand-plan/")
     page.fill("#id_username", username)
     page.fill("#id_password", TEST_PASSWORD)
