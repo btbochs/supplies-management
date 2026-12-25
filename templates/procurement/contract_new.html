@@ -239,6 +239,8 @@
             <th style="width:100px;">不含税金额</th>
             <th style="width:90px;">税额</th>
             <th style="width:100px;">含税金额</th>
+            <th style="width:100px;">采购计划编号</th>
+            <th style="width:110px;">采购计划集团编号</th>
             <th style="width:120px;">超量提示</th>
             <th style="width:40px;">操作</th>
           </tr>
@@ -250,7 +252,7 @@
             <td id="totalExclTax" style="text-align:right;">0.00</td>
             <td id="totalTax" style="text-align:right;">0.00</td>
             <td id="totalInclTax" style="text-align:right;">0.00</td>
-            <td colspan="2"></td>
+            <td colspan="4"></td>
           </tr>
         </tfoot>
       </table>
@@ -290,10 +292,10 @@ window.__TAX_RATE_CHOICES = [
   {% endfor %}
 ];
 </script>
-<script src="{% static 'js/column_filter.js' %}?v=20261225"></script>
+<script src="{% static 'js/column_filter.js' %}?v=20261225a"></script>
 <script src="{% static 'js/material_format.js' %}?v=20261225"></script>
 <script src="{% static 'procurement/js/select_demands_filter.js' %}?v=20261225"></script>
-<script src="{% static 'procurement/js/contract_new.js' %}?v=20261225"></script>
+<script src="{% static 'procurement/js/contract_new.js' %}?v=20261225a"></script>
 <script>
 (function() {
     var container = document.querySelector('.plan-select-panel');

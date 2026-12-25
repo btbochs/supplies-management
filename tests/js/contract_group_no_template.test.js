@@ -84,11 +84,25 @@ describe("合同详情页模板 - 采购计划集团编号显示（红灯检查�
     );
   });
 
-  it("集团编号为空时应灰字显示系统计划编号", () => {
+  it("明细表应同时包含采购计划编号和采购计划集团编号两列", () => {
     assert.ok(
-      detailTemplateCode.indexOf("color:#999") !== -1 ||
-        detailTemplateCode.indexOf("color: #999") !== -1,
-      "应有灰色（#999）样式用于无集团编号时的 fallback 显示"
+      detailTemplateCode.indexOf("采购计划编号") !== -1,
+      "合同详情明细表应有'采购计划编号'列头"
+    );
+    assert.ok(
+      detailTemplateCode.indexOf("采购计划集团编号") !== -1,
+      "合同详情明细表应有'采购计划集团编号'列头"
+    );
+  });
+
+  it("集团编号为空时应显示—而非灰字 fallback", () => {
+    assert.ok(
+      detailTemplateCode.indexOf("—") !== -1,
+      "集团编号为空时应显示'—'"
+    );
+    assert.ok(
+      detailTemplateCode.indexOf("无采购计划") !== -1,
+      "无采购计划时应显示'无采购计划'"
     );
   });
 });

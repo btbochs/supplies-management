@@ -178,7 +178,10 @@
       unitPriceInclTax: "",
       taxRate: defaultTaxRate,
       remark: "",
-      isNoPlan: false
+      isNoPlan: false,
+      planNo: tr.dataset.planNo || "",
+      groupSystemNo: tr.dataset.groupSystemNo || "",
+      isNew: !!window.__IS_EDIT
     };
     contractItems.push(item);
     renderItemRow(item);
@@ -190,8 +193,11 @@
     if (!tbody) return;
     var tr = document.createElement("tr");
     tr.id = "citem-" + item.idx;
+    var newBadge = item.isNew ? ' <span style="background:#e8f5e9;color:#2e7d32;font-size:11px;padding:1px 6px;border-radius:3px;margin-left:4px;">新增</span>' : '';
+    var planNoText = item.isNoPlan ? '无采购计划' : (item.planNo || '—');
+    var groupNoText = item.groupSystemNo || '—';
     tr.innerHTML =
-      '<td>' + (contractItems.length) + '</td>' +
+      '<td>' + (contractItems.length) + newBadge + '</td>' +
       '<td class="text-left">' + escHtml(item.materialText) + (item.isNoPlan ? ' <span style="color:#999;">(无采购计划)</span>' : '') + '</td>' +
       '<td>' + escHtml(disciplineMap[item.discipline] || item.discipline) + '</td>' +
       '<td>' + escHtml(item.unit) + '</td>' +
@@ -204,6 +210,8 @@
       '<td class="calc-excl" style="text-align:right;">0.00</td>' +
       '<td class="calc-tax" style="text-align:right;">0.00</td>' +
       '<td class="calc-incl" style="text-align:right;">0.00</td>' +
+      '<td style="font-size:12px;">' + escHtml(planNoText) + '</td>' +
+      '<td style="font-size:12px;">' + escHtml(groupNoText) + '</td>' +
       '<td class="excess-hint"></td>' +
       '<td><button type="button" class="btn btn-sm" style="color:#c0392b;" data-remove="' + item.idx + '">×</button></td>';
     tbody.appendChild(tr);
@@ -482,7 +490,10 @@
       unitPriceInclTax: "",
       taxRate: defaultTaxRate,
       remark: "",
-      isNoPlan: true
+      isNoPlan: true,
+      planNo: "",
+      groupSystemNo: "",
+      isNew: !!window.__IS_EDIT
     };
     contractItems.push(item);
     renderNoPlanItemRow(item);
@@ -494,8 +505,9 @@
     if (!tbody) return;
     var tr = document.createElement("tr");
     tr.id = "citem-" + item.idx;
+    var newBadge = item.isNew ? ' <span style="background:#e8f5e9;color:#2e7d32;font-size:11px;padding:1px 6px;border-radius:3px;margin-left:4px;">新增</span>' : '';
     tr.innerHTML =
-      '<td>' + (contractItems.length) + '</td>' +
+      '<td>' + (contractItems.length) + newBadge + '</td>' +
       '<td class="text-left material-search-box">' +
         '<input type="text" placeholder="搜索物资..." data-field="material_search" data-idx="' + item.idx + '" style="width:100%;">' +
         '<div class="material-search-results" id="search-results-' + item.idx + '"></div>' +
@@ -513,6 +525,8 @@
       '<td class="calc-excl" style="text-align:right;">0.00</td>' +
       '<td class="calc-tax" style="text-align:right;">0.00</td>' +
       '<td class="calc-incl" style="text-align:right;">0.00</td>' +
+      '<td style="font-size:12px;color:#999;">无采购计划</td>' +
+      '<td style="font-size:12px;color:#999;">—</td>' +
       '<td class="excess-hint"></td>' +
       '<td><button type="button" class="btn btn-sm" style="color:#c0392b;" data-remove="' + item.idx + '">×</button></td>';
     tbody.appendChild(tr);

@@ -623,8 +623,10 @@ def contract_edit(request: HttpRequest, pk: int) -> HttpResponse:
     for item in items:
         plan_item_id = item.procurement_plan_item_id
         group_system_no = ""
+        plan_no = ""
         if item.procurement_plan_item and item.procurement_plan_item.procurement_plan:
             group_system_no = item.procurement_plan_item.procurement_plan.group_system_no
+            plan_no = item.procurement_plan_item.procurement_plan.plan_no
 
         material_text = format_material_display(item.material)
 
@@ -641,6 +643,7 @@ def contract_edit(request: HttpRequest, pk: int) -> HttpResponse:
                 "tax_rate": str(item.tax_rate),
                 "remark": item.remark,
                 "group_system_no": group_system_no,
+                "plan_no": plan_no,
             }
         )
 
@@ -773,8 +776,10 @@ def _render_edit_error(request, contract, error, header=None, items_data=None):
 
     for item in items:
         group_system_no = ""
+        plan_no = ""
         if item.procurement_plan_item and item.procurement_plan_item.procurement_plan:
             group_system_no = item.procurement_plan_item.procurement_plan.group_system_no
+            plan_no = item.procurement_plan_item.procurement_plan.plan_no
         existing_items.append(
             {
                 "item_id": item.pk,
@@ -788,6 +793,7 @@ def _render_edit_error(request, contract, error, header=None, items_data=None):
                 "tax_rate": str(item.tax_rate),
                 "remark": item.remark,
                 "group_system_no": group_system_no,
+                "plan_no": plan_no,
             }
         )
 

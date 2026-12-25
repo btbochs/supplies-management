@@ -262,6 +262,8 @@
             <th style="width:100px;">不含税金额</th>
             <th style="width:90px;">税额</th>
             <th style="width:100px;">含税金额</th>
+            <th style="width:100px;">采购计划编号</th>
+            <th style="width:110px;">采购计划集团编号</th>
             <th style="width:120px;">超量提示</th>
             <th style="width:40px;">操作</th>
           </tr>
@@ -273,7 +275,7 @@
             <td id="totalExclTax" style="text-align:right;">0.00</td>
             <td id="totalTax" style="text-align:right;">0.00</td>
             <td id="totalInclTax" style="text-align:right;">0.00</td>
-            <td colspan="2"></td>
+            <td colspan="4"></td>
           </tr>
         </tfoot>
       </table>
@@ -319,10 +321,10 @@ window.__REFERENCED = {% if referenced %}true{% else %}false{% endif %};
 window.__EXISTING_ITEMS = {{ existing_items|safe }};
 </script>
 {% if not referenced %}
-<script src="{% static 'js/column_filter.js' %}?v=20261225"></script>
+<script src="{% static 'js/column_filter.js' %}?v=20261225a"></script>
 <script src="{% static 'js/material_format.js' %}?v=20261225"></script>
 <script src="{% static 'procurement/js/select_demands_filter.js' %}?v=20261225"></script>
-<script src="{% static 'procurement/js/contract_new.js' %}?v=20261225"></script>
+<script src="{% static 'procurement/js/contract_new.js' %}?v=20261225a"></script>
 <script>
 (function() {
     var container = document.querySelector('.plan-select-panel');
@@ -383,6 +385,9 @@ window.__EXISTING_ITEMS = {{ existing_items|safe }};
           item.unitPriceInclTax = ei.unit_price_incl_tax;
           item.taxRate = ei.tax_rate;
           item.remark = ei.remark || "";
+          item.isNew = false;
+          var badge = document.querySelector('#citem-' + item.idx + ' td:first-child span');
+          if (badge) badge.remove();
           var tr = document.getElementById("citem-" + item.idx);
           if (tr) {
             var qtyInput = tr.querySelector('[data-field="qty"]');
@@ -407,7 +412,10 @@ window.__EXISTING_ITEMS = {{ existing_items|safe }};
           unitPriceInclTax: ei.unit_price_incl_tax,
           taxRate: ei.tax_rate,
           remark: ei.remark || "",
-          isNoPlan: true
+          isNoPlan: true,
+          planNo: ei.plan_no || "",
+          groupSystemNo: ei.group_system_no || "",
+          isNew: false
         };
         contractItems.push(newItem);
         var tbody = document.getElementById("contractItemsBody");
@@ -426,6 +434,8 @@ window.__EXISTING_ITEMS = {{ existing_items|safe }};
           '<td class="calc-excl" style="text-align:right;">0.00</td>' +
           '<td class="calc-tax" style="text-align:right;">0.00</td>' +
           '<td class="calc-incl" style="text-align:right;">0.00</td>' +
+          '<td style="font-size:12px;color:#999;">无采购计划</td>' +
+          '<td style="font-size:12px;color:#999;">—</td>' +
           '<td class="excess-hint"></td>' +
           '<td><button type="button" class="btn btn-sm" style="color:#c0392b;" data-remove="' + idx + '">×</button></td>';
         if (tbody) tbody.appendChild(tr2);
@@ -556,7 +566,9 @@ window.__EXISTING_ITEMS = {{ existing_items|safe }};
         unitPriceInclTax: ei.unit_price_incl_tax,
         taxRate: ei.tax_rate,
         remark: ei.remark || "",
-        isNoPlan: !ei.procurement_plan_item_id
+        isNoPlan: !ei.procurement_plan_item_id,
+        planNo: ei.plan_no || "",
+        groupSystemNo: ei.group_system_no || ""
       };
       contractItems.push(item);
       renderReadOnlyRow(item);
@@ -570,6 +582,8 @@ window.__EXISTING_ITEMS = {{ existing_items|safe }};
     if (!tbody) return;
     var tr = document.createElement("tr");
     tr.id = "citem-" + item.idx;
+    var planNoText = item.isNoPlan ? '无采购计划' : (item.planNo || '—');
+    var groupNoText = item.groupSystemNo || '—';
     tr.innerHTML =
       '<td>' + (contractItems.length) + '</td>' +
       '<td class="text-left">' + escHtml(item.materialText) + (item.isNoPlan ? ' <span style="color:#999;">(无采购计划)</span>' : '') + '</td>' +
@@ -582,6 +596,8 @@ window.__EXISTING_ITEMS = {{ existing_items|safe }};
       '<td class="calc-excl" style="text-align:right;">0.00</td>' +
       '<td class="calc-tax" style="text-align:right;">0.00</td>' +
       '<td class="calc-incl" style="text-align:right;">0.00</td>' +
+      '<td style="font-size:12px;">' + escHtml(planNoText) + '</td>' +
+      '<td style="font-size:12px;">' + escHtml(groupNoText) + '</td>' +
       '<td class="excess-hint"></td>' +
       '<td>—</td>';
     tbody.appendChild(tr);
