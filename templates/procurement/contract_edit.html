@@ -374,10 +374,11 @@ window.__EXISTING_ITEMS = {{ existing_items|safe }};
         var cb = document.querySelector('.plan-item-check[value="' + ei.procurement_plan_item_id + '"]');
         if (cb && !cb.checked) {
           cb.checked = true;
-          cb.dispatchEvent(new Event("change"));
+          cb.dispatchEvent(new Event("change", {bubbles: true}));
         }
         var item = contractItems.find(function(ci) { return ci.planItemId === String(ei.procurement_plan_item_id); });
         if (item) {
+          item.itemId = ei.item_id;
           item.contractedQty = ei.contracted_qty;
           item.unitPriceInclTax = ei.unit_price_incl_tax;
           item.taxRate = ei.tax_rate;
@@ -396,6 +397,7 @@ window.__EXISTING_ITEMS = {{ existing_items|safe }};
         var idx = contractItems.length > 0 ? Math.max.apply(null, contractItems.map(function(c) { return c.idx; })) + 1 : 0;
         var newItem = {
           idx: idx,
+          itemId: ei.item_id,
           planItemId: null,
           materialText: ei.material_text,
           materialId: String(ei.material_id || ""),
@@ -544,6 +546,7 @@ window.__EXISTING_ITEMS = {{ existing_items|safe }};
       var idx = nextItemIdx++;
       var item = {
         idx: idx,
+        itemId: ei.item_id,
         planItemId: ei.procurement_plan_item_id ? String(ei.procurement_plan_item_id) : null,
         materialText: ei.material_text,
         materialId: String(ei.material_id || ""),
@@ -615,13 +618,14 @@ window.__EXISTING_ITEMS = {{ existing_items|safe }};
       if (!itemsJson || !confirmedField) return;
 
       try {
-        var data = contractItems.map(function(item) {
+        var data = contractItems.map(function (item) {
           var obj = {
             contracted_qty: item.contractedQty,
             unit_price_incl_tax: item.unitPriceInclTax,
             tax_rate: item.taxRate,
             remark: item.remark || ""
           };
+          if (item.itemId) obj.item_id = item.itemId;
           if (item.planItemId) {
             obj.procurement_plan_item_id = item.planItemId;
           } else {

@@ -211,8 +211,11 @@ def contract_new(request: HttpRequest) -> HttpResponse:
     return render(request, "procurement/contract_new.html", context)
 
 
-def _get_available_plan_items(project):
-    """获取当前项目可被采购的计划明细（已上报/已完成，待采购数量 > 0）。"""
+def _get_available_plan_items(project, exclude_contract=None):
+    """获取当前项目可被采购的计划明细（已上报/已完成，待采购数量 > 0）。
+
+    exclude_contract: 编辑时传入当前合同，排除本合同已采购数量。
+    """
     valid_statuses = [ProcurementPlanStatus.REPORTED, ProcurementPlanStatus.COMPLETED]
     plan_items = (
         ProcurementPlanItem.objects.filter(
@@ -229,10 +232,10 @@ def _get_available_plan_items(project):
 
     result = []
     for item in plan_items:
-        pending = get_pending_purchase_qty(item)
+        pending = get_pending_purchase_qty(item, exclude_contract=exclude_contract)
         if pending <= 0:
             continue
-        purchased = get_purchased_qty(item)
+        purchased = get_purchased_qty(item, exclude_contract=exclude_contract)
         existing_source = get_item_procurement_source(item)
         demand_plan_nos = list(
             item.demand_links.values_list("demand_plan_item__demand_plan__plan_no", flat=True).distinct()
@@ -333,6 +336,13 @@ def _parse_items(request: HttpRequest) -> list[dict]:
         from apps.core.services.tax_rate import get_default_tax_rate
 
         item_data = {"line_no": i, "tax_rate": Decimal(str(raw.get("tax_rate", get_default_tax_rate())))}
+
+        item_id = raw.get("item_id")
+        if item_id:
+            import contextlib
+
+            with contextlib.suppress(ValueError, TypeError):
+                item_data["item_id"] = int(item_id)
 
         qty_str = raw.get("contracted_qty", "")
         if not qty_str:
@@ -598,7 +608,7 @@ def contract_edit(request: HttpRequest, pk: int) -> HttpResponse:
         return _handle_contract_edit_save(request, contract, referenced)
 
     suppliers = Supplier.objects.filter(status="qualified").order_by("supplier_name")
-    plan_items = _get_available_plan_items(project) if project else []
+    plan_items = _get_available_plan_items(project, exclude_contract=contract) if project else []
 
     items = contract.items.select_related(
         "material",
@@ -607,17 +617,23 @@ def contract_edit(request: HttpRequest, pk: int) -> HttpResponse:
         "procurement_plan_item__procurement_plan",
     ).order_by("line_no")
 
+    from apps.core.utils import format_material_display
+
     existing_items = []
     for item in items:
         plan_item_id = item.procurement_plan_item_id
         group_system_no = ""
         if item.procurement_plan_item and item.procurement_plan_item.procurement_plan:
             group_system_no = item.procurement_plan_item.procurement_plan.group_system_no
+
+        material_text = format_material_display(item.material)
+
         existing_items.append(
             {
+                "item_id": item.pk,
                 "procurement_plan_item_id": plan_item_id,
                 "material_id": item.material_id,
-                "material_text": str(item.material),
+                "material_text": material_text,
                 "discipline": item.discipline,
                 "unit": item.unit,
                 "contracted_qty": str(item.contracted_qty),
@@ -668,7 +684,7 @@ def contract_edit(request: HttpRequest, pk: int) -> HttpResponse:
         "is_edit": True,
         "referenced": referenced,
         "header": header,
-        "existing_items": existing_items,
+        "existing_items": json.dumps(existing_items),
         "updated_at": str(contract.updated_at),
     }
     return render(request, "procurement/contract_edit.html", context)
@@ -734,7 +750,7 @@ def _handle_contract_edit_save(request: HttpRequest, contract, referenced: bool)
 def _render_edit_error(request, contract, error, header=None, items_data=None):
     suppliers = Supplier.objects.filter(status="qualified").order_by("supplier_name")
     project = get_current_project(request)
-    plan_items = _get_available_plan_items(project) if project else []
+    plan_items = _get_available_plan_items(project, exclude_contract=contract) if project else []
 
     from apps.core.services.tax_rate import get_all_tax_rates
 
@@ -745,6 +761,35 @@ def _render_edit_error(request, contract, error, header=None, items_data=None):
         rate_str = str(rate.rate)
         if rate_str not in existing_rates:
             tax_rate_choices.append((rate_str, f"{rate_str}%"))
+
+    existing_items = []
+    items = contract.items.select_related(
+        "material",
+        "material__standard_reference",
+        "procurement_plan_item",
+        "procurement_plan_item__procurement_plan",
+    ).order_by("line_no")
+    from apps.core.utils import format_material_display
+
+    for item in items:
+        group_system_no = ""
+        if item.procurement_plan_item and item.procurement_plan_item.procurement_plan:
+            group_system_no = item.procurement_plan_item.procurement_plan.group_system_no
+        existing_items.append(
+            {
+                "item_id": item.pk,
+                "procurement_plan_item_id": item.procurement_plan_item_id,
+                "material_id": item.material_id,
+                "material_text": format_material_display(item.material),
+                "discipline": item.discipline,
+                "unit": item.unit,
+                "contracted_qty": str(item.contracted_qty),
+                "unit_price_incl_tax": str(item.unit_price_incl_tax) if item.unit_price_incl_tax else "",
+                "tax_rate": str(item.tax_rate),
+                "remark": item.remark,
+                "group_system_no": group_system_no,
+            }
+        )
 
     context = {
         "contract": contract,
@@ -759,7 +804,7 @@ def _render_edit_error(request, contract, error, header=None, items_data=None):
         "referenced": is_contract_referenced_by_receipt(contract),
         "error": error,
         "header": header or {},
-        "existing_items": [],
+        "existing_items": json.dumps(existing_items),
         "updated_at": str(contract.updated_at),
     }
     return render(request, "procurement/contract_edit.html", context)

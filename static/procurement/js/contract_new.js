@@ -445,6 +445,7 @@
           tax_rate: item.taxRate,
           remark: item.remark || ""
         };
+        if (item.itemId) obj.item_id = item.itemId;
         if (item.planItemId) {
           obj.procurement_plan_item_id = item.planItemId;
         } else {

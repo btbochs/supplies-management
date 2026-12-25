@@ -48,8 +48,8 @@ def get_purchased_qty(plan_item: ProcurementPlanItem, exclude_contract=None) -> 
     return total or Decimal("0")
 
 
-def get_pending_purchase_qty(plan_item: ProcurementPlanItem) -> Decimal:
-    purchased = get_purchased_qty(plan_item)
+def get_pending_purchase_qty(plan_item: ProcurementPlanItem, exclude_contract=None) -> Decimal:
+    purchased = get_purchased_qty(plan_item, exclude_contract=exclude_contract)
     pending = plan_item.qty_to_purchase - purchased
     return max(Decimal("0"), pending)
 
@@ -423,9 +423,14 @@ def update_contract(
     if remark is not None:
         contract.remark = remark
 
-    contract.items.all().delete()
+    existing_map = {item.pk: item for item in contract.items.all()}
+    existing_by_plan = {}
+    for item in contract.items.all():
+        if item.procurement_plan_item_id is not None:
+            existing_by_plan[item.procurement_plan_item_id] = item
+    keep_ids = set()
+
     for line_no, item_data in enumerate(items_data, start=1):
-        plan_item = item_data.get("procurement_plan_item")
         qty = Decimal(str(item_data["contracted_qty"]))
         if qty <= 0:
             raise ContractError(f"第 {line_no} 行合同数量必须大于 0")
@@ -441,6 +446,7 @@ def update_contract(
             price_excl = round6(Decimal(str(price_excl)))
             price_incl = round2(price_excl * (1 + tax_rate / Decimal("100")))
 
+        plan_item = item_data.get("procurement_plan_item")
         if plan_item:
             material = plan_item.material
             discipline = plan_item.discipline
@@ -450,19 +456,45 @@ def update_contract(
             discipline = item_data["discipline"]
             unit = item_data["unit"]
 
-        ProcurementContractItem.objects.create(
-            contract=contract,
-            procurement_plan_item=plan_item,
-            line_no=line_no,
-            material=material,
-            discipline=discipline,
-            contracted_qty=qty,
-            unit=unit,
-            unit_price_excl_tax=price_excl,
-            unit_price_incl_tax=price_incl,
-            tax_rate=tax_rate,
-            remark=item_data.get("remark", ""),
-        )
+        ci = None
+        item_id = item_data.get("item_id")
+        if item_id and item_id in existing_map:
+            ci = existing_map[item_id]
+        elif plan_item and plan_item.pk in existing_by_plan:
+            ci = existing_by_plan[plan_item.pk]
+
+        if ci is not None:
+            ci.procurement_plan_item = plan_item
+            ci.line_no = line_no
+            ci.material = material
+            ci.discipline = discipline
+            ci.contracted_qty = qty
+            ci.unit = unit
+            ci.unit_price_excl_tax = price_excl
+            ci.unit_price_incl_tax = price_incl
+            ci.tax_rate = tax_rate
+            ci.remark = item_data.get("remark", "")
+            ci.save()
+            keep_ids.add(ci.pk)
+        else:
+            new_item = ProcurementContractItem.objects.create(
+                contract=contract,
+                procurement_plan_item=plan_item,
+                line_no=line_no,
+                material=material,
+                discipline=discipline,
+                contracted_qty=qty,
+                unit=unit,
+                unit_price_excl_tax=price_excl,
+                unit_price_incl_tax=price_incl,
+                tax_rate=tax_rate,
+                remark=item_data.get("remark", ""),
+            )
+            keep_ids.add(new_item.pk)
+
+    to_delete = [item for item in existing_map.values() if item.pk not in keep_ids]
+    for item in to_delete:
+        item.delete()
 
     contract.save()
     return contract
