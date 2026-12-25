@@ -313,6 +313,7 @@ class ProcurementContract(models.Model):
         related_name="+",
     )
     voided_at = models.DateTimeField("作废时间", null=True, blank=True)
+    updated_at = models.DateTimeField("更新时间", auto_now=True)
 
     class Meta:
         verbose_name = "采购合同"

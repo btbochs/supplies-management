@@ -318,9 +318,34 @@ def update_contract(
     group_system_purchase_no=None,
     remark=None,
     confirmed=False,
+    expected_updated_at=None,
 ) -> ProcurementContract:
     if contract.is_voided:
         raise ContractError("已作废的合同不能修改")
+
+    fresh = ProcurementContract.objects.select_for_update().get(pk=contract.pk)
+    if expected_updated_at is not None and fresh.updated_at != expected_updated_at:
+        raise ContractError("该合同已被他人修改，请刷新后重试")
+
+    referenced = is_contract_referenced_by_receipt(fresh)
+    if referenced:
+        allowed_fields = {"contract_no", "sign_date", "remark"}
+        all_params = {
+            "contract_type": contract_type,
+            "supplier": supplier,
+            "procurement_source": procurement_source,
+            "contract_subject": contract_subject,
+            "pricing_method": pricing_method,
+            "entrust_info": entrust_info,
+            "contract_amount": contract_amount,
+            "contact_person": contact_person,
+            "contact_phone": contact_phone,
+            "payment_method": payment_method,
+            "group_system_purchase_no": group_system_purchase_no,
+        }
+        for name, val in all_params.items():
+            if val is not None and name not in allowed_fields:
+                raise ContractError("该合同已被收料引用，只能修改合同号、签订日期、备注")
 
     if pricing_method == PricingMethod.FIXED_TOTAL and contract_amount is None:
         raise ContractError("固定总价合同的合同金额必填")

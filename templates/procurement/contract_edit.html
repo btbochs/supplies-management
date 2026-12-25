@@ -1,0 +1,647 @@
+{% extends "core/base.html" %}
+{% load static %}
+{% load material_tags %}
+{% block title %}修改采购合同{% endblock %}
+{% block extra_css %}
+<style>
+.contract-form{display:flex;flex-direction:column;gap:20px;}
+.form-section{background:#fff;border:1px solid #ddd;border-radius:4px;padding:16px;}
+.form-section h3{margin:0 0 12px;font-size:15px;color:#1a5276;border-bottom:2px solid #1a5276;padding-bottom:6px;}
+.form-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 16px;}
+.form-field{display:flex;flex-direction:column;}
+.form-field label{font-size:13px;color:#555;margin-bottom:3px;font-weight:500;}
+.form-field input,.form-field select,.form-field textarea{padding:6px 8px;border:1px solid #ccc;border-radius:3px;font-size:13px;}
+.form-field input:disabled,.form-field select:disabled,.form-field textarea:disabled{background:#f5f5f5;color:#888;cursor:not-allowed;}
+.form-field.full-width{grid-column:span 4;}
+.form-field.half-width{grid-column:span 2;}
+.plan-items-table{width:100%;border-collapse:collapse;font-size:13px;}
+.plan-items-table th{background:#f5f5f5;padding:6px 8px;text-align:left;border:1px solid #ddd;white-space:nowrap;}
+.plan-items-table td{padding:5px 8px;border:1px solid #ddd;}
+.plan-items-table tr.disabled-row{background:#f9f9f9;color:#999;}
+.plan-items-table tr.disabled-row input[type=checkbox]{pointer-events:none;}
+.items-table{width:100%;border-collapse:collapse;font-size:13px;}
+.items-table th{background:#f5f5f5;padding:6px 8px;text-align:center;border:1px solid #ddd;white-space:nowrap;}
+.items-table td{padding:4px 6px;border:1px solid #ddd;text-align:center;}
+.items-table input,.items-table select{width:100%;padding:4px;border:1px solid #ccc;border-radius:2px;font-size:13px;text-align:right;}
+.items-table input:disabled,.items-table select:disabled{background:#f5f5f5;color:#888;cursor:not-allowed;}
+.items-table .text-left{text-align:left;}
+.items-table input[type=number]{text-align:right;}
+.excess-warning{color:#e67e22;font-size:12px;font-weight:bold;}
+.amount-diff{color:#c0392b;font-size:12px;}
+.totals-row td{font-weight:bold;background:#f0f7ff;}
+.btn-bar{display:flex;gap:10px;align-items:center;padding:12px 0;}
+.error-box{background:#fef0f0;border:1px solid #f5c6cb;color:#721c24;padding:10px;border-radius:4px;margin-bottom:12px;}
+.plan-select-panel{max-height:400px;overflow-y:auto;border:1px solid #ddd;border-radius:4px;position:relative;}
+.plan-select-panel .filter-icon{display:inline-block;width:16px;height:16px;margin-left:4px;cursor:pointer;vertical-align:middle;opacity:0.5;transition:opacity 0.2s;}
+.plan-select-panel .filter-icon:hover,.plan-select-panel .filter-icon.active{opacity:1;}
+.plan-select-panel .filter-icon svg{width:16px;height:16px;}
+.plan-select-panel .filter-panel{position:fixed;background:#fff;border:1px solid #ddd;border-radius:4px;box-shadow:0 2px 8px rgba(0,0,0,0.15);padding:12px;min-width:220px;z-index:1000;display:none;}
+.plan-select-panel .filter-panel h4{margin:0 0 8px 0;font-size:14px;font-weight:600;}
+.plan-select-panel .filter-panel input[type="text"]{width:100%;padding:6px 8px;border:1px solid #ddd;border-radius:4px;margin-bottom:8px;box-sizing:border-box;}
+.plan-select-panel .filter-panel-actions{display:flex;gap:8px;margin-bottom:8px;}
+.plan-select-panel .filter-panel-actions button{padding:4px 10px;border:1px solid #ddd;border-radius:4px;cursor:pointer;font-size:12px;background:#fff;}
+.plan-select-panel .filter-checkbox-list{max-height:200px;overflow-y:auto;margin-bottom:8px;}
+.plan-select-panel .filter-option{display:flex;align-items:center;gap:6px;padding:3px 0;font-size:13px;}
+.plan-select-panel .filter-option input[type="checkbox"]{flex-shrink:0;}
+.plan-select-panel .filter-option label{cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.plan-select-panel .filter-panel-buttons{display:flex;gap:8px;margin-top:8px;}
+.plan-select-panel .filter-panel-buttons button{flex:1;padding:6px 12px;border:1px solid #ddd;border-radius:4px;cursor:pointer;font-size:13px;}
+.plan-select-panel .filter-apply{background:#1a5276;color:#fff;border-color:#1a5276 !important;}
+.plan-select-panel .filter-clear{background:#fff;}
+.plan-items-table tr.plan-row{cursor:pointer;}
+.plan-items-table tr.plan-row.hidden-by-filter{display:none;}
+.material-search-box{position:relative;}
+.material-search-results{position:absolute;top:100%;left:0;right:0;background:#fff;border:1px solid #ddd;border-radius:0 0 4px 4px;max-height:200px;overflow-y:auto;z-index:100;display:none;}
+.material-search-results .search-item{padding:6px 8px;cursor:pointer;font-size:12px;}
+.material-search-results .search-item:hover{background:#e8f4fd;}
+.step-badge{display:inline-block;background:#1a5276;color:#fff;border-radius:50%;width:22px;height:22px;line-height:22px;text-align:center;font-size:12px;margin-right:6px;}
+.referenced-notice{background:#fff3cd;border:1px solid #ffc107;color:#856404;padding:10px;border-radius:4px;margin-bottom:12px;}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+  <h2 style="margin:0;">修改采购合同</h2>
+  <a href="{% url 'procurement:contract_detail' pk=contract.pk %}" class="btn btn-sm">返回详情</a>
+</div>
+
+{% if error %}
+<div class="error-box">{{ error }}</div>
+{% endif %}
+
+{% if referenced %}
+<div class="referenced-notice">该合同已被收料单引用，仅允许修改合同号、签订日期和备注。</div>
+{% endif %}
+
+<form method="post" action="{% url 'procurement:contract_edit' pk=contract.pk %}" id="contractForm">
+  {% csrf_token %}
+  <input type="hidden" name="items_json" id="itemsJson" value="[]">
+  <input type="hidden" name="confirmed" id="confirmedField" value="0">
+  <input type="hidden" name="expected_updated_at" value="{{ updated_at }}">
+
+  <div class="contract-form">
+    <div class="form-section">
+      <h3><span class="step-badge">1</span>合同头</h3>
+      <div class="form-grid">
+        <div class="form-field">
+          <label>采购来源 *</label>
+          <select name="procurement_source" id="procurementSource" required {% if referenced %}disabled{% endif %}>
+            <option value="">请选择</option>
+            {% for val, label in source_choices %}
+            <option value="{{ val }}" {% if header.procurement_source == val %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          {% if referenced %}<input type="hidden" name="procurement_source" value="{{ header.procurement_source }}">{% endif %}
+        </div>
+        <div class="form-field">
+          <label>供方 *</label>
+          <select name="supplier_id" id="supplierId" required {% if referenced %}disabled{% endif %}>
+            <option value="">请选择</option>
+            {% for s in suppliers %}
+            <option value="{{ s.pk }}" data-contact="{{ s.contact_person }}" data-phone="{{ s.contact_phone }}" {% if header.supplier_id == s.pk|stringformat:"d" %}selected{% endif %}>{{ s.supplier_name }}</option>
+            {% endfor %}
+          </select>
+          {% if referenced %}<input type="hidden" name="supplier_id" value="{{ header.supplier_id }}">{% endif %}
+        </div>
+        <div class="form-field">
+          <label>联系人</label>
+          <input type="text" name="contact_person" id="contactPerson" value="{{ header.contact_person|default:'' }}" maxlength="50" {% if referenced %}disabled{% endif %}>
+          {% if referenced %}<input type="hidden" name="contact_person" value="{{ header.contact_person|default:'' }}">{% endif %}
+        </div>
+        <div class="form-field">
+          <label>联系方式</label>
+          <input type="text" name="contact_phone" id="contactPhone" value="{{ header.contact_phone|default:'' }}" maxlength="50" {% if referenced %}disabled{% endif %}>
+          {% if referenced %}<input type="hidden" name="contact_phone" value="{{ header.contact_phone|default:'' }}">{% endif %}
+        </div>
+        <div class="form-field">
+          <label>合同类型 *</label>
+          <select name="contract_type" id="contractType" required {% if referenced %}disabled{% endif %}>
+            {% for val, label in contract_type_choices %}
+            <option value="{{ val }}" {% if header.contract_type == val %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          {% if referenced %}<input type="hidden" name="contract_type" value="{{ header.contract_type }}">{% endif %}
+        </div>
+        <div class="form-field">
+          <label>计价方式 *</label>
+          <select name="pricing_method" id="pricingMethod" required {% if referenced %}disabled{% endif %}>
+            {% for val, label in pricing_method_choices %}
+            <option value="{{ val }}" {% if header.pricing_method == val %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          {% if referenced %}<input type="hidden" name="pricing_method" value="{{ header.pricing_method }}">{% endif %}
+        </div>
+        <div class="form-field half-width">
+          <label>合同标的 *</label>
+          <input type="text" name="contract_subject" id="contractSubject" required value="{{ header.contract_subject|default:'' }}" maxlength="500" {% if referenced %}disabled{% endif %}>
+          {% if referenced %}<input type="hidden" name="contract_subject" value="{{ header.contract_subject|default:'' }}">{% endif %}
+        </div>
+        <div class="form-field">
+          <label>合同金额</label>
+          <input type="number" name="contract_amount" id="contractAmount" step="0.01" value="{{ header.contract_amount|default:'' }}" {% if referenced %}disabled{% endif %}>
+          {% if referenced %}<input type="hidden" name="contract_amount" value="{{ header.contract_amount|default:'' }}">{% endif %}
+        </div>
+        <div class="form-field">
+          <label>合同号（可后补）</label>
+          <input type="text" name="contract_no" value="{{ header.contract_no|default:'' }}" maxlength="200">
+        </div>
+        <div class="form-field">
+          <label>签订日期（可后补）</label>
+          <input type="date" name="sign_date" value="{{ header.sign_date|default:'' }}">
+        </div>
+        <div class="form-field">
+          <label>付款方式</label>
+          <input type="text" name="payment_method" value="{{ header.payment_method|default:'' }}" maxlength="200" {% if referenced %}disabled{% endif %}>
+          {% if referenced %}<input type="hidden" name="payment_method" value="{{ header.payment_method|default:'' }}">{% endif %}
+        </div>
+        <div class="form-field">
+          <label>集团系统采购编号</label>
+          <input type="text" name="group_system_purchase_no" value="{{ header.group_system_purchase_no|default:'' }}" maxlength="100" {% if referenced %}disabled{% endif %}>
+          {% if referenced %}<input type="hidden" name="group_system_purchase_no" value="{{ header.group_system_purchase_no|default:'' }}">{% endif %}
+        </div>
+        <div class="form-field" id="entrustField" style="display:none;">
+          <label>委托说明</label>
+          <input type="text" name="entrust_info" value="{{ header.entrust_info|default:'' }}" maxlength="500" {% if referenced %}disabled{% endif %}>
+          {% if referenced %}<input type="hidden" name="entrust_info" value="{{ header.entrust_info|default:'' }}">{% endif %}
+        </div>
+        <div class="form-field full-width">
+          <label>备注</label>
+          <textarea name="remark" rows="2">{{ header.remark|default:'' }}</textarea>
+        </div>
+      </div>
+    </div>
+
+    {% if not referenced %}
+    <div class="form-section">
+      <h3><span class="step-badge">2</span>选择采购计划明细</h3>
+      <div class="plan-select-panel">
+        <table class="plan-items-table" id="planItemsTable">
+          <thead>
+            <tr>
+              <th style="width:30px;"><input type="checkbox" id="selectAllPlanItems"></th>
+              <th>
+                采购计划编号
+                <span class="filter-icon" data-field="plan_no"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg></span>
+                <div class="filter-panel" data-filter-panel="plan_no">
+                  <h4>筛选采购计划编号</h4>
+                  <input type="text" class="filter-search" placeholder="搜索..." oninput="ColumnFilter.filterCheckboxOptions(this)">
+                  <div class="filter-panel-actions"><button type="button" onclick="ColumnFilter.selectAllCheckboxes(this.closest('.filter-panel'))">全选</button><button type="button" onclick="ColumnFilter.clearAllCheckboxes(this.closest('.filter-panel'))">清空</button></div>
+                  <div class="filter-checkbox-list"></div>
+                  <div class="filter-panel-buttons"><button class="filter-clear" type="button">清除</button><button class="filter-apply" type="button">应用</button></div>
+                </div>
+              </th>
+              <th>
+                集团编号
+                <span class="filter-icon" data-field="group_system_no"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg></span>
+                <div class="filter-panel" data-filter-panel="group_system_no">
+                  <h4>筛选集团编号</h4>
+                  <input type="text" class="filter-search" placeholder="搜索..." oninput="ColumnFilter.filterCheckboxOptions(this)">
+                  <div class="filter-panel-actions"><button type="button" onclick="ColumnFilter.selectAllCheckboxes(this.closest('.filter-panel'))">全选</button><button type="button" onclick="ColumnFilter.clearAllCheckboxes(this.closest('.filter-panel'))">清空</button></div>
+                  <div class="filter-checkbox-list"></div>
+                  <div class="filter-panel-buttons"><button class="filter-clear" type="button">清除</button><button class="filter-apply" type="button">应用</button></div>
+                </div>
+              </th>
+              <th>需求计划编号</th>
+              <th>物资</th>
+              <th>
+                专业
+                <span class="filter-icon" data-field="discipline"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg></span>
+                <div class="filter-panel" data-filter-panel="discipline">
+                  <h4>筛选专业</h4>
+                  <div class="filter-checkbox-list"></div>
+                  <div class="filter-panel-buttons"><button class="filter-clear" type="button">清除</button><button class="filter-apply" type="button">应用</button></div>
+                </div>
+              </th>
+              <th>单位</th>
+              <th style="text-align:right;">需采购</th>
+              <th style="text-align:right;">已采购</th>
+              <th style="text-align:right;">待采购</th>
+            </tr>
+          </thead>
+          <tbody id="planItemsBody">
+            {% for entry in plan_items %}
+            <tr class="plan-row" data-item-id="{{ entry.item.pk }}" data-pending="{{ entry.pending_qty }}" data-purchased="{{ entry.purchased_qty }}" data-plan_no="{{ entry.item.procurement_plan.plan_no }}" data-group_system_no="{{ entry.group_system_no }}" data-discipline="{{ entry.item.discipline }}" data-unit="{{ entry.item.unit }}" data-existing-source="{{ entry.existing_source|default:'' }}" data-material="{{ entry.item.material.pk }}" data-material_text="{{ entry.item.material|material_display }}">
+              <td><input type="checkbox" class="plan-item-check item-checkbox" value="{{ entry.item.pk }}"></td>
+              <td>{{ entry.item.procurement_plan.plan_no }}</td>
+              <td>{% if entry.group_system_no %}{{ entry.group_system_no }}{% else %}<span style="color:#999;">{{ entry.item.procurement_plan.plan_no }}</span>{% endif %}</td>
+              <td>{{ entry.demand_plan_nos|join:", " }}</td>
+              <td>{{ entry.item.material|material_display }}</td>
+              <td>{{ entry.item.get_discipline_display }}</td>
+              <td>{{ entry.item.unit }}</td>
+              <td style="text-align:right;">{{ entry.item.qty_to_purchase }}</td>
+              <td style="text-align:right;">{{ entry.purchased_qty }}</td>
+              <td style="text-align:right;">{{ entry.pending_qty }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="10" style="text-align:center;color:#999;">暂无可采购的采购计划明细</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="form-section">
+      <h3><span class="step-badge">{% if referenced %}2{% else %}3{% endif %}</span>数量和价格</h3>
+      {% if not referenced %}
+      <div style="margin-bottom:8px;">
+        <button type="button" class="btn btn-sm" id="addNoPlanRow">+ 添加无采购计划物资</button>
+      </div>
+      {% endif %}
+      <table class="items-table" id="contractItemsTable">
+        <thead>
+          <tr>
+            <th style="width:30px;">序号</th>
+            <th>物资</th>
+            <th style="width:60px;">专业</th>
+            <th style="width:50px;">单位</th>
+            <th style="width:90px;">合同数量</th>
+            <th style="width:110px;">含税单价</th>
+            <th style="width:70px;">税率</th>
+            <th style="width:110px;">不含税单价</th>
+            <th style="width:100px;">不含税金额</th>
+            <th style="width:90px;">税额</th>
+            <th style="width:100px;">含税金额</th>
+            <th style="width:120px;">超量提示</th>
+            <th style="width:40px;">操作</th>
+          </tr>
+        </thead>
+        <tbody id="contractItemsBody"></tbody>
+        <tfoot>
+          <tr class="totals-row">
+            <td colspan="8" style="text-align:right;">合计：</td>
+            <td id="totalExclTax" style="text-align:right;">0.00</td>
+            <td id="totalTax" style="text-align:right;">0.00</td>
+            <td id="totalInclTax" style="text-align:right;">0.00</td>
+            <td colspan="2"></td>
+          </tr>
+        </tfoot>
+      </table>
+      <div id="amountDiffHint" style="margin-top:6px;display:none;"></div>
+    </div>
+  </div>
+
+  <div class="btn-bar">
+    <button type="submit" class="btn btn-primary" id="saveContractBtn">保存修改</button>
+    <a href="{% url 'procurement:contract_detail' pk=contract.pk %}" class="btn">取消</a>
+  </div>
+</form>
+
+{% if not referenced %}
+<div id="excessModal" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:1000;">
+  <div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#fff;border-radius:6px;padding:20px;max-width:600px;width:90%;max-height:80vh;overflow-y:auto;">
+    <h3 style="margin:0 0 12px;color:#c0392b;">超量确认</h3>
+    <p>以下明细超出计划 20%，请确认：</p>
+    <table class="items-table" id="excessModalTable">
+      <thead><tr><th>物资</th><th>计划量</th><th>合同量</th><th>超出比例</th></tr></thead>
+      <tbody id="excessModalBody"></tbody>
+    </table>
+    <div style="margin-top:12px;text-align:right;">
+      <button type="button" class="btn" id="excessCancelBtn">取消</button>
+      <button type="button" class="btn btn-primary" id="excessConfirmBtn" style="margin-left:8px;">确认保存</button>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'vendor/decimal.js' %}"></script>
+<script>
+window.__TAX_RATE_CHOICES = [
+  {% for val, label in tax_rate_choices %}
+    {value: "{{ val }}", label: "{{ label }}"}{% if not forloop.last %},{% endif %}
+  {% endfor %}
+];
+window.__IS_EDIT = true;
+window.__REFERENCED = {% if referenced %}true{% else %}false{% endif %};
+window.__EXISTING_ITEMS = {{ existing_items|safe }};
+</script>
+{% if not referenced %}
+<script src="{% static 'js/column_filter.js' %}?v=20261225"></script>
+<script src="{% static 'js/material_format.js' %}?v=20261225"></script>
+<script src="{% static 'procurement/js/select_demands_filter.js' %}?v=20261225"></script>
+<script src="{% static 'procurement/js/contract_new.js' %}?v=20261225"></script>
+<script>
+(function() {
+    var container = document.querySelector('.plan-select-panel');
+    if (!container) return;
+
+    function buildFilterOptions() {
+        var rows = container.querySelectorAll('tbody tr.plan-row');
+        var filterState = SelectDemandsFilter.collectFilterState(container);
+        SelectDemandsFilter.updatePanelOptions(container, Array.from(rows), filterState);
+    }
+
+    function applyPageFilters() {
+        var rows = container.querySelectorAll('tbody tr.plan-row');
+        var filterState = SelectDemandsFilter.collectFilterState(container);
+        var visible = SelectDemandsFilter.getVisibleRows(Array.from(rows), filterState);
+        var visibleSet = new Set(visible);
+        for (var i = 0; i < rows.length; i++) {
+            rows[i].style.display = visibleSet.has(rows[i]) ? '' : 'none';
+        }
+        SelectDemandsFilter.highlightActiveIcons(container);
+        SelectDemandsFilter.updatePanelOptions(container, Array.from(rows), filterState);
+    }
+
+    window.applyFilters = applyPageFilters;
+    window.showActiveFilters = function() {};
+    window.onFilterPanelOpening = function(field, panel) {
+        var rows = container.querySelectorAll('tbody tr.plan-row');
+        var filterState = SelectDemandsFilter.collectFilterState(container);
+        SelectDemandsFilter.updatePanelOptions(container, Array.from(rows), filterState);
+    };
+
+    buildFilterOptions();
+})();
+</script>
+<script>
+(function() {
+  "use strict";
+
+  document.addEventListener("DOMContentLoaded", function() {
+    if (!window.__IS_EDIT || !window.__EXISTING_ITEMS || window.__EXISTING_ITEMS.length === 0) return;
+    if (window.__REFERENCED) return;
+
+    var existingItems = window.__EXISTING_ITEMS;
+    var contractItems = ContractNew.getContractItems();
+
+    for (var i = 0; i < existingItems.length; i++) {
+      var ei = existingItems[i];
+      if (ei.procurement_plan_item_id) {
+        var cb = document.querySelector('.plan-item-check[value="' + ei.procurement_plan_item_id + '"]');
+        if (cb && !cb.checked) {
+          cb.checked = true;
+          cb.dispatchEvent(new Event("change"));
+        }
+        var item = contractItems.find(function(ci) { return ci.planItemId === String(ei.procurement_plan_item_id); });
+        if (item) {
+          item.contractedQty = ei.contracted_qty;
+          item.unitPriceInclTax = ei.unit_price_incl_tax;
+          item.taxRate = ei.tax_rate;
+          item.remark = ei.remark || "";
+          var tr = document.getElementById("citem-" + item.idx);
+          if (tr) {
+            var qtyInput = tr.querySelector('[data-field="qty"]');
+            var priceInput = tr.querySelector('[data-field="price"]');
+            var taxSelect = tr.querySelector('[data-field="tax"]');
+            if (qtyInput) qtyInput.value = ei.contracted_qty;
+            if (priceInput) priceInput.value = ei.unit_price_incl_tax;
+            if (taxSelect) taxSelect.value = ei.tax_rate;
+          }
+        }
+      } else {
+        var idx = contractItems.length > 0 ? Math.max.apply(null, contractItems.map(function(c) { return c.idx; })) + 1 : 0;
+        var newItem = {
+          idx: idx,
+          planItemId: null,
+          materialText: ei.material_text,
+          materialId: String(ei.material_id || ""),
+          discipline: ei.discipline || "civil",
+          unit: ei.unit,
+          contractedQty: ei.contracted_qty,
+          unitPriceInclTax: ei.unit_price_incl_tax,
+          taxRate: ei.tax_rate,
+          remark: ei.remark || "",
+          isNoPlan: true
+        };
+        contractItems.push(newItem);
+        var tbody = document.getElementById("contractItemsBody");
+        var disciplineMap = {civil: "土建", installation: "安装"};
+        var tr2 = document.createElement("tr");
+        tr2.id = "citem-" + idx;
+        tr2.innerHTML =
+          '<td>' + contractItems.length + '</td>' +
+          '<td class="text-left">' + escHtmlEdit(ei.material_text) + ' <span style="color:#999;">(无采购计划)</span></td>' +
+          '<td>' + escHtmlEdit(disciplineMap[ei.discipline] || ei.discipline) + '</td>' +
+          '<td>' + escHtmlEdit(ei.unit) + '</td>' +
+          '<td><input type="number" step="0.0001" min="0" value="' + escHtmlEdit(ei.contracted_qty) + '" data-field="qty" data-idx="' + idx + '"></td>' +
+          '<td><input type="number" step="0.01" min="0" value="' + escHtmlEdit(ei.unit_price_incl_tax) + '" data-field="price" data-idx="' + idx + '"></td>' +
+          '<td><select data-field="tax" data-idx="' + idx + '">' + buildTaxOpts(ei.tax_rate) + '</select></td>' +
+          '<td class="calc-price-excl" style="text-align:right;">0.000000</td>' +
+          '<td class="calc-excl" style="text-align:right;">0.00</td>' +
+          '<td class="calc-tax" style="text-align:right;">0.00</td>' +
+          '<td class="calc-incl" style="text-align:right;">0.00</td>' +
+          '<td class="excess-hint"></td>' +
+          '<td><button type="button" class="btn btn-sm" style="color:#c0392b;" data-remove="' + idx + '">×</button></td>';
+        if (tbody) tbody.appendChild(tr2);
+        tr2.querySelectorAll("input,select").forEach(function(el) {
+          el.addEventListener("input", function(e) { ContractNew.getContractItems(); recalcFromContract(); });
+          el.addEventListener("change", function(e) { ContractNew.getContractItems(); recalcFromContract(); });
+        });
+        (function(capturedIdx) {
+          tr2.querySelector("[data-remove]").addEventListener("click", function() {
+            var items = ContractNew.getContractItems();
+            var pos = items.findIndex(function(ci) { return ci.idx === capturedIdx; });
+            if (pos >= 0) items.splice(pos, 1);
+            var row = document.getElementById("citem-" + capturedIdx);
+            if (row) row.remove();
+            renumberRows();
+            recalcFromContract();
+          });
+        })(idx);
+      }
+    }
+
+    recalcFromContract();
+  });
+
+  function recalcFromContract() {
+    if (typeof Decimal === "undefined") return;
+    var items = ContractNew.getContractItems();
+    var totalExcl = new Decimal("0"), totalTax = new Decimal("0"), totalIncl = new Decimal("0");
+    items.forEach(function(item) {
+      var tr = document.getElementById("citem-" + item.idx);
+      if (!tr) return;
+      var res = ContractNew.calcItemAmounts(item.contractedQty, item.unitPriceInclTax, item.taxRate);
+      var priceExclCell = tr.querySelector(".calc-price-excl");
+      if (priceExclCell) priceExclCell.textContent = res.priceExcl;
+      tr.querySelector(".calc-excl").textContent = res.exclTax;
+      tr.querySelector(".calc-tax").textContent = res.taxAmt;
+      tr.querySelector(".calc-incl").textContent = res.inclTax;
+      totalExcl = totalExcl.add(new Decimal(res.exclTax));
+      totalTax = totalTax.add(new Decimal(res.taxAmt));
+      totalIncl = totalIncl.add(new Decimal(res.inclTax));
+    });
+    var te = document.getElementById("totalExclTax");
+    var tt = document.getElementById("totalTax");
+    var ti = document.getElementById("totalInclTax");
+    if (te) te.textContent = totalExcl.toFixed(2);
+    if (tt) tt.textContent = totalTax.toFixed(2);
+    if (ti) ti.textContent = totalIncl.toFixed(2);
+  }
+
+  function renumberRows() {
+    var tbody = document.getElementById("contractItemsBody");
+    if (!tbody) return;
+    var rows = tbody.querySelectorAll("tr");
+    rows.forEach(function(tr, i) { tr.children[0].textContent = (i + 1); });
+  }
+
+  function buildTaxOpts(selected) {
+    var choices = window.__TAX_RATE_CHOICES || [];
+    var html = "";
+    for (var i = 0; i < choices.length; i++) {
+      html += '<option value="' + choices[i].value + '"' + (choices[i].value === selected ? " selected" : "") + '>' + choices[i].label + '</option>';
+    }
+    return html;
+  }
+
+  function escHtmlEdit(s) {
+    if (!s) return "";
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+})();
+</script>
+{% else %}
+<script>
+(function() {
+  "use strict";
+
+  var D = "decimal.js not available";
+  try { if (typeof Decimal !== "undefined") D = null; } catch (e) {}
+
+  function decRound2(val) { return new Decimal(val).toDecimalPlaces(2, Decimal.ROUND_HALF_UP); }
+  function decRound6(val) { return new Decimal(val).toDecimalPlaces(6, Decimal.ROUND_HALF_UP); }
+
+  function calcItemAmounts(qty, priceInclTax, taxRate) {
+    if (!qty || !priceInclTax || !taxRate) return { exclTax: "0.00", taxAmt: "0.00", inclTax: "0.00", priceExcl: "0.000000" };
+    var q = new Decimal(qty), p = new Decimal(priceInclTax), r = new Decimal(taxRate);
+    var factor = new Decimal("1").add(r.div(new Decimal("100")));
+    var amtIncl = decRound2(q.mul(p));
+    var amtExcl = decRound2(amtIncl.div(factor));
+    var taxAmt = amtIncl.minus(amtExcl);
+    var priceExcl = decRound6(p.div(factor));
+    return { exclTax: amtExcl.toFixed(2), taxAmt: taxAmt.toFixed(2), inclTax: amtIncl.toFixed(2), priceExcl: priceExcl.toFixed(6) };
+  }
+
+  var contractItems = [];
+  var nextItemIdx = 0;
+  var taxRateChoices = window.__TAX_RATE_CHOICES || [{value: "13", label: "13%"}];
+
+  function buildTaxRateOptions(selectedValue) {
+    var html = "";
+    for (var i = 0; i < taxRateChoices.length; i++) {
+      var c = taxRateChoices[i];
+      html += '<option value="' + c.value + '"' + (c.value === selectedValue ? " selected" : "") + ' disabled>' + c.label + '</option>';
+    }
+    return html;
+  }
+
+  function escHtml(s) {
+    if (!s) return "";
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  var disciplineMap = { civil: "土建", installation: "安装" };
+
+  document.addEventListener("DOMContentLoaded", function() {
+    var existingItems = window.__EXISTING_ITEMS || [];
+    for (var i = 0; i < existingItems.length; i++) {
+      var ei = existingItems[i];
+      var idx = nextItemIdx++;
+      var item = {
+        idx: idx,
+        planItemId: ei.procurement_plan_item_id ? String(ei.procurement_plan_item_id) : null,
+        materialText: ei.material_text,
+        materialId: String(ei.material_id || ""),
+        discipline: ei.discipline,
+        unit: ei.unit,
+        contractedQty: ei.contracted_qty,
+        unitPriceInclTax: ei.unit_price_incl_tax,
+        taxRate: ei.tax_rate,
+        remark: ei.remark || "",
+        isNoPlan: !ei.procurement_plan_item_id
+      };
+      contractItems.push(item);
+      renderReadOnlyRow(item);
+    }
+    recalcAll();
+    initFormSubmit();
+  });
+
+  function renderReadOnlyRow(item) {
+    var tbody = document.getElementById("contractItemsBody");
+    if (!tbody) return;
+    var tr = document.createElement("tr");
+    tr.id = "citem-" + item.idx;
+    tr.innerHTML =
+      '<td>' + (contractItems.length) + '</td>' +
+      '<td class="text-left">' + escHtml(item.materialText) + (item.isNoPlan ? ' <span style="color:#999;">(无采购计划)</span>' : '') + '</td>' +
+      '<td>' + escHtml(disciplineMap[item.discipline] || item.discipline) + '</td>' +
+      '<td>' + escHtml(item.unit) + '</td>' +
+      '<td><input type="number" step="0.0001" min="0" value="' + escHtml(item.contractedQty) + '" data-field="qty" data-idx="' + item.idx + '" disabled></td>' +
+      '<td><input type="number" step="0.01" min="0" value="' + escHtml(item.unitPriceInclTax) + '" data-field="price" data-idx="' + item.idx + '" disabled></td>' +
+      '<td><select data-field="tax" data-idx="' + item.idx + '" disabled>' + buildTaxRateOptions(item.taxRate) + '</select></td>' +
+      '<td class="calc-price-excl" style="text-align:right;">0.000000</td>' +
+      '<td class="calc-excl" style="text-align:right;">0.00</td>' +
+      '<td class="calc-tax" style="text-align:right;">0.00</td>' +
+      '<td class="calc-incl" style="text-align:right;">0.00</td>' +
+      '<td class="excess-hint"></td>' +
+      '<td>—</td>';
+    tbody.appendChild(tr);
+  }
+
+  function recalcAll() {
+    var totalExcl = new Decimal("0"), totalTax = new Decimal("0"), totalIncl = new Decimal("0");
+    contractItems.forEach(function(item) {
+      var tr = document.getElementById("citem-" + item.idx);
+      if (!tr) return;
+      var res = calcItemAmounts(item.contractedQty, item.unitPriceInclTax, item.taxRate);
+      var priceExclCell = tr.querySelector(".calc-price-excl");
+      if (priceExclCell) priceExclCell.textContent = res.priceExcl;
+      tr.querySelector(".calc-excl").textContent = res.exclTax;
+      tr.querySelector(".calc-tax").textContent = res.taxAmt;
+      tr.querySelector(".calc-incl").textContent = res.inclTax;
+      totalExcl = totalExcl.add(new Decimal(res.exclTax));
+      totalTax = totalTax.add(new Decimal(res.taxAmt));
+      totalIncl = totalIncl.add(new Decimal(res.inclTax));
+    });
+    var te = document.getElementById("totalExclTax"), tt = document.getElementById("totalTax"), ti = document.getElementById("totalInclTax");
+    if (te) te.textContent = totalExcl.toFixed(2);
+    if (tt) tt.textContent = totalTax.toFixed(2);
+    if (ti) ti.textContent = totalIncl.toFixed(2);
+  }
+
+  function initFormSubmit() {
+    var form = document.getElementById("contractForm");
+    if (!form) return;
+    form.addEventListener("submit", function(e) {
+      e.preventDefault();
+      var itemsJson = document.getElementById("itemsJson");
+      var confirmedField = document.getElementById("confirmedField");
+      if (!itemsJson || !confirmedField) return;
+
+      try {
+        var data = contractItems.map(function(item) {
+          var obj = {
+            contracted_qty: item.contractedQty,
+            unit_price_incl_tax: item.unitPriceInclTax,
+            tax_rate: item.taxRate,
+            remark: item.remark || ""
+          };
+          if (item.planItemId) {
+            obj.procurement_plan_item_id = item.planItemId;
+          } else {
+            obj.material_id = item.materialId || "";
+            obj.discipline = item.discipline || "";
+          }
+          return obj;
+        });
+        itemsJson.value = JSON.stringify(data);
+        form.submit();
+      } catch (err) {
+        var div = document.createElement("div");
+        div.className = "error-box";
+        div.textContent = "保存失败：" + (err.message || "未知错误");
+        form.insertBefore(div, form.firstChild);
+        window.scrollTo(0, 0);
+      }
+    });
+  }
+})();
+</script>
+{% endif %}
+{% endblock %}

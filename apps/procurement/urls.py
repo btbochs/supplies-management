@@ -26,11 +26,18 @@ urlpatterns = [
     path("contract/", views_contract.contract_list, name="contract_list"),
     path("contract/new/", views_contract.contract_new, name="contract_new"),
     path("contract/<int:pk>/", views_contract.contract_detail, name="contract_detail"),
+    path("contract/<int:pk>/edit/", views_contract.contract_edit, name="contract_edit"),
+    path("contract/<int:pk>/void/", views_contract.contract_void, name="contract_void"),
     path("api/contract/supplier/", views_contract.contract_supplier_api, name="contract_supplier_api"),
     path("api/contract/plan-items/", views_contract.contract_plan_items_api, name="contract_plan_items_api"),
     path(
         "api/contract/material-search/",
         views_contract.contract_material_search_api,
         name="contract_material_search_api",
+    ),
+    path(
+        "api/contract-filter-options/",
+        views_contract.contract_filter_options_api,
+        name="contract_filter_options",
     ),
 ]
