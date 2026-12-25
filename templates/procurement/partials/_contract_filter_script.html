@@ -1,0 +1,34 @@
+<script>
+(function() {
+    var container = document.querySelector('.plan-select-panel');
+    if (!container) return;
+
+    function buildFilterOptions() {
+        var rows = container.querySelectorAll('tbody tr.plan-row');
+        var filterState = SelectDemandsFilter.collectFilterState(container);
+        SelectDemandsFilter.updatePanelOptions(container, Array.from(rows), filterState);
+    }
+
+    function applyPageFilters() {
+        var rows = container.querySelectorAll('tbody tr.plan-row');
+        var filterState = SelectDemandsFilter.collectFilterState(container);
+        var visible = SelectDemandsFilter.getVisibleRows(Array.from(rows), filterState);
+        var visibleSet = new Set(visible);
+        for (var i = 0; i < rows.length; i++) {
+            rows[i].style.display = visibleSet.has(rows[i]) ? '' : 'none';
+        }
+        SelectDemandsFilter.highlightActiveIcons(container);
+        SelectDemandsFilter.updatePanelOptions(container, Array.from(rows), filterState);
+    }
+
+    window.applyFilters = applyPageFilters;
+    window.showActiveFilters = function() {};
+    window.onFilterPanelOpening = function(field, panel) {
+        var rows = container.querySelectorAll('tbody tr.plan-row');
+        var filterState = SelectDemandsFilter.collectFilterState(container);
+        SelectDemandsFilter.updatePanelOptions(container, Array.from(rows), filterState);
+    };
+
+    buildFilterOptions();
+})();
+</script>

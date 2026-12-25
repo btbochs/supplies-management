@@ -1,0 +1,38 @@
+<h3><span class="step-badge">{{ step_number|default:"3" }}</span>数量和价格</h3>
+{% if show_add_button %}
+<div style="margin-bottom:8px;">
+  <button type="button" class="btn btn-sm" id="addNoPlanRow">+ 添加无采购计划物资</button>
+</div>
+{% endif %}
+<table class="items-table" id="contractItemsTable">
+  <thead>
+    <tr>
+      <th style="width:30px;">序号</th>
+      <th>物资</th>
+      <th style="width:60px;">专业</th>
+      <th style="width:50px;">单位</th>
+      <th style="width:90px;">合同数量</th>
+      <th style="width:110px;">含税单价</th>
+      <th style="min-width:90px;">税率</th>
+      <th style="width:110px;">不含税单价</th>
+      <th style="width:100px;">不含税金额</th>
+      <th style="width:90px;">税额</th>
+      <th style="width:100px;">含税金额</th>
+      <th style="width:100px;">采购计划编号</th>
+      <th style="width:110px;">采购计划集团编号</th>
+      <th style="width:120px;">超量提示</th>
+      <th style="width:40px;">操作</th>
+    </tr>
+  </thead>
+  <tbody id="contractItemsBody"></tbody>
+  <tfoot>
+    <tr class="totals-row">
+      <td colspan="8" style="text-align:right;">合计：</td>
+      <td id="totalExclTax" style="text-align:right;">0.00</td>
+      <td id="totalTax" style="text-align:right;">0.00</td>
+      <td id="totalInclTax" style="text-align:right;">0.00</td>
+      <td colspan="4"></td>
+    </tr>
+  </tfoot>
+</table>
+<div id="amountDiffHint" style="margin-top:6px;display:none;"></div>

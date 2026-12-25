@@ -129,7 +129,7 @@ var SelectDemandsFilter = (function () {
 
   function collectFilterState(container) {
     var state = [];
-    var panels = container.querySelectorAll(
+    var panels = document.querySelectorAll(
       ".filter-panel[data-filter-panel]"
     );
     for (var i = 0; i < panels.length; i++) {

@@ -106,7 +106,7 @@
     body.querySelectorAll("tr[data-item-id]").forEach(function (tr) {
       planItemsData.push({
         id: tr.dataset.itemId,
-        planNo: tr.dataset.planNo,
+        planNo: tr.dataset.plan_no,
         material: tr.dataset.material,
         discipline: tr.dataset.discipline,
         unit: tr.dataset.unit,
@@ -179,8 +179,8 @@
       taxRate: defaultTaxRate,
       remark: "",
       isNoPlan: false,
-      planNo: tr.dataset.planNo || "",
-      groupSystemNo: tr.dataset.groupSystemNo || "",
+      planNo: tr.dataset.plan_no || "",
+      groupSystemNo: tr.dataset.group_system_no || "",
       isNew: !!window.__IS_EDIT
     };
     contractItems.push(item);

@@ -1,42 +1,9 @@
 {% extends "core/base.html" %}
 {% load static static_tags %}
-{% load material_tags %}
 {% block title %}新建采购合同{% endblock %}
 {% block extra_css %}
 <style>
-.contract-form{display:flex;flex-direction:column;gap:20px;}
-.form-section{background:#fff;border:1px solid #ddd;border-radius:4px;padding:16px;}
-.form-section h3{margin:0 0 12px;font-size:15px;color:#1a5276;border-bottom:2px solid #1a5276;padding-bottom:6px;}
-.form-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 16px;}
-.form-field{display:flex;flex-direction:column;}
-.form-field label{font-size:13px;color:#555;margin-bottom:3px;font-weight:500;}
-.form-field input,.form-field select,.form-field textarea{padding:6px 8px;border:1px solid #ccc;border-radius:3px;font-size:13px;}
-.form-field.full-width{grid-column:span 4;}
-.form-field.half-width{grid-column:span 2;}
-.plan-items-table{width:100%;border-collapse:collapse;font-size:13px;}
-.plan-items-table th{background:#f5f5f5;padding:6px 8px;text-align:left;border:1px solid #ddd;white-space:nowrap;}
-.plan-items-table td{padding:5px 8px;border:1px solid #ddd;}
-.plan-items-table tr.disabled-row{background:#f9f9f9;color:#999;}
-.plan-items-table tr.disabled-row input[type=checkbox]{pointer-events:none;}
-.items-table{width:100%;border-collapse:collapse;font-size:13px;}
-.items-table th{background:#f5f5f5;padding:6px 8px;text-align:center;border:1px solid #ddd;white-space:nowrap;}
-.items-table td{padding:4px 6px;border:1px solid #ddd;text-align:center;}
-.items-table input,.items-table select{width:100%;padding:4px;border:1px solid #ccc;border-radius:2px;font-size:13px;text-align:right;}
-.items-table .text-left{text-align:left;}
-.items-table input[type=number]{text-align:right;}
-.excess-warning{color:#e67e22;font-size:12px;font-weight:bold;}
-.amount-diff{color:#c0392b;font-size:12px;}
-.totals-row td{font-weight:bold;background:#f0f7ff;}
-.btn-bar{display:flex;gap:10px;align-items:center;padding:12px 0;}
-.error-box{background:#fef0f0;border:1px solid #f5c6cb;color:#721c24;padding:10px;border-radius:4px;margin-bottom:12px;}
-.plan-select-panel{max-height:400px;overflow-y:auto;border:1px solid #ddd;border-radius:4px;position:relative;}
-.plan-items-table tr.plan-row{cursor:pointer;}
-.plan-items-table tr.plan-row.hidden-by-filter{display:none;}
-.material-search-box{position:relative;}
-.material-search-results{position:absolute;top:100%;left:0;right:0;background:#fff;border:1px solid #ddd;border-radius:0 0 4px 4px;max-height:200px;overflow-y:auto;z-index:100;display:none;}
-.material-search-results .search-item{padding:6px 8px;cursor:pointer;font-size:12px;}
-.material-search-results .search-item:hover{background:#e8f4fd;}
-.step-badge{display:inline-block;background:#1a5276;color:#fff;border-radius:50%;width:22px;height:22px;line-height:22px;text-align:center;font-size:12px;margin-right:6px;}
+{% include "procurement/partials/_contract_form_styles.html" %}
 </style>
 {% endblock %}
 
@@ -138,109 +105,11 @@
 
     <div class="form-section">
       <h3><span class="step-badge">2</span>选择采购计划明细</h3>
-      <div class="plan-select-panel">
-        <table class="plan-items-table" id="planItemsTable">
-          <thead>
-            <tr>
-              <th style="width:30px;"><input type="checkbox" id="selectAllPlanItems"></th>
-              <th>
-                采购计划编号
-                <span class="filter-icon" data-field="plan_no"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg></span>
-                <div class="filter-panel" data-filter-panel="plan_no">
-                  <h4>筛选采购计划编号</h4>
-                  <input type="text" class="filter-search" placeholder="搜索..." oninput="ColumnFilter.filterCheckboxOptions(this)">
-                  <div class="filter-panel-actions"><button type="button" onclick="ColumnFilter.selectAllCheckboxes(this.closest('.filter-panel'))">全选</button><button type="button" onclick="ColumnFilter.clearAllCheckboxes(this.closest('.filter-panel'))">清空</button></div>
-                  <div class="filter-checkbox-list"></div>
-                  <div class="filter-panel-buttons"><button class="filter-clear" type="button">清除</button><button class="filter-apply" type="button">应用</button></div>
-                </div>
-              </th>
-              <th>
-                集团编号
-                <span class="filter-icon" data-field="group_system_no"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg></span>
-                <div class="filter-panel" data-filter-panel="group_system_no">
-                  <h4>筛选集团编号</h4>
-                  <input type="text" class="filter-search" placeholder="搜索..." oninput="ColumnFilter.filterCheckboxOptions(this)">
-                  <div class="filter-panel-actions"><button type="button" onclick="ColumnFilter.selectAllCheckboxes(this.closest('.filter-panel'))">全选</button><button type="button" onclick="ColumnFilter.clearAllCheckboxes(this.closest('.filter-panel'))">清空</button></div>
-                  <div class="filter-checkbox-list"></div>
-                  <div class="filter-panel-buttons"><button class="filter-clear" type="button">清除</button><button class="filter-apply" type="button">应用</button></div>
-                </div>
-              </th>
-              <th>需求计划编号</th>
-              <th>物资</th>
-              <th>
-                专业
-                <span class="filter-icon" data-field="discipline"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg></span>
-                <div class="filter-panel" data-filter-panel="discipline">
-                  <h4>筛选专业</h4>
-                  <div class="filter-checkbox-list"></div>
-                  <div class="filter-panel-buttons"><button class="filter-clear" type="button">清除</button><button class="filter-apply" type="button">应用</button></div>
-                </div>
-              </th>
-              <th>单位</th>
-              <th style="text-align:right;">需采购</th>
-              <th style="text-align:right;">已采购</th>
-              <th style="text-align:right;">待采购</th>
-            </tr>
-          </thead>
-          <tbody id="planItemsBody">
-            {% for entry in plan_items %}
-            <tr class="plan-row" data-item-id="{{ entry.item.pk }}" data-pending="{{ entry.pending_qty }}" data-purchased="{{ entry.purchased_qty }}" data-plan_no="{{ entry.item.procurement_plan.plan_no }}" data-group_system_no="{{ entry.group_system_no }}" data-discipline="{{ entry.item.discipline }}" data-unit="{{ entry.item.unit }}" data-existing-source="{{ entry.existing_source|default:'' }}" data-material="{{ entry.item.material.pk }}" data-material_text="{{ entry.item.material|material_display }}">
-              <td><input type="checkbox" class="plan-item-check item-checkbox" value="{{ entry.item.pk }}"></td>
-              <td>{{ entry.item.procurement_plan.plan_no }}</td>
-              <td>{% if entry.group_system_no %}{{ entry.group_system_no }}{% else %}<span style="color:#999;">{{ entry.item.procurement_plan.plan_no }}</span>{% endif %}</td>
-              <td>{{ entry.demand_plan_nos|join:", " }}</td>
-              <td>{{ entry.item.material|material_display }}</td>
-              <td>{{ entry.item.get_discipline_display }}</td>
-              <td>{{ entry.item.unit }}</td>
-              <td style="text-align:right;">{{ entry.item.qty_to_purchase }}</td>
-              <td style="text-align:right;">{{ entry.purchased_qty }}</td>
-              <td style="text-align:right;">{{ entry.pending_qty }}</td>
-            </tr>
-            {% empty %}
-            <tr><td colspan="10" style="text-align:center;color:#999;">暂无可采购的采购计划明细</td></tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
+      {% include "procurement/partials/_plan_select_panel.html" %}
     </div>
 
     <div class="form-section">
-      <h3><span class="step-badge">3</span>数量和价格</h3>
-      <div style="margin-bottom:8px;">
-        <button type="button" class="btn btn-sm" id="addNoPlanRow">+ 添加无采购计划物资</button>
-      </div>
-      <table class="items-table" id="contractItemsTable">
-        <thead>
-          <tr>
-            <th style="width:30px;">序号</th>
-            <th>物资</th>
-            <th style="width:60px;">专业</th>
-            <th style="width:50px;">单位</th>
-            <th style="width:90px;">合同数量</th>
-            <th style="width:110px;">含税单价</th>
-            <th style="width:70px;">税率</th>
-            <th style="width:110px;">不含税单价</th>
-            <th style="width:100px;">不含税金额</th>
-            <th style="width:90px;">税额</th>
-            <th style="width:100px;">含税金额</th>
-            <th style="width:100px;">采购计划编号</th>
-            <th style="width:110px;">采购计划集团编号</th>
-            <th style="width:120px;">超量提示</th>
-            <th style="width:40px;">操作</th>
-          </tr>
-        </thead>
-        <tbody id="contractItemsBody"></tbody>
-        <tfoot>
-          <tr class="totals-row">
-            <td colspan="8" style="text-align:right;">合计：</td>
-            <td id="totalExclTax" style="text-align:right;">0.00</td>
-            <td id="totalTax" style="text-align:right;">0.00</td>
-            <td id="totalInclTax" style="text-align:right;">0.00</td>
-            <td colspan="4"></td>
-          </tr>
-        </tfoot>
-      </table>
-      <div id="amountDiffHint" style="margin-top:6px;display:none;"></div>
+      {% include "procurement/partials/_contract_items_table.html" with step_number="3" show_add_button=True %}
     </div>
   </div>
 
@@ -250,20 +119,7 @@
   </div>
 </form>
 
-<div id="excessModal" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:1000;">
-  <div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#fff;border-radius:6px;padding:20px;max-width:600px;width:90%;max-height:80vh;overflow-y:auto;">
-    <h3 style="margin:0 0 12px;color:#c0392b;">超量确认</h3>
-    <p>以下明细超出计划 20%，请确认：</p>
-    <table class="items-table" id="excessModalTable">
-      <thead><tr><th>物资</th><th>计划量</th><th>合同量</th><th>超出比例</th></tr></thead>
-      <tbody id="excessModalBody"></tbody>
-    </table>
-    <div style="margin-top:12px;text-align:right;">
-      <button type="button" class="btn" id="excessCancelBtn">取消</button>
-      <button type="button" class="btn btn-primary" id="excessConfirmBtn" style="margin-left:8px;">确认保存</button>
-    </div>
-  </div>
-</div>
+{% include "procurement/partials/_excess_modal.html" %}
 
 {% endblock %}
 
@@ -280,38 +136,5 @@ window.__TAX_RATE_CHOICES = [
 <script src="{% static_versioned 'js/material_format.js' %}"></script>
 <script src="{% static_versioned 'procurement/js/select_demands_filter.js' %}"></script>
 <script src="{% static_versioned 'procurement/js/contract_new.js' %}"></script>
-<script>
-(function() {
-    var container = document.querySelector('.plan-select-panel');
-    if (!container) return;
-
-    function buildFilterOptions() {
-        var rows = container.querySelectorAll('tbody tr.plan-row');
-        var filterState = SelectDemandsFilter.collectFilterState(container);
-        SelectDemandsFilter.updatePanelOptions(container, Array.from(rows), filterState);
-    }
-
-    function applyPageFilters() {
-        var rows = container.querySelectorAll('tbody tr.plan-row');
-        var filterState = SelectDemandsFilter.collectFilterState(container);
-        var visible = SelectDemandsFilter.getVisibleRows(Array.from(rows), filterState);
-        var visibleSet = new Set(visible);
-        for (var i = 0; i < rows.length; i++) {
-            rows[i].style.display = visibleSet.has(rows[i]) ? '' : 'none';
-        }
-        SelectDemandsFilter.highlightActiveIcons(container);
-        SelectDemandsFilter.updatePanelOptions(container, Array.from(rows), filterState);
-    }
-
-    window.applyFilters = applyPageFilters;
-    window.showActiveFilters = function() {};
-    window.onFilterPanelOpening = function(field, panel) {
-        var rows = container.querySelectorAll('tbody tr.plan-row');
-        var filterState = SelectDemandsFilter.collectFilterState(container);
-        SelectDemandsFilter.updatePanelOptions(container, Array.from(rows), filterState);
-    };
-
-    buildFilterOptions();
-})();
-</script>
+{% include "procurement/partials/_contract_filter_script.html" %}
 {% endblock %}
