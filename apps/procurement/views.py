@@ -16,8 +16,10 @@ from apps.core.services.roles import KEEPER
 from apps.core.utils.project import get_current_project
 from apps.procurement.models import (
     ProcurementPlan,
+    ProcurementPlanItem,
     ProcurementPlanItemDemandLink,
     ProcurementPlanStatus,
+    ProcurementSource,
 )
 
 
@@ -245,6 +247,8 @@ def procurement_plan_list(request: HttpRequest) -> HttpResponse:
     filter_teams = [v for v in request.GET.getlist("team") if v]
     filter_drawings = [v for v in request.GET.getlist("drawing") if v]
     filter_materials = [v for v in request.GET.getlist("material") if v]
+    filter_procurement_sources = [v for v in request.GET.getlist("procurement_source") if v]
+    filter_purchase_progress = [v for v in request.GET.getlist("purchase_progress") if v]
 
     plans = base_qs
     if filter_plan_nos:
@@ -287,12 +291,74 @@ def procurement_plan_list(request: HttpRequest) -> HttpResponse:
         )
         plans = plans.filter(id__in=mat_ids)
 
+    all_plan_ids = list(plans.values_list("id", flat=True))
+    all_item_ids = list(
+        ProcurementPlanItem.objects.filter(procurement_plan_id__in=all_plan_ids).values_list("id", flat=True)
+    )
+    from apps.procurement.services.contract import batch_get_source_and_progress
+
+    all_sp = batch_get_source_and_progress(all_item_ids) if all_item_ids else {}
+
+    plan_items_map: dict[int, list[int]] = {}
+    for row in ProcurementPlanItem.objects.filter(procurement_plan_id__in=all_plan_ids).values(
+        "procurement_plan_id", "id"
+    ):
+        plan_items_map.setdefault(row["procurement_plan_id"], []).append(row["id"])
+
+    if filter_procurement_sources or filter_purchase_progress:
+        filtered_ids = []
+        for pid in all_plan_ids:
+            item_ids = plan_items_map.get(pid, [])
+            plan_sources = [all_sp[iid]["source"] for iid in item_ids if iid in all_sp]
+            if not plan_sources:
+                plan_source = "none"
+            elif len(set(s for s in plan_sources if s is not None)) <= 1 and None not in plan_sources:
+                plan_source = plan_sources[0] if plan_sources else "none"
+            else:
+                non_none = [s for s in plan_sources if s is not None]
+                if len(set(non_none)) == 1:
+                    plan_source = non_none[0]
+                elif non_none:
+                    plan_source = "multiple"
+                else:
+                    plan_source = "none"
+            if (
+                filter_procurement_sources
+                and plan_source != "multiple"
+                and plan_source not in filter_procurement_sources
+                and not (plan_source == "none" and "none" in filter_procurement_sources)
+            ):
+                continue
+            if filter_purchase_progress:
+                item_progresses = [all_sp[iid]["progress"] for iid in item_ids if iid in all_sp]
+                has_any_full = any(p == "full" for p in item_progresses)
+                has_any_partial = any(p == "partial" for p in item_progresses)
+                has_any_not = any(p == "not_purchased" for p in item_progresses)
+                has_any_excess = any(all_sp[iid]["has_excess"] for iid in item_ids if iid in all_sp)
+                ok = False
+                if (
+                    "not_purchased" in filter_purchase_progress
+                    and has_any_not
+                    and not has_any_full
+                    and not has_any_partial
+                ):
+                    ok = True
+                if "partial" in filter_purchase_progress and has_any_partial:
+                    ok = True
+                if "full" in filter_purchase_progress and has_any_full and not has_any_partial and not has_any_not:
+                    ok = True
+                if "excess" in filter_purchase_progress and has_any_excess:
+                    ok = True
+                if not ok:
+                    continue
+            filtered_ids.append(pid)
+        plans = plans.filter(id__in=filtered_ids)
+
     paginator = Paginator(plans, 50)
     page_obj = paginator.get_page(request.GET.get("page"))
-
     plan_list = list(page_obj)
     plan_ids = [p.id for p in plan_list]
-    summary = _build_plan_summary(plan_ids)
+    summary = _build_plan_summary(plan_ids, all_sp, plan_items_map)
     _annotate_plans_with_summary(plan_list, summary)
 
     plan_no_options = list(base_qs.values_list("plan_no", flat=True).distinct().order_by("-plan_no"))
@@ -355,6 +421,8 @@ def procurement_plan_list(request: HttpRequest) -> HttpResponse:
             "teams": filter_teams,
             "drawings": filter_drawings,
             "materials": filter_materials,
+            "procurement_sources": filter_procurement_sources,
+            "purchase_progress": filter_purchase_progress,
         },
         "options": {
             "plan_nos": plan_no_options,
@@ -366,13 +434,21 @@ def procurement_plan_list(request: HttpRequest) -> HttpResponse:
             "drawings": drawing_options,
             "materials": material_options,
         },
+        "procurement_source_options": [{"value": val, "label": label} for val, label in ProcurementSource.choices]
+        + [{"value": "none", "label": "未采购"}],
+        "purchase_progress_options": [
+            {"value": "not_purchased", "label": "未采购"},
+            {"value": "partial", "label": "部分采购"},
+            {"value": "full", "label": "已采购"},
+            {"value": "excess", "label": "有超量"},
+        ],
     }
     return render(request, "procurement/plan_list.html", context)
 
 
-def _build_plan_summary(plan_ids: list[int]) -> dict:
-    """批量查询当前页采购计划的汇总数据（物资 + 来源需求）。"""
+def _build_plan_summary(plan_ids: list[int], all_sp=None, plan_items_map=None) -> dict:
     from apps.planning.models import DemandPlan
+    from apps.procurement.models import ProcurementPlanItem
 
     result: dict[int, dict] = {}
     for pid in plan_ids:
@@ -382,18 +458,75 @@ def _build_plan_summary(plan_ids: list[int]) -> dict:
             "submitters": [],
             "teams": [],
             "drawings": [],
+            "source_label": "未采购",
+            "progress_label": "未采购",
+            "has_excess": False,
+            "purchased_count": 0,
+            "total_count": 0,
         }
-
-    from apps.procurement.models import ProcurementPlanItem
 
     items = (
         ProcurementPlanItem.objects.filter(procurement_plan_id__in=plan_ids)
         .select_related("material", "material__standard_reference")
         .order_by("procurement_plan_id", "line_no")
     )
+    page_item_ids_by_plan: dict[int, list[int]] = {}
     for item in items:
         pid = item.procurement_plan_id
         result[pid]["materials"].append(item.material)
+        page_item_ids_by_plan.setdefault(pid, []).append(item.id)
+
+    if all_sp is None:
+        from apps.procurement.services.contract import batch_get_source_and_progress
+
+        all_item_ids = []
+        for ids in page_item_ids_by_plan.values():
+            all_item_ids.extend(ids)
+        all_sp = batch_get_source_and_progress(all_item_ids) if all_item_ids else {}
+
+    for pid, item_ids in page_item_ids_by_plan.items():
+        total = len(item_ids)
+        purchased = 0
+        has_excess = False
+        any_full = False
+        any_partial = False
+        any_not = False
+        sources_seen: set[str | None] = set()
+        for iid in item_ids:
+            sp = all_sp.get(iid)
+            if not sp:
+                any_not = True
+                continue
+            sources_seen.add(sp["source"])
+            if sp["progress"] == "full":
+                purchased += 1
+                any_full = True
+                if sp["has_excess"]:
+                    has_excess = True
+            elif sp["progress"] == "partial":
+                any_partial = True
+            else:
+                any_not = True
+        non_none_sources = {s for s in sources_seen if s is not None}
+        if not non_none_sources:
+            source_label = "未采购"
+        elif len(non_none_sources) == 1 and None not in sources_seen:
+            from apps.procurement.models import ProcurementSource
+
+            source_label = dict(ProcurementSource.choices).get(non_none_sources.pop(), "未采购")
+        else:
+            source_label = "多种"
+        if any_full and not any_partial and not any_not:
+            progress_label = "已采购"
+        elif any_not and not any_full and not any_partial:
+            progress_label = "未采购"
+        else:
+            progress_label = "部分采购"
+        result[pid]["source_label"] = source_label
+        result[pid]["purchased_count"] = purchased
+        result[pid]["total_count"] = total
+        result[pid]["has_excess"] = has_excess
+        result[pid]["progress_label"] = progress_label + ("（有超量）" if has_excess else "")
 
     links = ProcurementPlanItemDemandLink.objects.filter(
         procurement_plan_item__procurement_plan_id__in=plan_ids
@@ -426,10 +559,21 @@ def _build_plan_summary(plan_ids: list[int]) -> dict:
 
 
 def _annotate_plans_with_summary(plan_list: list, summary: dict) -> None:
-    """将汇总数据直接附加到每个 plan 对象上，方便模板渲染。"""
     for plan in plan_list:
         data = summary.get(
-            plan.id, {"materials": [], "demand_plan_nos": [], "submitters": [], "teams": [], "drawings": []}
+            plan.id,
+            {
+                "materials": [],
+                "demand_plan_nos": [],
+                "submitters": [],
+                "teams": [],
+                "drawings": [],
+                "source_label": "未采购",
+                "progress_label": "未采购",
+                "purchased_count": 0,
+                "total_count": 0,
+                "has_excess": False,
+            },
         )
 
         dp_nos = data["demand_plan_nos"]
@@ -461,6 +605,12 @@ def _annotate_plans_with_summary(plan_list: list, summary: dict) -> None:
             plan.display_materials_text = ""
             plan.display_materials_title = ""
 
+        plan.display_source_label = data.get("source_label", "未采购")
+        pc = data.get("purchased_count", 0)
+        tc = data.get("total_count", 0)
+        pl = data.get("progress_label", "未采购")
+        plan.display_progress_text = f"{pl}（{pc}/{tc} 条）"
+
 
 @login_required
 def procurement_plan_detail(request: HttpRequest, pk: int) -> HttpResponse:
@@ -476,6 +626,18 @@ def procurement_plan_detail(request: HttpRequest, pk: int) -> HttpResponse:
         raise Http404("草稿状态的采购计划不可查看")
 
     items_with_allocations = _build_items_with_allocations(plan)
+
+    item_ids = [iw["item"].id for iw in items_with_allocations]
+    from apps.procurement.services.contract import batch_get_contract_items_for_plans, batch_get_source_and_progress
+
+    sp_data = batch_get_source_and_progress(item_ids) if item_ids else {}
+    contract_items_map = batch_get_contract_items_for_plans(item_ids) if item_ids else {}
+    for iw in items_with_allocations:
+        iid = iw["item"].id
+        iw["sp"] = sp_data.get(
+            iid, {"source_label": "未采购", "purchased": Decimal("0"), "needed": iw["item"].qty_to_purchase}
+        )
+        iw["contracts"] = contract_items_map.get(iid, [])
 
     from django.contrib.contenttypes.models import ContentType
 

@@ -23,18 +23,7 @@ def _login_planner(page, live_server, username="ct_planner", project_name="åˆå
     select_project(page, live_server, project_name)
 
 
-def _ensure_tax_rates():
-    from apps.core.models import DictTaxRate
-
-    for rate, is_default in [("13", True), ("10", False), ("9", False), ("3", False)]:
-        DictTaxRate.objects.get_or_create(
-            rate=Decimal(rate),
-            defaults={"is_active": True, "is_default": is_default},
-        )
-
-
 def _create_contract(contract_test_data, qty: Decimal, plan_item_index: int = 0, *, supplier=None):
-    _ensure_tax_rates()
     project = contract_test_data["project"]
     planner = contract_test_data["planner"]
     plan_item = contract_test_data["plan_items"][plan_item_index]
@@ -184,7 +173,6 @@ def test_void_releases_plan_items_for_new_contract(page, live_server, contract_t
 
 
 def test_contract_list_two_column_filter(page, live_server, contract_test_data):
-    _ensure_tax_rates()
     project = contract_test_data["project"]
     planner = contract_test_data["planner"]
 

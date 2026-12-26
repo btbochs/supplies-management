@@ -1,0 +1,534 @@
+{% extends "core/base.html" %}
+{% load static static_tags material_tags %}
+
+{% block title %}采购汇总{% endblock %}
+
+{% block extra_css %}
+<style>
+th {
+    position: relative;
+}
+.active-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+.active-filter-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 8px;
+    background: var(--color-primary);
+    color: white;
+    border-radius: 4px;
+    font-size: 13px;
+}
+.active-filter-tag .remove {
+    cursor: pointer;
+    font-weight: bold;
+    margin-left: 4px;
+}
+.clear-all-filters {
+    padding: 4px 12px;
+    background: #f5f5f5;
+    border: 1px solid var(--color-border);
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 13px;
+}
+.summary-totals {
+    background: var(--color-bg-secondary);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: 12px 16px;
+    margin-top: 16px;
+    font-weight: 600;
+}
+.summary-totals table {
+    width: auto;
+    border: none;
+    margin: 0;
+}
+.summary-totals td {
+    padding: 4px 16px;
+    border: none;
+}
+.source-subtotals {
+    margin-top: 16px;
+}
+.source-subtotals h3 {
+    font-size: var(--font-size-lg);
+    margin-bottom: 8px;
+}
+.unsplit-warning {
+    margin-top: 24px;
+    background: #fff3cd;
+    border: 1px solid #ffc107;
+    border-radius: var(--radius-md);
+    padding: 16px;
+}
+.unsplit-warning h3 {
+    color: #664d03;
+    font-size: var(--font-size-lg);
+    margin: 0 0 8px 0;
+}
+.unsplit-warning p {
+    color: #664d03;
+    margin: 0 0 12px 0;
+    font-size: var(--font-size-sm);
+}
+.alloc-note {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="action-bar">
+    <h2 style="margin: 0; font-size: var(--font-size-xl);">采购汇总</h2>
+    <div class="action-bar-spacer"></div>
+    {% if can_export %}
+    <a href="{% url 'procurement:summary_export' %}?{{ request.GET.urlencode }}" class="btn">导出 Excel</a>
+    {% endif %}
+</div>
+
+{% if active_filters.has_any %}
+<div class="active-filters">
+    {% if active_filters.sign_date_from %}
+    <span class="active-filter-tag">签订日期起: {{ active_filters.sign_date_from }} <span class="remove" onclick="removeFilter('sign_date_from')">×</span></span>
+    {% endif %}
+    {% if active_filters.sign_date_to %}
+    <span class="active-filter-tag">签订日期止: {{ active_filters.sign_date_to }} <span class="remove" onclick="removeFilter('sign_date_to')">×</span></span>
+    {% endif %}
+    {% if active_filters.created_date_from %}
+    <span class="active-filter-tag">录入日期起: {{ active_filters.created_date_from }} <span class="remove" onclick="removeFilter('created_date_from')">×</span></span>
+    {% endif %}
+    {% if active_filters.created_date_to %}
+    <span class="active-filter-tag">录入日期止: {{ active_filters.created_date_to }} <span class="remove" onclick="removeFilter('created_date_to')">×</span></span>
+    {% endif %}
+    {% for cn in active_filters.contract_nos %}
+    <span class="active-filter-tag">合同号: {{ cn }} <span class="remove" onclick="removeFilter('contract_no', '{{ cn }}')">×</span></span>
+    {% endfor %}
+    {% for src in active_filters.sources %}
+    <span class="active-filter-tag">采购来源: {% for val, label in source_choices %}{% if val == src %}{{ label }}{% endif %}{% endfor %} <span class="remove" onclick="removeFilter('procurement_source', '{{ src }}')">×</span></span>
+    {% endfor %}
+    {% for sup_id in active_filters.suppliers %}
+    <span class="active-filter-tag">供方: {% for sup in options.suppliers %}{% if sup.id|stringformat:"s" == sup_id %}{{ sup.supplier_name }}{% endif %}{% endfor %} <span class="remove" onclick="removeFilter('supplier', '{{ sup_id }}')">×</span></span>
+    {% endfor %}
+    {% for mat in active_filters.materials %}
+    <span class="active-filter-tag">物资: {% for m in options.materials %}{% if m.id|stringformat:"s" == mat %}{{ m|material_display }}{% endif %}{% endfor %} <span class="remove" onclick="removeFilter('material', '{{ mat }}')">×</span></span>
+    {% endfor %}
+    {% for disc in active_filters.disciplines %}
+    <span class="active-filter-tag">专业: {% for val, label in discipline_choices %}{% if val == disc %}{{ label }}{% endif %}{% endfor %} <span class="remove" onclick="removeFilter('discipline', '{{ disc }}')">×</span></span>
+    {% endfor %}
+    {% for pn in active_filters.plan_nos %}
+    <span class="active-filter-tag">采购计划编号: {{ pn }} <span class="remove" onclick="removeFilter('plan_no', '{{ pn }}')">×</span></span>
+    {% endfor %}
+    {% for gn in active_filters.group_nos %}
+    <span class="active-filter-tag">集团编号: {{ gn }} <span class="remove" onclick="removeFilter('group_system_no', '{{ gn }}')">×</span></span>
+    {% endfor %}
+    <button class="clear-all-filters" onclick="clearAllFilters()">清除所有筛选</button>
+</div>
+{% endif %}
+
+<table>
+    <thead>
+        <tr>
+            <th>
+                合同号
+                <span class="filter-icon" data-field="contract_no">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+                </span>
+                <div class="filter-panel" data-filter-panel="contract_no">
+                    <h4>筛选合同号</h4>
+                    <input type="text" class="filter-search" placeholder="搜索..." oninput="ColumnFilter.filterCheckboxOptions(this)">
+                    <div class="filter-panel-actions">
+                        <button type="button" onclick="ColumnFilter.selectAllCheckboxes(this.closest('.filter-panel'))">全选</button>
+                        <button type="button" onclick="ColumnFilter.clearAllCheckboxes(this.closest('.filter-panel'))">清空</button>
+                    </div>
+                    <div class="filter-checkbox-list">
+                        {% for cn in options.contract_nos %}
+                        <div class="filter-option">
+                            <input type="checkbox" name="contract_no" value="{{ cn }}" id="fp_cn_{{ forloop.counter }}" {% if cn in active_filters.contract_nos %}checked{% endif %}>
+                            <label for="fp_cn_{{ forloop.counter }}">{{ cn }}</label>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <div class="filter-panel-buttons">
+                        <button class="filter-clear" type="button">清除</button>
+                        <button class="filter-apply" type="button">应用</button>
+                    </div>
+                </div>
+            </th>
+            <th>
+                签订日期
+                <span class="filter-icon" data-field="sign_date_range">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+                </span>
+                <div class="filter-panel" data-filter-panel="sign_date_range">
+                    <h4>筛选签订日期</h4>
+                    <label class="filter-date-label">起始日期</label>
+                    <input type="date" name="sign_date_from" value="{{ filters.sign_date_from|default:'' }}">
+                    <label class="filter-date-label">截止日期</label>
+                    <input type="date" name="sign_date_to" value="{{ filters.sign_date_to|default:'' }}">
+                    <div class="filter-panel-buttons">
+                        <button class="filter-clear" type="button">清除</button>
+                        <button class="filter-apply" type="button">应用</button>
+                    </div>
+                </div>
+            </th>
+            <th>
+                录入日期
+                <span class="filter-icon" data-field="created_date_range">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+                </span>
+                <div class="filter-panel" data-filter-panel="created_date_range">
+                    <h4>筛选录入日期</h4>
+                    <label class="filter-date-label">起始日期</label>
+                    <input type="date" name="created_date_from" value="{{ filters.created_date_from|default:'' }}">
+                    <label class="filter-date-label">截止日期</label>
+                    <input type="date" name="created_date_to" value="{{ filters.created_date_to|default:'' }}">
+                    <div class="filter-panel-buttons">
+                        <button class="filter-clear" type="button">清除</button>
+                        <button class="filter-apply" type="button">应用</button>
+                    </div>
+                </div>
+            </th>
+            <th>
+                采购来源
+                <span class="filter-icon" data-field="procurement_source">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+                </span>
+                <div class="filter-panel" data-filter-panel="procurement_source">
+                    <h4>筛选采购来源</h4>
+                    <div class="filter-checkbox-list">
+                        {% for src_val, src_label in source_choices %}
+                        <div class="filter-option">
+                            <input type="checkbox" name="procurement_source" value="{{ src_val }}" id="fp_src_{{ forloop.counter }}" {% if src_val in active_filters.sources %}checked{% endif %}>
+                            <label for="fp_src_{{ forloop.counter }}">{{ src_label }}</label>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <div class="filter-panel-buttons">
+                        <button class="filter-clear" type="button">清除</button>
+                        <button class="filter-apply" type="button">应用</button>
+                    </div>
+                </div>
+            </th>
+            <th>
+                供方
+                <span class="filter-icon" data-field="supplier">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+                </span>
+                <div class="filter-panel" data-filter-panel="supplier">
+                    <h4>筛选供方</h4>
+                    <input type="text" class="filter-search" placeholder="搜索..." oninput="ColumnFilter.filterCheckboxOptions(this)">
+                    <div class="filter-panel-actions">
+                        <button type="button" onclick="ColumnFilter.selectAllCheckboxes(this.closest('.filter-panel'))">全选</button>
+                        <button type="button" onclick="ColumnFilter.clearAllCheckboxes(this.closest('.filter-panel'))">清空</button>
+                    </div>
+                    <div class="filter-checkbox-list">
+                        {% for sup in options.suppliers %}
+                        <div class="filter-option">
+                            <input type="checkbox" name="supplier" value="{{ sup.id }}" id="fp_sup_{{ forloop.counter }}" {% if sup.id|stringformat:"s" in active_filters.suppliers %}checked{% endif %}>
+                            <label for="fp_sup_{{ forloop.counter }}">{{ sup.supplier_name }}</label>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <div class="filter-panel-buttons">
+                        <button class="filter-clear" type="button">清除</button>
+                        <button class="filter-apply" type="button">应用</button>
+                    </div>
+                </div>
+            </th>
+            <th>
+                物资
+                <span class="filter-icon" data-field="material">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+                </span>
+                <div class="filter-panel" data-filter-panel="material" data-panel-width="400">
+                    <h4>筛选物资</h4>
+                    <input type="text" class="filter-search" placeholder="搜索..." oninput="ColumnFilter.filterCheckboxOptions(this)">
+                    <div class="filter-panel-actions">
+                        <button type="button" onclick="ColumnFilter.selectAllCheckboxes(this.closest('.filter-panel'))">全选</button>
+                        <button type="button" onclick="ColumnFilter.clearAllCheckboxes(this.closest('.filter-panel'))">清空</button>
+                    </div>
+                    <div class="filter-checkbox-list">
+                        {% for mat in options.materials %}
+                        <div class="filter-option">
+                            <input type="checkbox" name="material" value="{{ mat.id }}" id="fp_mat_{{ forloop.counter }}" {% if mat.id|stringformat:"s" in active_filters.materials %}checked{% endif %}>
+                            <label for="fp_mat_{{ forloop.counter }}">{{ mat|material_display }}</label>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <div class="filter-panel-buttons">
+                        <button class="filter-clear" type="button">清除</button>
+                        <button class="filter-apply" type="button">应用</button>
+                    </div>
+                </div>
+            </th>
+            <th>
+                专业
+                <span class="filter-icon" data-field="discipline">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+                </span>
+                <div class="filter-panel" data-filter-panel="discipline">
+                    <h4>筛选专业</h4>
+                    <div class="filter-checkbox-list">
+                        {% for disc_val, disc_label in discipline_choices %}
+                        <div class="filter-option">
+                            <input type="checkbox" name="discipline" value="{{ disc_val }}" id="fp_disc_{{ forloop.counter }}" {% if disc_val in active_filters.disciplines %}checked{% endif %}>
+                            <label for="fp_disc_{{ forloop.counter }}">{{ disc_label }}</label>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <div class="filter-panel-buttons">
+                        <button class="filter-clear" type="button">清除</button>
+                        <button class="filter-apply" type="button">应用</button>
+                    </div>
+                </div>
+            </th>
+            <th>单位</th>
+            <th>数量</th>
+            <th>不含税单价</th>
+            <th>不含税金额</th>
+            <th>税额</th>
+            <th>含税金额</th>
+            <th>
+                采购计划编号
+                <span class="filter-icon" data-field="plan_no">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+                </span>
+                <div class="filter-panel" data-filter-panel="plan_no">
+                    <h4>筛选采购计划编号</h4>
+                    <input type="text" class="filter-search" placeholder="搜索..." oninput="ColumnFilter.filterCheckboxOptions(this)">
+                    <div class="filter-panel-actions">
+                        <button type="button" onclick="ColumnFilter.selectAllCheckboxes(this.closest('.filter-panel'))">全选</button>
+                        <button type="button" onclick="ColumnFilter.clearAllCheckboxes(this.closest('.filter-panel'))">清空</button>
+                    </div>
+                    <div class="filter-checkbox-list">
+                        {% for pn in options.plan_nos %}
+                        <div class="filter-option">
+                            <input type="checkbox" name="plan_no" value="{{ pn }}" id="fp_pn_{{ forloop.counter }}" {% if pn in active_filters.plan_nos %}checked{% endif %}>
+                            <label for="fp_pn_{{ forloop.counter }}">{{ pn }}</label>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <div class="filter-panel-buttons">
+                        <button class="filter-clear" type="button">清除</button>
+                        <button class="filter-apply" type="button">应用</button>
+                    </div>
+                </div>
+            </th>
+            <th>
+                集团编号
+                <span class="filter-icon" data-field="group_system_no">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+                </span>
+                <div class="filter-panel" data-filter-panel="group_system_no">
+                    <h4>筛选集团编号</h4>
+                    <input type="text" class="filter-search" placeholder="搜索..." oninput="ColumnFilter.filterCheckboxOptions(this)">
+                    <div class="filter-panel-actions">
+                        <button type="button" onclick="ColumnFilter.selectAllCheckboxes(this.closest('.filter-panel'))">全选</button>
+                        <button type="button" onclick="ColumnFilter.clearAllCheckboxes(this.closest('.filter-panel'))">清空</button>
+                    </div>
+                    <div class="filter-checkbox-list">
+                        {% for gn in options.group_nos %}
+                        <div class="filter-option">
+                            <input type="checkbox" name="group_system_no" value="{{ gn }}" id="fp_gn_{{ forloop.counter }}" {% if gn in active_filters.group_nos %}checked{% endif %}>
+                            <label for="fp_gn_{{ forloop.counter }}">{{ gn }}</label>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <div class="filter-panel-buttons">
+                        <button class="filter-clear" type="button">清除</button>
+                        <button class="filter-apply" type="button">应用</button>
+                    </div>
+                </div>
+            </th>
+            <th>说明</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for row in rows %}
+        <tr>
+            <td>{{ row.contract_no }}</td>
+            <td>{{ row.sign_date|date:"Y-m-d"|default:"—" }}</td>
+            <td>{{ row.entry_date|date:"Y-m-d"|default:"—" }}</td>
+            <td>{{ row.procurement_source_label }}</td>
+            <td>{{ row.supplier_name }}</td>
+            <td>{{ row.material_display }}</td>
+            <td>{{ row.discipline }}</td>
+            <td>{{ row.unit }}</td>
+            <td>{{ row.quantity }}</td>
+            <td>{{ row.unit_price_excl_tax }}</td>
+            <td>{{ row.amount_excl_tax }}</td>
+            <td>{{ row.tax_amount }}</td>
+            <td>{{ row.amount_incl_tax }}</td>
+            <td>{{ row.plan_no }}</td>
+            <td>{{ row.group_no|default:"—" }}</td>
+            <td class="alloc-note">{{ row.alloc_note }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="16" style="text-align: center; color: var(--color-text-muted); padding: 40px;">
+                暂无数据
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+{% if rows %}
+<div class="summary-totals">
+    <table>
+        <tr>
+            <td><strong>合计</strong></td>
+            <td>不含税金额：<strong>{{ totals.amount_excl_tax }}</strong></td>
+            <td>税额：<strong>{{ totals.tax_amount }}</strong></td>
+            <td>含税金额：<strong>{{ totals.amount_incl_tax }}</strong></td>
+        </tr>
+    </table>
+</div>
+
+<div class="source-subtotals">
+    <h3>按采购来源小计</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>采购来源</th>
+                <th>笔数</th>
+                <th>不含税金额</th>
+                <th>税额</th>
+                <th>含税金额</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for src_val, st in source_totals.items %}
+            {% if st.count > 0 %}
+            <tr>
+                <td>{{ st.label }}</td>
+                <td>{{ st.count }}</td>
+                <td>{{ st.amount_excl_tax }}</td>
+                <td>{{ st.tax_amount }}</td>
+                <td>{{ st.amount_incl_tax }}</td>
+            </tr>
+            {% endif %}
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+
+{% if unsplit_contracts %}
+<div class="unsplit-warning">
+    <h3>以下固定总价合同仅部分明细命中筛选条件，合同金额无法拆分，不计入合计</h3>
+    <p>筛选仅命中该合同部分明细，合同金额无法按比例拆分。</p>
+    <table>
+        <thead>
+            <tr>
+                <th>合同号</th>
+                <th>采购来源</th>
+                <th>合同金额</th>
+                <th>命中明细数/总明细数</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for uc in unsplit_contracts %}
+            <tr>
+                <td>{{ uc.contract.contract_no|default:uc.contract.system_no }}</td>
+                <td>{{ uc.contract.get_procurement_source_display }}</td>
+                <td>{{ uc.contract.contract_amount|default:"—" }}</td>
+                <td>{{ uc.matched_count }}/{{ uc.total_count }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static_versioned 'js/column_filter.js' %}"></script>
+<script src="{% static_versioned 'js/cascading_filter.js' %}"></script>
+<script>
+function applyFilters() {
+    var params = new URLSearchParams();
+    document.querySelectorAll('.filter-panel').forEach(function(panel) {
+        var field = panel.dataset.filterPanel;
+        if (field === 'sign_date_range') {
+            var fromInput = panel.querySelector('input[name="sign_date_from"]');
+            var toInput = panel.querySelector('input[name="sign_date_to"]');
+            if (fromInput && fromInput.value) params.append('sign_date_from', fromInput.value);
+            if (toInput && toInput.value) params.append('sign_date_to', toInput.value);
+        } else if (field === 'created_date_range') {
+            var fromInput2 = panel.querySelector('input[name="created_date_from"]');
+            var toInput2 = panel.querySelector('input[name="created_date_to"]');
+            if (fromInput2 && fromInput2.value) params.append('created_date_from', fromInput2.value);
+            if (toInput2 && toInput2.value) params.append('created_date_to', toInput2.value);
+        } else {
+            panel.querySelectorAll('.filter-checkbox-list input[type="checkbox"]:checked').forEach(function(cb) {
+                params.append(cb.name, cb.value);
+            });
+        }
+    });
+    window.location.href = '?' + params.toString();
+}
+
+function showActiveFilters() {
+    var params = new URLSearchParams(window.location.search);
+    document.querySelectorAll('.filter-icon').forEach(function(icon) {
+        var field = icon.dataset.field;
+        if (field === 'sign_date_range') {
+            if ((params.has('sign_date_from') && params.get('sign_date_from')) ||
+                (params.has('sign_date_to') && params.get('sign_date_to'))) {
+                icon.classList.add('active');
+            } else {
+                icon.classList.remove('active');
+            }
+        } else if (field === 'created_date_range') {
+            if ((params.has('created_date_from') && params.get('created_date_from')) ||
+                (params.has('created_date_to') && params.get('created_date_to'))) {
+                icon.classList.add('active');
+            } else {
+                icon.classList.remove('active');
+            }
+        } else {
+            if (params.has(field) && params.get(field)) {
+                icon.classList.add('active');
+            } else {
+                icon.classList.remove('active');
+            }
+        }
+    });
+}
+
+function removeFilter(field, value) {
+    var params = new URLSearchParams(window.location.search);
+    if (value) {
+        var all = params.getAll(field);
+        params.delete(field);
+        all.forEach(function(v) {
+            if (v !== value) params.append(field, v);
+        });
+    } else {
+        params.delete(field);
+    }
+    window.location.href = '?' + params.toString();
+}
+
+function clearAllFilters() {
+    window.location.href = window.location.pathname;
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    showActiveFilters();
+    CascadingFilter.init({
+        apiUrl: '{% url "procurement:summary_filter_options" %}',
+        dateFields: ['sign_date_range', 'created_date_range']
+    });
+});
+</script>
+{% endblock %}

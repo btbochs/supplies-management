@@ -160,19 +160,12 @@ def filter_panel_test_data(db):
 
 
 def _create_contract(filter_panel_test_data):
-    from apps.core.models import DictTaxRate
     from apps.procurement.models import (
         ContractType,
         PricingMethod,
         ProcurementSource,
     )
     from apps.procurement.services.contract import create_contract
-
-    for rate, is_default in [("13", True), ("10", False), ("9", False), ("3", False)]:
-        DictTaxRate.objects.get_or_create(
-            rate=Decimal(rate),
-            defaults={"is_active": True, "is_default": is_default},
-        )
 
     project = filter_panel_test_data["project"]
     planner = filter_panel_test_data["planner"]

@@ -534,3 +534,90 @@ def validate_plan_can_void(plan: ProcurementPlan) -> None:
     if active:
         nos = "、".join(c.system_no for c in active)
         raise ContractError(f"该采购计划被有效合同引用，请先作废相关合同：{nos}")
+
+
+def batch_get_source_and_progress(plan_item_ids: list[int]) -> dict[int, dict]:
+    if not plan_item_ids:
+        return {}
+    rows = ProcurementContractItem.objects.filter(
+        procurement_plan_item_id__in=plan_item_ids,
+        contract__status=ContractStatus.ACTIVE,
+    ).values("procurement_plan_item_id", "contract__procurement_source", "contracted_qty")
+    item_data: dict[int, dict] = {}
+    for row in rows:
+        pid = row["procurement_plan_item_id"]
+        if pid not in item_data:
+            item_data[pid] = {"sources": set(), "purchased": Decimal("0")}
+        item_data[pid]["sources"].add(row["contract__procurement_source"])
+        item_data[pid]["purchased"] += row["contracted_qty"] or Decimal("0")
+
+    items = ProcurementPlanItem.objects.filter(pk__in=plan_item_ids)
+    result = {}
+    for item in items:
+        data = item_data.get(item.id, {"sources": set(), "purchased": Decimal("0")})
+        sources = data["sources"]
+        purchased = data["purchased"]
+        needed = item.qty_to_purchase
+        if len(sources) == 1:
+            source = next(iter(sources))
+            source_label = dict(ProcurementSource.choices).get(source, source)
+        elif len(sources) > 1:
+            source = "multiple"
+            source_label = "多种"
+        else:
+            source = None
+            source_label = "未采购"
+        has_excess = False
+        if needed <= 0 or purchased <= 0:
+            progress = "not_purchased"
+            progress_label = "未采购"
+        elif purchased >= needed:
+            progress = "full"
+            progress_label = "已采购"
+            if purchased > needed:
+                has_excess = True
+        else:
+            progress = "partial"
+            progress_label = "部分采购"
+        result[item.id] = {
+            "source": source,
+            "source_label": source_label,
+            "sources_list": list(sources),
+            "purchased": purchased,
+            "needed": needed,
+            "progress": progress,
+            "progress_label": progress_label,
+            "has_excess": has_excess,
+        }
+    for pid in plan_item_ids:
+        if pid not in result:
+            result[pid] = {
+                "source": None,
+                "source_label": "未采购",
+                "sources_list": [],
+                "purchased": Decimal("0"),
+                "needed": Decimal("0"),
+                "progress": "not_purchased",
+                "progress_label": "未采购",
+                "has_excess": False,
+            }
+    return result
+
+
+def batch_get_contract_items_for_plans(plan_item_ids: list[int]) -> dict[int, list]:
+    if not plan_item_ids:
+        return {}
+    items = (
+        ProcurementContractItem.objects.filter(
+            procurement_plan_item_id__in=plan_item_ids,
+            contract__status=ContractStatus.ACTIVE,
+        )
+        .select_related("contract", "contract__supplier")
+        .order_by("contract__system_no", "line_no")
+    )
+    result: dict[int, list] = {pid: [] for pid in plan_item_ids}
+    for ci in items:
+        pid = ci.procurement_plan_item_id
+        if pid in result:
+            result[pid].append(ci)
+    return result

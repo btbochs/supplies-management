@@ -2,7 +2,7 @@
 
 from django.urls import path
 
-from . import views, views_contract
+from . import views, views_contract, views_summary
 
 app_name = "procurement"
 
@@ -39,5 +39,12 @@ urlpatterns = [
         "api/contract-filter-options/",
         views_contract.contract_filter_options_api,
         name="contract_filter_options",
+    ),
+    path("summary/", views_summary.procurement_summary_view, name="summary"),
+    path("summary/export/", views_summary.procurement_summary_export, name="summary_export"),
+    path(
+        "api/summary-filter-options/",
+        views_summary.summary_filter_options_api,
+        name="summary_filter_options",
     ),
 ]

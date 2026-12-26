@@ -28,18 +28,7 @@ def _login_planner(page: Page, live_server, username="ct_planner", project="合�
     select_project(page, live_server, project)
 
 
-def _ensure_tax_rates():
-    from apps.core.models import DictTaxRate
-
-    for rate, is_default in [("13", True), ("10", False), ("9", False), ("3", False)]:
-        DictTaxRate.objects.get_or_create(
-            rate=Decimal(rate),
-            defaults={"is_active": True, "is_default": is_default},
-        )
-
-
 def _create_contract_for_edit(contract_test_data):
-    _ensure_tax_rates()
     plan_items = contract_test_data["plan_items"]
     items_data = [
         {
@@ -68,7 +57,6 @@ def _create_contract_for_edit(contract_test_data):
 
 def test_new_page_column_filter_shows_only_matching_rows(page: Page, live_server, contract_test_data):
     """新建页：选了专业筛选值后，只有匹配的行可见。"""
-    _ensure_tax_rates()
     _login_planner(page, live_server)
     page.goto(f"{live_server.url}/procurement/contract/new/")
     page.wait_for_load_state("networkidle")
@@ -163,7 +151,6 @@ def test_edit_page_column_filter_shows_only_matching_rows(page: Page, live_serve
 
 def test_new_page_plan_numbers_not_dash(page: Page, live_server, contract_test_data):
     """新建页：勾选计划明细后，数量和价格表的采购计划编号和集团编号不应为"—"。"""
-    _ensure_tax_rates()
     _login_planner(page, live_server)
     page.goto(f"{live_server.url}/procurement/contract/new/")
     page.wait_for_load_state("networkidle")
@@ -277,7 +264,6 @@ def test_edit_page_newly_added_items_plan_numbers_not_dash(page: Page, live_serv
 
 def test_new_page_tax_rate_select_not_truncated(page: Page, live_server, contract_test_data):
     """新建页：税率下拉框的选中文字应完整显示，不被截断。"""
-    _ensure_tax_rates()
     _login_planner(page, live_server)
     page.goto(f"{live_server.url}/procurement/contract/new/")
     page.wait_for_load_state("networkidle")

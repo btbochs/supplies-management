@@ -26,16 +26,6 @@ def _login_planner(page, live_server, project_name="修改合同测试项目"):
     select_project(page, live_server, project_name)
 
 
-def _ensure_tax_rates():
-    from apps.core.models import DictTaxRate
-
-    for rate, is_default in [("13", True), ("10", False), ("9", False), ("3", False)]:
-        DictTaxRate.objects.get_or_create(
-            rate=Decimal(rate),
-            defaults={"is_active": True, "is_default": is_default},
-        )
-
-
 @pytest.fixture
 def contract_edit_data(db):
     from django.contrib.auth.models import Group, User
@@ -161,7 +151,6 @@ def contract_edit_data(db):
 
 
 def _create_test_contract(contract_edit_data):
-    _ensure_tax_rates()
     project = contract_edit_data["project"]
     planner = contract_edit_data["planner"]
     supplier = contract_edit_data["supplier"]

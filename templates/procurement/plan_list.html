@@ -56,7 +56,7 @@
     {% endif %}
 </div>
 
-{% if filters.plan_nos or filters.statuses or filters.group_nos or filters.creators or filters.date_from or filters.date_to or filters.demand_plan_nos or filters.submitters or filters.teams or filters.drawings or filters.materials %}
+{% if filters.plan_nos or filters.statuses or filters.group_nos or filters.creators or filters.date_from or filters.date_to or filters.demand_plan_nos or filters.submitters or filters.teams or filters.drawings or filters.materials or filters.procurement_sources or filters.purchase_progress %}
 <div class="active-filters">
     {% for pn in filters.plan_nos %}
     <span class="active-filter-tag">计划编号: {{ pn }} <span class="remove" onclick="removeFilter('plan_no')">×</span></span>
@@ -81,6 +81,12 @@
     {% endfor %}
     {% for m in filters.materials %}
     <span class="active-filter-tag">物资: {% for mat in options.materials %}{% if mat.id|stringformat:"s" == m %}{{ mat|material_display }}{% endif %}{% endfor %} <span class="remove" onclick="removeFilter('material')">×</span></span>
+    {% endfor %}
+    {% for ps in filters.procurement_sources %}
+    <span class="active-filter-tag">采购来源: {{ ps }} <span class="remove" onclick="removeFilter('procurement_source')">×</span></span>
+    {% endfor %}
+    {% for pp in filters.purchase_progress %}
+    <span class="active-filter-tag">采购进度: {{ pp }} <span class="remove" onclick="removeFilter('purchase_progress')">×</span></span>
     {% endfor %}
     {% for c in filters.creators %}
     <span class="active-filter-tag">创建人: {% for u in options.creators %}{% if u.id|stringformat:"s" == c %}{{ u.username }}{% endif %}{% endfor %} <span class="remove" onclick="removeFilter('created_by')">×</span></span>
@@ -302,6 +308,48 @@
                 </div>
             </th>
             <th>
+                采购来源
+                <span class="filter-icon" data-field="procurement_source">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+                </span>
+                <div class="filter-panel" data-filter-panel="procurement_source">
+                    <h4>筛选采购来源</h4>
+                    <div class="filter-checkbox-list">
+                        {% for ps in procurement_source_options %}
+                        <div class="filter-option">
+                            <input type="checkbox" name="procurement_source" value="{{ ps.value }}" id="fp_ps_{{ forloop.counter }}" {% if ps.value in filters.procurement_sources %}checked{% endif %}>
+                            <label for="fp_ps_{{ forloop.counter }}">{{ ps.label }}</label>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <div class="filter-panel-buttons">
+                        <button class="filter-clear" type="button">清除</button>
+                        <button class="filter-apply" type="button">应用</button>
+                    </div>
+                </div>
+            </th>
+            <th>
+                采购进度
+                <span class="filter-icon" data-field="purchase_progress">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+                </span>
+                <div class="filter-panel" data-filter-panel="purchase_progress">
+                    <h4>筛选采购进度</h4>
+                    <div class="filter-checkbox-list">
+                        {% for pp in purchase_progress_options %}
+                        <div class="filter-option">
+                            <input type="checkbox" name="purchase_progress" value="{{ pp.value }}" id="fp_pp_{{ forloop.counter }}" {% if pp.value in filters.purchase_progress %}checked{% endif %}>
+                            <label for="fp_pp_{{ forloop.counter }}">{{ pp.label }}</label>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <div class="filter-panel-buttons">
+                        <button class="filter-clear" type="button">清除</button>
+                        <button class="filter-apply" type="button">应用</button>
+                    </div>
+                </div>
+            </th>
+            <th>
                 创建人
                 <span class="filter-icon" data-field="created_by">
                     <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
@@ -356,12 +404,14 @@
             <td class="summary-cell" title="{{ plan.display_teams_title }}">{{ plan.display_teams_text|default:"—" }}</td>
             <td class="summary-cell" title="{{ plan.display_drawings_title }}">{{ plan.display_drawings_text|default:"—" }}</td>
             <td class="summary-cell" title="{{ plan.display_materials_title }}">{{ plan.display_materials_text|default:"—" }}</td>
+            <td>{{ plan.display_source_label }}</td>
+            <td>{{ plan.display_progress_text }}</td>
             <td>{{ plan.created_by.username }}</td>
             <td>{{ plan.create_date|date:"Y-m-d" }}</td>
         </tr>
         {% empty %}
         <tr>
-            <td colspan="10" style="text-align: center; color: var(--color-text-muted); padding: 40px;">
+            <td colspan="12" style="text-align: center; color: var(--color-text-muted); padding: 40px;">
                 暂无采购计划
             </td>
         </tr>
