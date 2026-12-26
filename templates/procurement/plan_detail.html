@@ -192,13 +192,16 @@
             <th>需求汇总数量</th>
             <th>库存平衡数量</th>
             <th>需采购数量</th>
+            <th>采购来源</th>
+            <th>已采购/需采购</th>
             <th>备注</th>
             <th>来源</th>
+            <th>合同</th>
         </tr>
     </thead>
     <tbody>
         {% for item_data in items_with_allocations %}
-        {% with item=item_data.item allocations=item_data.allocations %}
+        {% with item=item_data.item allocations=item_data.allocations sp=item_data.sp contracts=item_data.contracts %}
         <tr>
             <td>{{ item.line_no }}</td>
             <td>{{ item.material.material_code }}</td>
@@ -211,11 +214,22 @@
             <td>{{ item.qty_needed_total }}</td>
             <td>{{ item.qty_from_stock }}</td>
             <td>{{ item.qty_to_purchase }}</td>
+            <td>{{ sp.source_label }}</td>
+            <td>{{ sp.purchased }}/{{ sp.needed }}</td>
             <td>{{ item.remark|default:"—" }}</td>
             <td>
                 {% if allocations %}
-                <span class="toggle-btn" onclick="toggleSources({{ item.id }})">
+                <span class="toggle-btn" onclick="toggleSources('sources-{{ item.id }}')">
                     {{ allocations|length }} 条来源
+                </span>
+                {% else %}
+                —
+                {% endif %}
+            </td>
+            <td>
+                {% if contracts %}
+                <span class="toggle-btn" onclick="toggleSources('contracts-{{ item.id }}')">
+                    {{ contracts|length }} 条合同
                 </span>
                 {% else %}
                 —
@@ -224,7 +238,7 @@
         </tr>
         {% if allocations %}
         <tr class="source-row" id="sources-{{ item.id }}">
-            <td colspan="13" style="padding: 0;">
+            <td colspan="16" style="padding: 0;">
                 <table style="width: 100%; margin: 0; border: none; background: var(--color-bg-secondary);">
                     <thead>
                         <tr style="background: var(--color-bg-tertiary);">
@@ -256,10 +270,44 @@
             </td>
         </tr>
         {% endif %}
+        {% if contracts %}
+        <tr class="source-row" id="contracts-{{ item.id }}">
+            <td colspan="16" style="padding: 0;">
+                <table style="width: 100%; margin: 0; border: none; background: var(--color-bg-secondary);">
+                    <thead>
+                        <tr style="background: var(--color-bg-tertiary);">
+                            <th style="width: 40px;"></th>
+                            <th>合同编号</th>
+                            <th>采购来源</th>
+                            <th>供方</th>
+                            <th>合同数量</th>
+                            <th>签订日期</th>
+                            <th>计价方式</th>
+                            <th>含税单价</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for ci in contracts %}
+                        <tr>
+                            <td style="text-align: center; color: var(--color-text-muted);">└</td>
+                            <td><a href="{% url 'procurement:contract_detail' ci.contract_id %}">{{ ci.contract.contract_no|default:ci.contract.system_no }}</a></td>
+                            <td>{{ ci.contract.get_procurement_source_display }}</td>
+                            <td>{{ ci.contract.supplier.supplier_name }}</td>
+                            <td>{{ ci.contracted_qty }} {{ ci.unit }}</td>
+                            <td>{{ ci.contract.sign_date|date:"Y-m-d"|default:"—" }}</td>
+                            <td>{{ ci.contract.get_pricing_method_display }}</td>
+                            <td>{{ ci.unit_price_incl_tax|default:"—" }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </td>
+        </tr>
+        {% endif %}
         {% endwith %}
         {% empty %}
         <tr>
-            <td colspan="13" style="text-align: center; color: var(--color-text-muted); padding: 40px;">
+            <td colspan="16" style="text-align: center; color: var(--color-text-muted); padding: 40px;">
                 暂无采购明细
             </td>
         </tr>

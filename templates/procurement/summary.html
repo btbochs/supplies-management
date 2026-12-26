@@ -1,0 +1,317 @@
+{% extends "core/base.html" %}
+{% load static static_tags %}
+
+{% block title %}采购汇总{% endblock %}
+
+{% block extra_css %}
+<style>
+.filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 16px;
+    padding: 16px;
+    background: var(--color-bg-secondary);
+    border-radius: var(--radius-md);
+    align-items: flex-end;
+}
+.filter-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.filter-group label {
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+    font-weight: 600;
+}
+.filter-group select,
+.filter-group input {
+    padding: 6px 8px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    font-size: var(--font-size-sm);
+    min-width: 120px;
+}
+.filter-group input[type="text"] {
+    min-width: 160px;
+}
+.checkbox-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.checkbox-group label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: var(--font-size-sm);
+    cursor: pointer;
+}
+.summary-totals {
+    background: var(--color-bg-secondary);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: 12px 16px;
+    margin-top: 16px;
+    font-weight: 600;
+}
+.summary-totals table {
+    width: auto;
+    border: none;
+    margin: 0;
+}
+.summary-totals td {
+    padding: 4px 16px;
+    border: none;
+}
+.source-subtotals {
+    margin-top: 16px;
+}
+.source-subtotals h3 {
+    font-size: var(--font-size-lg);
+    margin-bottom: 8px;
+}
+.unsplit-warning {
+    margin-top: 24px;
+    background: #fff3cd;
+    border: 1px solid #ffc107;
+    border-radius: var(--radius-md);
+    padding: 16px;
+}
+.unsplit-warning h3 {
+    color: #664d03;
+    font-size: var(--font-size-lg);
+    margin: 0 0 8px 0;
+}
+.unsplit-warning p {
+    color: #664d03;
+    margin: 0 0 12px 0;
+    font-size: var(--font-size-sm);
+}
+.alloc-note {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="action-bar">
+    <h2 style="margin: 0; font-size: var(--font-size-xl);">采购汇总</h2>
+    <div class="action-bar-spacer"></div>
+    {% if can_export %}
+    <a href="{% url 'procurement:summary_export' %}?{{ request.GET.urlencode }}" class="btn">导出 Excel</a>
+    {% endif %}
+</div>
+
+<form method="get" action="{% url 'procurement:summary' %}">
+<div class="filter-bar">
+    <div class="filter-group">
+        <label>采购来源</label>
+        <div class="checkbox-group">
+            {% for val, label in source_choices %}
+            <label>
+                <input type="checkbox" name="procurement_source" value="{{ val }}"
+                    {% if val in filters_raw.procurement_sources %}checked{% endif %}>
+                {{ label }}
+            </label>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="filter-group">
+        <label>日期口径</label>
+        <select name="date_mode">
+            <option value="default" {% if filters_raw.date_mode == "default" %}selected{% endif %}>签订日期（空的取录入日期）</option>
+            <option value="sign" {% if filters_raw.date_mode == "sign" %}selected{% endif %}>签订日期</option>
+            <option value="entry" {% if filters_raw.date_mode == "entry" %}selected{% endif %}>录入日期</option>
+        </select>
+    </div>
+
+    <div class="filter-group">
+        <label>日期起</label>
+        <input type="date" name="date_from" value="{{ filters_raw.date_from }}">
+    </div>
+
+    <div class="filter-group">
+        <label>日期止</label>
+        <input type="date" name="date_to" value="{{ filters_raw.date_to }}">
+    </div>
+
+    <div class="filter-group">
+        <label>供方</label>
+        <select name="supplier" multiple size="1">
+            {% for s in supplier_options %}
+            <option value="{{ s.id }}" {% if s.id|stringformat:"s" in filters_raw.suppliers %}selected{% endif %}>{{ s.supplier_name }}</option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <div class="filter-group">
+        <label>物资关键词</label>
+        <input type="text" name="material_keyword" value="{{ filters_raw.material_keyword }}" placeholder="名称/规格/编码">
+    </div>
+
+    <div class="filter-group">
+        <label>专业</label>
+        <div class="checkbox-group">
+            {% for val, label in discipline_choices %}
+            <label>
+                <input type="checkbox" name="discipline" value="{{ val }}"
+                    {% if val in filters_raw.disciplines %}checked{% endif %}>
+                {{ label }}
+            </label>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="filter-group">
+        <label>采购计划编号</label>
+        <select name="plan_no" multiple size="1">
+            {% for pn in plan_no_options %}
+            <option value="{{ pn }}" {% if pn in filters_raw.plan_nos %}selected{% endif %}>{{ pn }}</option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <div class="filter-group">
+        <label>集团编号</label>
+        <select name="group_system_no" multiple size="1">
+            {% for gn in group_no_options %}
+            <option value="{{ gn }}" {% if gn in filters_raw.group_nos %}selected{% endif %}>{{ gn }}</option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <div class="filter-group">
+        <label>合同号</label>
+        <input type="text" name="contract_no" value="{{ filters_raw.contract_nos|join:',' }}" placeholder="合同号">
+    </div>
+
+    <div class="filter-group" style="align-self: flex-end;">
+        <button type="submit" class="btn btn-primary">查询</button>
+    </div>
+    <div class="filter-group" style="align-self: flex-end;">
+        <a href="{% url 'procurement:summary' %}" class="btn btn-outline-secondary">重置</a>
+    </div>
+</div>
+</form>
+
+{% if rows %}
+<table>
+    <thead>
+        <tr>
+            <th>合同号</th>
+            <th>签订日期</th>
+            <th>录入日期</th>
+            <th>采购来源</th>
+            <th>供方</th>
+            <th>物资</th>
+            <th>专业</th>
+            <th>单位</th>
+            <th>数量</th>
+            <th>不含税单价</th>
+            <th>不含税金额</th>
+            <th>税额</th>
+            <th>含税金额</th>
+            <th>采购计划编号</th>
+            <th>集团编号</th>
+            <th>说明</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for row in rows %}
+        <tr>
+            <td>{{ row.contract_no }}</td>
+            <td>{{ row.sign_date|date:"Y-m-d"|default:"—" }}</td>
+            <td>{{ row.entry_date|date:"Y-m-d"|default:"—" }}</td>
+            <td>{{ row.procurement_source_label }}</td>
+            <td>{{ row.supplier_name }}</td>
+            <td>{{ row.material_display }}</td>
+            <td>{{ row.discipline }}</td>
+            <td>{{ row.unit }}</td>
+            <td>{{ row.quantity }}</td>
+            <td>{{ row.unit_price_excl_tax }}</td>
+            <td>{{ row.amount_excl_tax }}</td>
+            <td>{{ row.tax_amount }}</td>
+            <td>{{ row.amount_incl_tax }}</td>
+            <td>{{ row.plan_no }}</td>
+            <td>{{ row.group_no|default:"—" }}</td>
+            <td class="alloc-note">{{ row.alloc_note }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+<div class="summary-totals">
+    <table>
+        <tr>
+            <td><strong>合计</strong></td>
+            <td>不含税金额：<strong>{{ totals.amount_excl_tax }}</strong></td>
+            <td>税额：<strong>{{ totals.tax_amount }}</strong></td>
+            <td>含税金额：<strong>{{ totals.amount_incl_tax }}</strong></td>
+        </tr>
+    </table>
+</div>
+
+<div class="source-subtotals">
+    <h3>按采购来源小计</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>采购来源</th>
+                <th>笔数</th>
+                <th>不含税金额</th>
+                <th>税额</th>
+                <th>含税金额</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for src_val, st in source_totals.items %}
+            {% if st.count > 0 %}
+            <tr>
+                <td>{{ st.label }}</td>
+                <td>{{ st.count }}</td>
+                <td>{{ st.amount_excl_tax }}</td>
+                <td>{{ st.tax_amount }}</td>
+                <td>{{ st.amount_incl_tax }}</td>
+            </tr>
+            {% endif %}
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<div style="text-align: center; color: var(--color-text-muted); padding: 40px;">
+    暂无数据
+</div>
+{% endif %}
+
+{% if unsplit_contracts %}
+<div class="unsplit-warning">
+    <h3>⚠ 以下固定总价合同仅部分明细命中筛选条件，合同金额无法拆分，不计入合计</h3>
+    <p>筛选仅命中该合同部分明细，合同金额无法按比例拆分。</p>
+    <table>
+        <thead>
+            <tr>
+                <th>合同号</th>
+                <th>采购来源</th>
+                <th>合同金额</th>
+                <th>命中明细数/总明细数</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for uc in unsplit_contracts %}
+            <tr>
+                <td>{{ uc.contract.contract_no|default:uc.contract.system_no }}</td>
+                <td>{{ uc.contract.get_procurement_source_display }}</td>
+                <td>{{ uc.contract.contract_amount|default:"—" }}</td>
+                <td>{{ uc.matched_count }}/{{ uc.total_count }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+{% endblock %}
