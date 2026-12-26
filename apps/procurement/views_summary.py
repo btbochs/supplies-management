@@ -46,9 +46,10 @@ def _parse_date(s: str | None):
 def _parse_filters(request: HttpRequest) -> dict:
     return {
         "procurement_sources": [v for v in request.GET.getlist("procurement_source") if v],
-        "date_mode": request.GET.get("date_mode", "default"),
-        "date_from": _parse_date(request.GET.get("date_from")),
-        "date_to": _parse_date(request.GET.get("date_to")),
+        "sign_date_from": _parse_date(request.GET.get("sign_date_from")),
+        "sign_date_to": _parse_date(request.GET.get("sign_date_to")),
+        "created_date_from": _parse_date(request.GET.get("created_date_from")),
+        "created_date_to": _parse_date(request.GET.get("created_date_to")),
         "suppliers": [v for v in request.GET.getlist("supplier") if v],
         "material_keyword": request.GET.get("material_keyword", "").strip() or None,
         "materials": [v for v in request.GET.getlist("material") if v],
@@ -93,16 +94,20 @@ def _compute_initial_options(project):
     from apps.procurement.models import ProcurementPlan
 
     plan_nos = sorted(
-        ProcurementPlan.objects.filter(project=project, items__contract_items__contract__project=project)
-        .values_list("plan_no", flat=True)
-        .distinct()
+        set(
+            ProcurementPlan.objects.filter(project=project, items__contract_items__contract__project=project)
+            .values_list("plan_no", flat=True)
+            .distinct()
+        )
     )
     group_nos = sorted(
-        ProcurementPlan.objects.filter(project=project, items__contract_items__contract__project=project)
-        .exclude(group_system_no="")
-        .exclude(group_system_no__isnull=True)
-        .values_list("group_system_no", flat=True)
-        .distinct()
+        set(
+            ProcurementPlan.objects.filter(project=project, items__contract_items__contract__project=project)
+            .exclude(group_system_no="")
+            .exclude(group_system_no__isnull=True)
+            .values_list("group_system_no", flat=True)
+            .distinct()
+        )
     )
 
     return {
@@ -139,9 +144,10 @@ def procurement_summary_view(request: HttpRequest) -> HttpResponse:
         result = build_summary(
             project=project,
             procurement_sources=filters["procurement_sources"] or None,
-            date_mode=filters["date_mode"],
-            date_from=filters["date_from"],
-            date_to=filters["date_to"],
+            sign_date_from=filters["sign_date_from"],
+            sign_date_to=filters["sign_date_to"],
+            created_date_from=filters["created_date_from"],
+            created_date_to=filters["created_date_to"],
             suppliers=filters["suppliers"] or None,
             material_keyword=filters["material_keyword"],
             materials=filters["materials"] or None,
@@ -157,7 +163,6 @@ def procurement_summary_view(request: HttpRequest) -> HttpResponse:
 
     options = _compute_initial_options(project)
 
-    date_mode_map = {"default": "签订日期（空的取录入日期）", "sign": "签订日期", "entry": "录入日期"}
     active_filters = {
         "contract_nos": filters["contract_nos"],
         "sources": filters["procurement_sources"],
@@ -166,9 +171,10 @@ def procurement_summary_view(request: HttpRequest) -> HttpResponse:
         "disciplines": filters["disciplines"],
         "plan_nos": filters["plan_nos"],
         "group_nos": filters["group_nos"],
-        "date_mode_label": (date_mode_map.get(filters["date_mode"], "") if filters["date_mode"] != "default" else ""),
-        "date_from": str(filters["date_from"]) if filters["date_from"] else "",
-        "date_to": str(filters["date_to"]) if filters["date_to"] else "",
+        "sign_date_from": str(filters["sign_date_from"]) if filters["sign_date_from"] else "",
+        "sign_date_to": str(filters["sign_date_to"]) if filters["sign_date_to"] else "",
+        "created_date_from": str(filters["created_date_from"]) if filters["created_date_from"] else "",
+        "created_date_to": str(filters["created_date_to"]) if filters["created_date_to"] else "",
         "has_any": False,
     }
     active_filters["has_any"] = any(
@@ -180,9 +186,10 @@ def procurement_summary_view(request: HttpRequest) -> HttpResponse:
             active_filters["disciplines"],
             active_filters["plan_nos"],
             active_filters["group_nos"],
-            active_filters["date_mode_label"],
-            active_filters["date_from"],
-            active_filters["date_to"],
+            active_filters["sign_date_from"],
+            active_filters["sign_date_to"],
+            active_filters["created_date_from"],
+            active_filters["created_date_to"],
         ]
     )
 
@@ -221,9 +228,10 @@ def procurement_summary_export(request: HttpRequest) -> HttpResponse:
     result = build_summary(
         project=project,
         procurement_sources=filters["procurement_sources"] or None,
-        date_mode=filters["date_mode"],
-        date_from=filters["date_from"],
-        date_to=filters["date_to"],
+        sign_date_from=filters["sign_date_from"],
+        sign_date_to=filters["sign_date_to"],
+        created_date_from=filters["created_date_from"],
+        created_date_to=filters["created_date_to"],
         suppliers=filters["suppliers"] or None,
         material_keyword=filters["material_keyword"],
         materials=filters["materials"] or None,
@@ -432,14 +440,12 @@ def summary_filter_options_api(request: HttpRequest) -> HttpResponse:
         values = [{"value": v, "label": label} for v, label in TeamDiscipline.choices]
     elif column == "plan_no":
         plan_nos = sorted(
-            v for v in qs.values_list("procurement_plan_item__procurement_plan__plan_no", flat=True).distinct() if v
+            set(v for v in qs.values_list("procurement_plan_item__procurement_plan__plan_no", flat=True) if v)
         )
         values = [{"value": pn, "label": pn} for pn in plan_nos]
     elif column == "group_system_no":
         group_nos = sorted(
-            v
-            for v in qs.values_list("procurement_plan_item__procurement_plan__group_system_no", flat=True).distinct()
-            if v
+            set(v for v in qs.values_list("procurement_plan_item__procurement_plan__group_system_no", flat=True) if v)
         )
         values = [{"value": gn, "label": gn} for gn in group_nos]
 

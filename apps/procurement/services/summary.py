@@ -75,9 +75,10 @@ def _split_fixed_total(contract: ProcurementContract, items: list) -> list[dict]
 def build_summary(
     project,
     procurement_sources=None,
-    date_mode="default",
-    date_from=None,
-    date_to=None,
+    sign_date_from=None,
+    sign_date_to=None,
+    created_date_from=None,
+    created_date_to=None,
     suppliers=None,
     material_keyword=None,
     materials=None,
@@ -117,7 +118,7 @@ def build_summary(
     if disciplines:
         qs = qs.filter(discipline__in=disciplines)
     if contract_nos:
-        qs = qs.filter(contract__contract_no__in=contract_nos)
+        qs = qs.filter(Q(contract__contract_no__in=contract_nos) | Q(contract__system_no__in=contract_nos))
 
     if plan_nos or group_nos:
         plan_filter = Q()
@@ -133,28 +134,14 @@ def build_summary(
         ).values_list("id", flat=True)
         qs = qs.filter(Q(id__in=plan_item_ids) | Q(id__in=no_plan_ids))
 
-    if date_from or date_to:
-        if date_mode == "sign":
-            if date_from:
-                qs = qs.filter(contract__sign_date__gte=date_from)
-            if date_to:
-                qs = qs.filter(contract__sign_date__lte=date_to)
-        elif date_mode == "entry":
-            if date_from:
-                qs = qs.filter(contract__created_at__date__gte=date_from)
-            if date_to:
-                qs = qs.filter(contract__created_at__date__lte=date_to)
-        else:
-            if date_from:
-                qs = qs.filter(
-                    Q(contract__sign_date__gte=date_from)
-                    | Q(contract__sign_date__isnull=True, contract__created_at__date__gte=date_from)
-                )
-            if date_to:
-                qs = qs.filter(
-                    Q(contract__sign_date__lte=date_to)
-                    | Q(contract__sign_date__isnull=True, contract__created_at__date__lte=date_to)
-                )
+    if sign_date_from:
+        qs = qs.filter(contract__sign_date__gte=sign_date_from)
+    if sign_date_to:
+        qs = qs.filter(contract__sign_date__lte=sign_date_to)
+    if created_date_from:
+        qs = qs.filter(contract__created_at__date__gte=created_date_from)
+    if created_date_to:
+        qs = qs.filter(contract__created_at__date__lte=created_date_to)
 
     items = list(qs)
     contract_ids = {item.contract_id for item in items}

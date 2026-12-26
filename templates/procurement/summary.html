@@ -96,14 +96,17 @@ th {
 
 {% if active_filters.has_any %}
 <div class="active-filters">
-    {% if active_filters.date_mode_label %}
-    <span class="active-filter-tag">日期口径: {{ active_filters.date_mode_label }} <span class="remove" onclick="removeFilter('date_mode')">×</span></span>
+    {% if active_filters.sign_date_from %}
+    <span class="active-filter-tag">签订日期起: {{ active_filters.sign_date_from }} <span class="remove" onclick="removeFilter('sign_date_from')">×</span></span>
     {% endif %}
-    {% if active_filters.date_from %}
-    <span class="active-filter-tag">日期起: {{ active_filters.date_from }} <span class="remove" onclick="removeFilter('date_from')">×</span></span>
+    {% if active_filters.sign_date_to %}
+    <span class="active-filter-tag">签订日期止: {{ active_filters.sign_date_to }} <span class="remove" onclick="removeFilter('sign_date_to')">×</span></span>
     {% endif %}
-    {% if active_filters.date_to %}
-    <span class="active-filter-tag">日期止: {{ active_filters.date_to }} <span class="remove" onclick="removeFilter('date_to')">×</span></span>
+    {% if active_filters.created_date_from %}
+    <span class="active-filter-tag">录入日期起: {{ active_filters.created_date_from }} <span class="remove" onclick="removeFilter('created_date_from')">×</span></span>
+    {% endif %}
+    {% if active_filters.created_date_to %}
+    <span class="active-filter-tag">录入日期止: {{ active_filters.created_date_to }} <span class="remove" onclick="removeFilter('created_date_to')">×</span></span>
     {% endif %}
     {% for cn in active_filters.contract_nos %}
     <span class="active-filter-tag">合同号: {{ cn }} <span class="remove" onclick="removeFilter('contract_no', '{{ cn }}')">×</span></span>
@@ -161,28 +164,38 @@ th {
             </th>
             <th>
                 签订日期
-                <span class="filter-icon" data-field="date_filter">
+                <span class="filter-icon" data-field="sign_date_range">
                     <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
                 </span>
-                <div class="filter-panel" data-filter-panel="date_filter">
-                    <h4>日期筛选</h4>
-                    <label class="filter-date-label">日期口径</label>
-                    <select name="date_mode">
-                        <option value="default" {% if filters.date_mode == "default" %}selected{% endif %}>签订日期（空的取录入日期）</option>
-                        <option value="sign" {% if filters.date_mode == "sign" %}selected{% endif %}>签订日期</option>
-                        <option value="entry" {% if filters.date_mode == "entry" %}selected{% endif %}>录入日期</option>
-                    </select>
-                    <label class="filter-date-label">日期起</label>
-                    <input type="date" name="date_from" value="{{ filters.date_from|default:'' }}">
-                    <label class="filter-date-label">日期止</label>
-                    <input type="date" name="date_to" value="{{ filters.date_to|default:'' }}">
+                <div class="filter-panel" data-filter-panel="sign_date_range">
+                    <h4>筛选签订日期</h4>
+                    <label class="filter-date-label">起始日期</label>
+                    <input type="date" name="sign_date_from" value="{{ filters.sign_date_from|default:'' }}">
+                    <label class="filter-date-label">截止日期</label>
+                    <input type="date" name="sign_date_to" value="{{ filters.sign_date_to|default:'' }}">
                     <div class="filter-panel-buttons">
                         <button class="filter-clear" type="button">清除</button>
                         <button class="filter-apply" type="button">应用</button>
                     </div>
                 </div>
             </th>
-            <th>录入日期</th>
+            <th>
+                录入日期
+                <span class="filter-icon" data-field="created_date_range">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+                </span>
+                <div class="filter-panel" data-filter-panel="created_date_range">
+                    <h4>筛选录入日期</h4>
+                    <label class="filter-date-label">起始日期</label>
+                    <input type="date" name="created_date_from" value="{{ filters.created_date_from|default:'' }}">
+                    <label class="filter-date-label">截止日期</label>
+                    <input type="date" name="created_date_to" value="{{ filters.created_date_to|default:'' }}">
+                    <div class="filter-panel-buttons">
+                        <button class="filter-clear" type="button">清除</button>
+                        <button class="filter-apply" type="button">应用</button>
+                    </div>
+                </div>
+            </th>
             <th>
                 采购来源
                 <span class="filter-icon" data-field="procurement_source">
@@ -445,15 +458,16 @@ function applyFilters() {
     var params = new URLSearchParams();
     document.querySelectorAll('.filter-panel').forEach(function(panel) {
         var field = panel.dataset.filterPanel;
-        if (field === 'date_filter') {
-            var dateMode = panel.querySelector('select[name="date_mode"]');
-            if (dateMode && dateMode.value && dateMode.value !== 'default') {
-                params.set('date_mode', dateMode.value);
-            }
-            var dateFrom = panel.querySelector('input[name="date_from"]');
-            if (dateFrom && dateFrom.value) params.set('date_from', dateFrom.value);
-            var dateTo = panel.querySelector('input[name="date_to"]');
-            if (dateTo && dateTo.value) params.set('date_to', dateTo.value);
+        if (field === 'sign_date_range') {
+            var fromInput = panel.querySelector('input[name="sign_date_from"]');
+            var toInput = panel.querySelector('input[name="sign_date_to"]');
+            if (fromInput && fromInput.value) params.append('sign_date_from', fromInput.value);
+            if (toInput && toInput.value) params.append('sign_date_to', toInput.value);
+        } else if (field === 'created_date_range') {
+            var fromInput2 = panel.querySelector('input[name="created_date_from"]');
+            var toInput2 = panel.querySelector('input[name="created_date_to"]');
+            if (fromInput2 && fromInput2.value) params.append('created_date_from', fromInput2.value);
+            if (toInput2 && toInput2.value) params.append('created_date_to', toInput2.value);
         } else {
             panel.querySelectorAll('.filter-checkbox-list input[type="checkbox"]:checked').forEach(function(cb) {
                 params.append(cb.name, cb.value);
@@ -467,10 +481,16 @@ function showActiveFilters() {
     var params = new URLSearchParams(window.location.search);
     document.querySelectorAll('.filter-icon').forEach(function(icon) {
         var field = icon.dataset.field;
-        if (field === 'date_filter') {
-            if ((params.has('date_mode') && params.get('date_mode')) ||
-                (params.has('date_from') && params.get('date_from')) ||
-                (params.has('date_to') && params.get('date_to'))) {
+        if (field === 'sign_date_range') {
+            if ((params.has('sign_date_from') && params.get('sign_date_from')) ||
+                (params.has('sign_date_to') && params.get('sign_date_to'))) {
+                icon.classList.add('active');
+            } else {
+                icon.classList.remove('active');
+            }
+        } else if (field === 'created_date_range') {
+            if ((params.has('created_date_from') && params.get('created_date_from')) ||
+                (params.has('created_date_to') && params.get('created_date_to'))) {
                 icon.classList.add('active');
             } else {
                 icon.classList.remove('active');
@@ -507,7 +527,7 @@ document.addEventListener('DOMContentLoaded', function() {
     showActiveFilters();
     CascadingFilter.init({
         apiUrl: '{% url "procurement:summary_filter_options" %}',
-        dateFields: ['date_filter']
+        dateFields: ['sign_date_range', 'created_date_range']
     });
 });
 </script>
