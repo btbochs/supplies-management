@@ -7,7 +7,7 @@ that support attachments with their allowed types and permissions.
 from apps.attachments.models import AttachmentType
 from apps.attachments.registry import register
 from apps.planning.models import DemandPlan, DemandPlanImportBatch
-from apps.procurement.models import ProcurementPlan
+from apps.procurement.models import ProcurementContract, ProcurementPlan
 
 
 def register_defaults():
@@ -33,6 +33,13 @@ def register_defaults():
     register(
         ProcurementPlan,
         allowed_types=[AttachmentType.OTHER],
+        upload_groups=["计划员", "信息管理员"],
+        delete_groups=["计划员", "信息管理员"],
+        view_groups=["计划员", "信息管理员", "仓库管理员"],
+    )
+    register(
+        ProcurementContract,
+        allowed_types=[AttachmentType.CONTRACT, AttachmentType.OTHER],
         upload_groups=["计划员", "信息管理员"],
         delete_groups=["计划员", "信息管理员"],
         view_groups=["计划员", "信息管理员", "仓库管理员"],
