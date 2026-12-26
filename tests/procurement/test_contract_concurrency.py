@@ -81,19 +81,6 @@ def plan_item_100(project, material, user):
 
 @pytest.mark.django_db(transaction=True)
 class TestConcurrency:
-    @pytest.fixture(autouse=True)
-    def _ensure_tax_rates(self, db):
-        from apps.core.models import DictTaxRate
-
-        for rate in [Decimal("13"), Decimal("10"), Decimal("9"), Decimal("3")]:
-            DictTaxRate.objects.get_or_create(
-                rate=rate,
-                defaults={"is_active": True, "is_default": rate == Decimal("13")},
-            )
-        DictTaxRate.objects.filter(rate__in=[Decimal("13"), Decimal("10"), Decimal("9"), Decimal("3")]).update(
-            is_active=True
-        )
-
     def test_concurrent_purchase_same_item(self, project, supplier, user, plan_item_100):
         errors = []
         results = []
