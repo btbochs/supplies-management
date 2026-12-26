@@ -123,16 +123,10 @@ def build_summary(
     if plan_nos or group_nos:
         plan_filter = Q()
         if plan_nos:
-            plan_filter |= Q(procurement_plan_item__procurement_plan__plan_no__in=plan_nos)
+            plan_filter &= Q(procurement_plan_item__procurement_plan__plan_no__in=plan_nos)
         if group_nos:
-            plan_filter |= Q(procurement_plan_item__procurement_plan__group_system_no__in=group_nos)
-        plan_item_ids = ProcurementContractItem.objects.filter(
-            plan_filter, contract__status=ContractStatus.ACTIVE, contract__project=project
-        ).values_list("id", flat=True)
-        no_plan_ids = ProcurementContractItem.objects.filter(
-            procurement_plan_item__isnull=True, contract__status=ContractStatus.ACTIVE, contract__project=project
-        ).values_list("id", flat=True)
-        qs = qs.filter(Q(id__in=plan_item_ids) | Q(id__in=no_plan_ids))
+            plan_filter &= Q(procurement_plan_item__procurement_plan__group_system_no__in=group_nos)
+        qs = qs.filter(plan_filter)
 
     if sign_date_from:
         qs = qs.filter(contract__sign_date__gte=sign_date_from)
