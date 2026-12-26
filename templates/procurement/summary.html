@@ -1,5 +1,5 @@
 {% extends "core/base.html" %}
-{% load static static_tags %}
+{% load static static_tags material_tags %}
 
 {% block title %}采购汇总{% endblock %}
 
@@ -7,34 +7,6 @@
 <style>
 th {
     position: relative;
-}
-.filter-bar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    margin-bottom: 16px;
-    padding: 16px;
-    background: var(--color-bg-secondary);
-    border-radius: var(--radius-md);
-    align-items: flex-end;
-}
-.filter-group {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-}
-.filter-group label {
-    font-size: var(--font-size-sm);
-    color: var(--color-text-muted);
-    font-weight: 600;
-}
-.filter-group select,
-.filter-group input {
-    padding: 6px 8px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-sm);
-    font-size: var(--font-size-sm);
-    min-width: 120px;
 }
 .active-filters {
     display: flex;
@@ -122,34 +94,41 @@ th {
     {% endif %}
 </div>
 
-<form method="get" action="{% url 'procurement:summary' %}" id="date-filter-form">
-<div class="filter-bar">
-    <div class="filter-group">
-        <label>日期口径</label>
-        <select name="date_mode" id="id_date_mode">
-            <option value="default" {% if request.GET.date_mode == "default" or not request.GET.date_mode %}selected{% endif %}>签订日期（空的取录入日期）</option>
-            <option value="sign" {% if request.GET.date_mode == "sign" %}selected{% endif %}>签订日期</option>
-            <option value="entry" {% if request.GET.date_mode == "entry" %}selected{% endif %}>录入日期</option>
-        </select>
-    </div>
-    <div class="filter-group">
-        <label>日期起</label>
-        <input type="date" name="date_from" id="id_date_from" value="{{ request.GET.date_from }}">
-    </div>
-    <div class="filter-group">
-        <label>日期止</label>
-        <input type="date" name="date_to" id="id_date_to" value="{{ request.GET.date_to }}">
-    </div>
-    <div class="filter-group" style="align-self: flex-end;">
-        <button type="button" class="btn btn-primary" onclick="applyFilters()">查询</button>
-    </div>
-    <div class="filter-group" style="align-self: flex-end;">
-        <a href="{% url 'procurement:summary' %}" class="btn btn-outline-secondary">重置</a>
-    </div>
+{% if active_filters.has_any %}
+<div class="active-filters">
+    {% if active_filters.date_mode_label %}
+    <span class="active-filter-tag">日期口径: {{ active_filters.date_mode_label }} <span class="remove" onclick="removeFilter('date_mode')">×</span></span>
+    {% endif %}
+    {% if active_filters.date_from %}
+    <span class="active-filter-tag">日期起: {{ active_filters.date_from }} <span class="remove" onclick="removeFilter('date_from')">×</span></span>
+    {% endif %}
+    {% if active_filters.date_to %}
+    <span class="active-filter-tag">日期止: {{ active_filters.date_to }} <span class="remove" onclick="removeFilter('date_to')">×</span></span>
+    {% endif %}
+    {% for cn in active_filters.contract_nos %}
+    <span class="active-filter-tag">合同号: {{ cn }} <span class="remove" onclick="removeFilter('contract_no', '{{ cn }}')">×</span></span>
+    {% endfor %}
+    {% for src in active_filters.sources %}
+    <span class="active-filter-tag">采购来源: {% for val, label in source_choices %}{% if val == src %}{{ label }}{% endif %}{% endfor %} <span class="remove" onclick="removeFilter('procurement_source', '{{ src }}')">×</span></span>
+    {% endfor %}
+    {% for sup_id in active_filters.suppliers %}
+    <span class="active-filter-tag">供方: {% for sup in options.suppliers %}{% if sup.id|stringformat:"s" == sup_id %}{{ sup.supplier_name }}{% endif %}{% endfor %} <span class="remove" onclick="removeFilter('supplier', '{{ sup_id }}')">×</span></span>
+    {% endfor %}
+    {% for mat in active_filters.materials %}
+    <span class="active-filter-tag">物资: {% for m in options.materials %}{% if m.id|stringformat:"s" == mat %}{{ m|material_display }}{% endif %}{% endfor %} <span class="remove" onclick="removeFilter('material', '{{ mat }}')">×</span></span>
+    {% endfor %}
+    {% for disc in active_filters.disciplines %}
+    <span class="active-filter-tag">专业: {% for val, label in discipline_choices %}{% if val == disc %}{{ label }}{% endif %}{% endfor %} <span class="remove" onclick="removeFilter('discipline', '{{ disc }}')">×</span></span>
+    {% endfor %}
+    {% for pn in active_filters.plan_nos %}
+    <span class="active-filter-tag">采购计划编号: {{ pn }} <span class="remove" onclick="removeFilter('plan_no', '{{ pn }}')">×</span></span>
+    {% endfor %}
+    {% for gn in active_filters.group_nos %}
+    <span class="active-filter-tag">集团编号: {{ gn }} <span class="remove" onclick="removeFilter('group_system_no', '{{ gn }}')">×</span></span>
+    {% endfor %}
+    <button class="clear-all-filters" onclick="clearAllFilters()">清除所有筛选</button>
 </div>
-</form>
-
-<div id="active-filter-tags"></div>
+{% endif %}
 
 <table>
     <thead>
@@ -169,7 +148,7 @@ th {
                     <div class="filter-checkbox-list">
                         {% for cn in options.contract_nos %}
                         <div class="filter-option">
-                            <input type="checkbox" name="contract_no" value="{{ cn }}" id="fp_cn_{{ forloop.counter }}">
+                            <input type="checkbox" name="contract_no" value="{{ cn }}" id="fp_cn_{{ forloop.counter }}" {% if cn in active_filters.contract_nos %}checked{% endif %}>
                             <label for="fp_cn_{{ forloop.counter }}">{{ cn }}</label>
                         </div>
                         {% endfor %}
@@ -180,7 +159,29 @@ th {
                     </div>
                 </div>
             </th>
-            <th>签订日期</th>
+            <th>
+                签订日期
+                <span class="filter-icon" data-field="date_filter">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+                </span>
+                <div class="filter-panel" data-filter-panel="date_filter">
+                    <h4>日期筛选</h4>
+                    <label class="filter-date-label">日期口径</label>
+                    <select name="date_mode">
+                        <option value="default" {% if filters.date_mode == "default" %}selected{% endif %}>签订日期（空的取录入日期）</option>
+                        <option value="sign" {% if filters.date_mode == "sign" %}selected{% endif %}>签订日期</option>
+                        <option value="entry" {% if filters.date_mode == "entry" %}selected{% endif %}>录入日期</option>
+                    </select>
+                    <label class="filter-date-label">日期起</label>
+                    <input type="date" name="date_from" value="{{ filters.date_from|default:'' }}">
+                    <label class="filter-date-label">日期止</label>
+                    <input type="date" name="date_to" value="{{ filters.date_to|default:'' }}">
+                    <div class="filter-panel-buttons">
+                        <button class="filter-clear" type="button">清除</button>
+                        <button class="filter-apply" type="button">应用</button>
+                    </div>
+                </div>
+            </th>
             <th>录入日期</th>
             <th>
                 采购来源
@@ -192,7 +193,7 @@ th {
                     <div class="filter-checkbox-list">
                         {% for src_val, src_label in source_choices %}
                         <div class="filter-option">
-                            <input type="checkbox" name="procurement_source" value="{{ src_val }}" id="fp_src_{{ forloop.counter }}">
+                            <input type="checkbox" name="procurement_source" value="{{ src_val }}" id="fp_src_{{ forloop.counter }}" {% if src_val in active_filters.sources %}checked{% endif %}>
                             <label for="fp_src_{{ forloop.counter }}">{{ src_label }}</label>
                         </div>
                         {% endfor %}
@@ -218,7 +219,7 @@ th {
                     <div class="filter-checkbox-list">
                         {% for sup in options.suppliers %}
                         <div class="filter-option">
-                            <input type="checkbox" name="supplier" value="{{ sup.id }}" id="fp_sup_{{ forloop.counter }}">
+                            <input type="checkbox" name="supplier" value="{{ sup.id }}" id="fp_sup_{{ forloop.counter }}" {% if sup.id|stringformat:"s" in active_filters.suppliers %}checked{% endif %}>
                             <label for="fp_sup_{{ forloop.counter }}">{{ sup.supplier_name }}</label>
                         </div>
                         {% endfor %}
@@ -244,8 +245,8 @@ th {
                     <div class="filter-checkbox-list">
                         {% for mat in options.materials %}
                         <div class="filter-option">
-                            <input type="checkbox" name="material" value="{{ mat.id }}" id="fp_mat_{{ forloop.counter }}">
-                            <label for="fp_mat_{{ forloop.counter }}">{{ mat.display }}</label>
+                            <input type="checkbox" name="material" value="{{ mat.id }}" id="fp_mat_{{ forloop.counter }}" {% if mat.id|stringformat:"s" in active_filters.materials %}checked{% endif %}>
+                            <label for="fp_mat_{{ forloop.counter }}">{{ mat|material_display }}</label>
                         </div>
                         {% endfor %}
                     </div>
@@ -265,7 +266,7 @@ th {
                     <div class="filter-checkbox-list">
                         {% for disc_val, disc_label in discipline_choices %}
                         <div class="filter-option">
-                            <input type="checkbox" name="discipline" value="{{ disc_val }}" id="fp_disc_{{ forloop.counter }}">
+                            <input type="checkbox" name="discipline" value="{{ disc_val }}" id="fp_disc_{{ forloop.counter }}" {% if disc_val in active_filters.disciplines %}checked{% endif %}>
                             <label for="fp_disc_{{ forloop.counter }}">{{ disc_label }}</label>
                         </div>
                         {% endfor %}
@@ -297,7 +298,7 @@ th {
                     <div class="filter-checkbox-list">
                         {% for pn in options.plan_nos %}
                         <div class="filter-option">
-                            <input type="checkbox" name="plan_no" value="{{ pn }}" id="fp_pn_{{ forloop.counter }}">
+                            <input type="checkbox" name="plan_no" value="{{ pn }}" id="fp_pn_{{ forloop.counter }}" {% if pn in active_filters.plan_nos %}checked{% endif %}>
                             <label for="fp_pn_{{ forloop.counter }}">{{ pn }}</label>
                         </div>
                         {% endfor %}
@@ -323,7 +324,7 @@ th {
                     <div class="filter-checkbox-list">
                         {% for gn in options.group_nos %}
                         <div class="filter-option">
-                            <input type="checkbox" name="group_system_no" value="{{ gn }}" id="fp_gn_{{ forloop.counter }}">
+                            <input type="checkbox" name="group_system_no" value="{{ gn }}" id="fp_gn_{{ forloop.counter }}" {% if gn in active_filters.group_nos %}checked{% endif %}>
                             <label for="fp_gn_{{ forloop.counter }}">{{ gn }}</label>
                         </div>
                         {% endfor %}
@@ -410,7 +411,7 @@ th {
 
 {% if unsplit_contracts %}
 <div class="unsplit-warning">
-    <h3>⚠ 以下固定总价合同仅部分明细命中筛选条件，合同金额无法拆分，不计入合计</h3>
+    <h3>以下固定总价合同仅部分明细命中筛选条件，合同金额无法拆分，不计入合计</h3>
     <p>筛选仅命中该合同部分明细，合同金额无法按比例拆分。</p>
     <table>
         <thead>
@@ -444,76 +445,44 @@ function applyFilters() {
     var params = new URLSearchParams();
     document.querySelectorAll('.filter-panel').forEach(function(panel) {
         var field = panel.dataset.filterPanel;
-        panel.querySelectorAll('.filter-checkbox-list input[type="checkbox"]:checked').forEach(function(cb) {
-            params.append(cb.name, cb.value);
-        });
+        if (field === 'date_filter') {
+            var dateMode = panel.querySelector('select[name="date_mode"]');
+            if (dateMode && dateMode.value && dateMode.value !== 'default') {
+                params.set('date_mode', dateMode.value);
+            }
+            var dateFrom = panel.querySelector('input[name="date_from"]');
+            if (dateFrom && dateFrom.value) params.set('date_from', dateFrom.value);
+            var dateTo = panel.querySelector('input[name="date_to"]');
+            if (dateTo && dateTo.value) params.set('date_to', dateTo.value);
+        } else {
+            panel.querySelectorAll('.filter-checkbox-list input[type="checkbox"]:checked').forEach(function(cb) {
+                params.append(cb.name, cb.value);
+            });
+        }
     });
-    var dateMode = document.getElementById('id_date_mode');
-    if (dateMode && dateMode.value !== 'default') {
-        params.set('date_mode', dateMode.value);
-    }
-    var dateFrom = document.getElementById('id_date_from');
-    if (dateFrom && dateFrom.value) params.set('date_from', dateFrom.value);
-    var dateTo = document.getElementById('id_date_to');
-    if (dateTo && dateTo.value) params.set('date_to', dateTo.value);
     window.location.href = '?' + params.toString();
 }
 
 function showActiveFilters() {
     var params = new URLSearchParams(window.location.search);
-    var container = document.getElementById('active-filter-tags');
-    if (!container) return;
-    var html = '';
-    var hasAny = false;
-    var filterFields = ['contract_no', 'procurement_source', 'supplier', 'material', 'discipline', 'plan_no', 'group_system_no'];
-    filterFields.forEach(function(field) {
-        var values = params.getAll(field);
-        if (values.length > 0) {
-            hasAny = true;
-            values.forEach(function(v) {
-                var label = getFilterLabel(field, v);
-                html += '<span class="active-filter-tag">' + getFieldLabel(field) + ': ' + label +
-                    ' <span class="remove" onclick="removeFilter(\'' + field + '\', \'' + v + '\')">×</span></span>';
-            });
-        }
-    });
-    if (hasAny) {
-        html += '<button class="clear-all-filters" onclick="clearAllFilters()">清除所有筛选</button>';
-        container.className = 'active-filters';
-        container.innerHTML = html;
-    }
     document.querySelectorAll('.filter-icon').forEach(function(icon) {
         var field = icon.dataset.field;
-        if (params.has(field) && params.get(field)) {
-            icon.classList.add('active');
+        if (field === 'date_filter') {
+            if ((params.has('date_mode') && params.get('date_mode')) ||
+                (params.has('date_from') && params.get('date_from')) ||
+                (params.has('date_to') && params.get('date_to'))) {
+                icon.classList.add('active');
+            } else {
+                icon.classList.remove('active');
+            }
         } else {
-            icon.classList.remove('active');
+            if (params.has(field) && params.get(field)) {
+                icon.classList.add('active');
+            } else {
+                icon.classList.remove('active');
+            }
         }
     });
-}
-
-function getFieldLabel(field) {
-    var map = {
-        'contract_no': '合同号',
-        'procurement_source': '采购来源',
-        'supplier': '供方',
-        'material': '物资',
-        'discipline': '专业',
-        'plan_no': '采购计划编号',
-        'group_system_no': '集团编号'
-    };
-    return map[field] || field;
-}
-
-function getFilterLabel(field, value) {
-    var panel = document.querySelector('[data-filter-panel="' + field + '"]');
-    if (!panel) return value;
-    var cb = panel.querySelector('input[type="checkbox"][value="' + value + '"]');
-    if (cb) {
-        var label = cb.parentElement.querySelector('label');
-        if (label) return label.textContent.trim();
-    }
-    return value;
 }
 
 function removeFilter(field, value) {
@@ -531,38 +500,15 @@ function removeFilter(field, value) {
 }
 
 function clearAllFilters() {
-    var params = new URLSearchParams(window.location.search);
-    var keep = ['date_mode', 'date_from', 'date_to'];
-    var newParams = new URLSearchParams();
-    keep.forEach(function(k) {
-        if (params.has(k)) newParams.set(k, params.get(k));
-    });
-    var qs = newParams.toString();
-    window.location.href = window.location.pathname + (qs ? '?' + qs : '');
+    window.location.href = window.location.pathname;
 }
 
 document.addEventListener('DOMContentLoaded', function() {
     showActiveFilters();
     CascadingFilter.init({
         apiUrl: '{% url "procurement:summary_filter_options" %}',
-        dateFields: []
+        dateFields: ['date_filter']
     });
-    restoreCheckboxState();
 });
-
-function restoreCheckboxState() {
-    var params = new URLSearchParams(window.location.search);
-    document.querySelectorAll('.filter-panel').forEach(function(panel) {
-        var field = panel.dataset.filterPanel;
-        var values = params.getAll(field);
-        if (values.length > 0) {
-            panel.querySelectorAll('.filter-checkbox-list input[type="checkbox"]').forEach(function(cb) {
-                if (values.indexOf(cb.value) !== -1) {
-                    cb.checked = true;
-                }
-            });
-        }
-    });
-}
 </script>
 {% endblock %}

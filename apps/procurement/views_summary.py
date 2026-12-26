@@ -157,7 +157,34 @@ def procurement_summary_view(request: HttpRequest) -> HttpResponse:
 
     options = _compute_initial_options(project)
 
-    from apps.core.utils import format_material_display
+    date_mode_map = {"default": "签订日期（空的取录入日期）", "sign": "签订日期", "entry": "录入日期"}
+    active_filters = {
+        "contract_nos": filters["contract_nos"],
+        "sources": filters["procurement_sources"],
+        "suppliers": filters["suppliers"],
+        "materials": filters["materials"],
+        "disciplines": filters["disciplines"],
+        "plan_nos": filters["plan_nos"],
+        "group_nos": filters["group_nos"],
+        "date_mode_label": (date_mode_map.get(filters["date_mode"], "") if filters["date_mode"] != "default" else ""),
+        "date_from": str(filters["date_from"]) if filters["date_from"] else "",
+        "date_to": str(filters["date_to"]) if filters["date_to"] else "",
+        "has_any": False,
+    }
+    active_filters["has_any"] = any(
+        [
+            active_filters["contract_nos"],
+            active_filters["sources"],
+            active_filters["suppliers"],
+            active_filters["materials"],
+            active_filters["disciplines"],
+            active_filters["plan_nos"],
+            active_filters["group_nos"],
+            active_filters["date_mode_label"],
+            active_filters["date_from"],
+            active_filters["date_to"],
+        ]
+    )
 
     context = {
         "rows": rows,
@@ -165,10 +192,11 @@ def procurement_summary_view(request: HttpRequest) -> HttpResponse:
         "source_totals": source_totals,
         "unsplit_contracts": unsplit_contracts,
         "filters": filters,
+        "active_filters": active_filters,
         "options": {
             "contract_nos": options["contract_nos"],
             "suppliers": options["suppliers"],
-            "materials": [{"id": str(m.pk), "display": format_material_display(m)} for m in options["materials"]],
+            "materials": options["materials"],
             "plan_nos": options["plan_nos"],
             "group_nos": options["group_nos"],
         },
