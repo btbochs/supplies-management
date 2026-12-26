@@ -419,7 +419,8 @@ def summary_filter_options_api(request: HttpRequest) -> HttpResponse:
         )
         values = [{"value": n, "label": n} for n in nos]
     elif column == "procurement_source":
-        values = [{"value": v, "label": label} for v, label in ProcurementSource.choices]
+        present = set(qs.values_list("contract__procurement_source", flat=True).distinct())
+        values = [{"value": v, "label": label} for v, label in ProcurementSource.choices if v in present]
     elif column == "supplier":
         ids = qs.values_list("contract__supplier_id", flat=True).distinct()
         from apps.core.models import Supplier
@@ -437,7 +438,8 @@ def summary_filter_options_api(request: HttpRequest) -> HttpResponse:
         )
         values = [{"value": str(m.pk), "label": format_material_display(m)} for m in mats]
     elif column == "discipline":
-        values = [{"value": v, "label": label} for v, label in TeamDiscipline.choices]
+        present = set(qs.values_list("discipline", flat=True).distinct())
+        values = [{"value": v, "label": label} for v, label in TeamDiscipline.choices if v in present]
     elif column == "plan_no":
         plan_nos = sorted(
             set(v for v in qs.values_list("procurement_plan_item__procurement_plan__plan_no", flat=True) if v)
