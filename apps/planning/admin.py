@@ -44,10 +44,9 @@ class YesNoRadioSelect(forms.RadioSelect):
 
 
 def _material_label(material: MaterialMaster) -> str:
-    parts = [material.material_code, material.name, material.spec_model, material.material_texture]
-    if material.standard_reference:
-        parts.append(material.standard_reference.standard_no)
-    return " | ".join(parts)
+    from apps.core.utils import format_material_display
+
+    return format_material_display(material)
 
 
 class MaterialChoiceField(forms.ModelChoiceField):

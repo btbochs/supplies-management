@@ -11,12 +11,17 @@ const { JSDOM } = require('jsdom');
 const path = require('path');
 const fs = require('fs');
 
+const materialFormatSource = fs.readFileSync(
+  path.join(__dirname, '../../static/js/material_format.js'),
+  'utf-8'
+);
+
 const jsSource = fs.readFileSync(
   path.join(__dirname, '../../static/planning/js/import_preview.js'),
   'utf-8'
 );
 
-var mod = eval(jsSource + '; module.exports;');
+var mod = eval(materialFormatSource + '\n' + jsSource + '; module.exports;');
 
 // ===== 3a: "abc 行"场景：excel_qty="abc", excel_unit="米", registered_unit="吨", needs_qty_confirm + needs_qty_fix =====
 
@@ -134,7 +139,7 @@ describe('3b: jsdom DOM — 数量框共用（needsQtyConfirm + needsQtyFix）�
       return Promise.resolve({ ok: true, json: function () { return Promise.resolve([]); } });
     };
     var script = win.document.createElement('script');
-    script.textContent = jsSource;
+    script.textContent = materialFormatSource + '\n' + jsSource;
     win.document.head.appendChild(script);
     win.IMPORT_PREVIEW_CONFIG = { confirmUrl: '/test/', searchApiUrl: '/api/', csrfToken: 'test' };
     win.ImportPreview.initImportPreview(win.document);

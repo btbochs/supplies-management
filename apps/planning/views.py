@@ -1427,6 +1427,8 @@ def _extract_demand_filter_values(qs, column, project):
         return [{"value": n, "label": n} for n in nos]
 
     if column == "material_id":
+        from apps.core.utils import format_material_display
+
         mat_ids = (
             MaterialMaster.objects.filter(demand_plan_items__demand_plan__in=qs).values_list("id", flat=True).distinct()
         )
@@ -1435,9 +1437,7 @@ def _extract_demand_filter_values(qs, column, project):
         )
         result = []
         for m in materials:
-            std_text = f" {m.standard_reference.standard_no}" if m.standard_reference else ""
-            label = f"{m.material_code} - {m.name} {m.spec_model}{std_text}"
-            result.append({"value": str(m.id), "label": label})
+            result.append({"value": str(m.id), "label": format_material_display(m)})
         return result
 
     return []

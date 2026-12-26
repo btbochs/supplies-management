@@ -1,11 +1,11 @@
 {% extends "core/base.html" %}
-{% load static %}
+{% load static static_tags %}
 {% load attachment_tags %}
 
 {% block title %}{% if is_unsaved %}新建采购计划（未保存）{% else %}编辑采购计划 - {{ plan.plan_no }}{% endif %}{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'attachments/css/attachment_panel.css' %}">
+<link rel="stylesheet" href="{% static_versioned 'attachments/css/attachment_panel.css' %}">
 <style>
     .plan-header {
         background: var(--color-bg-secondary);
@@ -432,10 +432,10 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'attachments/js/attachment_panel.js' %}?v=20261222"></script>
-<script src="{% static 'procurement/js/procurement_attachment.js' %}?v=20261222"></script>
-<script src="{% static 'procurement/js/procurement_recalc.js' %}?v=20261211"></script>
-<script src="{% static 'procurement/js/procurement_plan_actions.js' %}?v=20261215"></script>
+<script src="{% static_versioned 'attachments/js/attachment_panel.js' %}"></script>
+<script src="{% static_versioned 'procurement/js/procurement_attachment.js' %}"></script>
+<script src="{% static_versioned 'procurement/js/procurement_recalc.js' %}"></script>
+<script src="{% static_versioned 'procurement/js/procurement_plan_actions.js' %}"></script>
 <script>
 function toggleSource(btn, itemId) {
     var row = document.getElementById('source-' + itemId);

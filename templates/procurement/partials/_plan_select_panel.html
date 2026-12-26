@@ -1,0 +1,65 @@
+{% load material_tags %}
+<div class="plan-select-panel">
+  <table class="plan-items-table" id="planItemsTable">
+    <thead>
+      <tr>
+        <th style="width:30px;"><input type="checkbox" id="selectAllPlanItems"></th>
+        <th>
+          采购计划编号
+          <span class="filter-icon" data-field="plan_no"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg></span>
+          <div class="filter-panel" data-filter-panel="plan_no">
+            <h4>筛选采购计划编号</h4>
+            <input type="text" class="filter-search" placeholder="搜索..." oninput="ColumnFilter.filterCheckboxOptions(this)">
+            <div class="filter-panel-actions"><button type="button" onclick="ColumnFilter.selectAllCheckboxes(this.closest('.filter-panel'))">全选</button><button type="button" onclick="ColumnFilter.clearAllCheckboxes(this.closest('.filter-panel'))">清空</button></div>
+            <div class="filter-checkbox-list"></div>
+            <div class="filter-panel-buttons"><button class="filter-clear" type="button">清除</button><button class="filter-apply" type="button">应用</button></div>
+          </div>
+        </th>
+        <th>
+          集团编号
+          <span class="filter-icon" data-field="group_system_no"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg></span>
+          <div class="filter-panel" data-filter-panel="group_system_no">
+            <h4>筛选集团编号</h4>
+            <input type="text" class="filter-search" placeholder="搜索..." oninput="ColumnFilter.filterCheckboxOptions(this)">
+            <div class="filter-panel-actions"><button type="button" onclick="ColumnFilter.selectAllCheckboxes(this.closest('.filter-panel'))">全选</button><button type="button" onclick="ColumnFilter.clearAllCheckboxes(this.closest('.filter-panel'))">清空</button></div>
+            <div class="filter-checkbox-list"></div>
+            <div class="filter-panel-buttons"><button class="filter-clear" type="button">清除</button><button class="filter-apply" type="button">应用</button></div>
+          </div>
+        </th>
+        <th>需求计划编号</th>
+        <th>物资</th>
+        <th>
+          专业
+          <span class="filter-icon" data-field="discipline"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg></span>
+          <div class="filter-panel" data-filter-panel="discipline">
+            <h4>筛选专业</h4>
+            <div class="filter-checkbox-list"></div>
+            <div class="filter-panel-buttons"><button class="filter-clear" type="button">清除</button><button class="filter-apply" type="button">应用</button></div>
+          </div>
+        </th>
+        <th>单位</th>
+        <th style="text-align:right;">需采购</th>
+        <th style="text-align:right;">已采购</th>
+        <th style="text-align:right;">待采购</th>
+      </tr>
+    </thead>
+    <tbody id="planItemsBody">
+      {% for entry in plan_items %}
+      <tr class="plan-row" data-item-id="{{ entry.item.pk }}" data-pending="{{ entry.pending_qty }}" data-purchased="{{ entry.purchased_qty }}" data-plan_no="{{ entry.item.procurement_plan.plan_no }}" data-group_system_no="{{ entry.group_system_no }}" data-discipline="{{ entry.item.discipline }}" data-unit="{{ entry.item.unit }}" data-existing-source="{{ entry.existing_source|default:'' }}" data-material="{{ entry.item.material.pk }}" data-material_text="{{ entry.item.material|material_display }}">
+        <td><input type="checkbox" class="plan-item-check item-checkbox" value="{{ entry.item.pk }}"></td>
+        <td>{{ entry.item.procurement_plan.plan_no }}</td>
+        <td>{% if entry.group_system_no %}{{ entry.group_system_no }}{% else %}<span style="color:#999;">{{ entry.item.procurement_plan.plan_no }}</span>{% endif %}</td>
+        <td>{{ entry.demand_plan_nos|join:", " }}</td>
+        <td>{{ entry.item.material|material_display }}</td>
+        <td>{{ entry.item.get_discipline_display }}</td>
+        <td>{{ entry.item.unit }}</td>
+        <td style="text-align:right;">{{ entry.item.qty_to_purchase }}</td>
+        <td style="text-align:right;">{{ entry.purchased_qty }}</td>
+        <td style="text-align:right;">{{ entry.pending_qty }}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="10" style="text-align:center;color:#999;">暂无可采购的采购计划明细</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

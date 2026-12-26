@@ -1,4 +1,4 @@
-{% load static %}
+{% load static static_tags %}
 
 <!-- 附件抽屉遮罩 -->
 <div class="attachment-overlay" id="attachment-overlay" onclick="closeAttachmentDrawer()"></div>
@@ -46,7 +46,7 @@
   </div>
 </div>
 
-<script src="{% static 'attachments/js/attachment_panel.js' %}"></script>
+<script src="{% static_versioned 'attachments/js/attachment_panel.js' %}"></script>
 <script>
   function openAttachmentDrawer() {
     document.getElementById('attachment-drawer').classList.add('open');

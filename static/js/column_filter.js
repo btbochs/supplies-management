@@ -1,9 +1,8 @@
-// 共用 Excel 风格列筛选 - 面板管理（初始化、打开/关闭、定位）
-// 需求计划列表和采购计划列表共用此文件。
-// 每个页面自行定义 applyFilters / showActiveFilters / removeFilter / clearAllFilters。
-
 var ColumnFilter = (function () {
     let activeFilterPanel = null;
+    let originalParent = null;
+    let scrollHandler = null;
+    let resizeHandler = null;
 
     function initFilters() {
         document.querySelectorAll('.filter-icon').forEach(function (btn) {
@@ -15,7 +14,7 @@ var ColumnFilter = (function () {
         });
 
         document.addEventListener('click', function (e) {
-            if (activeFilterPanel && !activeFilterPanel.contains(e.target)) {
+            if (activeFilterPanel && !activeFilterPanel.contains(e.target) && !e.target.closest('.filter-icon')) {
                 closeAllPanels();
             }
         });
@@ -44,8 +43,7 @@ var ColumnFilter = (function () {
         if (!panel) return;
 
         if (activeFilterPanel === panel) {
-            panel.style.display = 'none';
-            activeFilterPanel = null;
+            closeAllPanels();
         } else {
             closeAllPanels();
 
@@ -53,37 +51,79 @@ var ColumnFilter = (function () {
                 window.onFilterPanelOpening(field, panel);
             }
 
-            var panelWidth = parseInt(panel.dataset.panelWidth, 10) || 280;
+            originalParent = panel.parentNode;
+            document.body.appendChild(panel);
 
+            var panelWidth = parseInt(panel.dataset.panelWidth, 10) || 280;
             var rect = iconElement.getBoundingClientRect();
+
             panel.style.position = 'fixed';
+            panel.style.zIndex = '10000';
+            panel.style.width = panelWidth + 'px';
+            panel.style.maxHeight = 'none';
+            panel.style.display = 'block';
+
             var leftPos = rect.left;
-            if (leftPos + panelWidth > window.innerWidth) {
-                leftPos = window.innerWidth - panelWidth - 10;
+            if (leftPos + panelWidth > window.innerWidth - 10) {
+                leftPos = rect.right - panelWidth;
             }
             if (leftPos < 10) {
                 leftPos = 10;
             }
             panel.style.left = leftPos + 'px';
-            panel.style.top = (rect.bottom + 5) + 'px';
-            panel.style.width = panelWidth + 'px';
-            panel.style.display = 'block';
+
+            var panelHeight = panel.offsetHeight;
+            var spaceBelow = window.innerHeight - rect.bottom - 10;
+            var spaceAbove = rect.top - 10;
+
+            if (panelHeight > spaceBelow && spaceAbove > spaceBelow) {
+                panel.style.top = 'auto';
+                panel.style.bottom = (window.innerHeight - rect.top + 5) + 'px';
+            } else {
+                panel.style.top = (rect.bottom + 5) + 'px';
+                panel.style.bottom = 'auto';
+            }
+
+            if (panel.offsetHeight > window.innerHeight - 20) {
+                panel.style.maxHeight = (window.innerHeight - 20) + 'px';
+                panel.style.overflowY = 'auto';
+            }
+
             activeFilterPanel = panel;
+
+            scrollHandler = function () { closeAllPanels(); };
+            resizeHandler = function () { closeAllPanels(); };
+            window.addEventListener('scroll', scrollHandler, true);
+            window.addEventListener('resize', resizeHandler);
         }
     }
 
     function closeAllPanels() {
+        if (scrollHandler) {
+            window.removeEventListener('scroll', scrollHandler, true);
+            scrollHandler = null;
+        }
+        if (resizeHandler) {
+            window.removeEventListener('resize', resizeHandler);
+            resizeHandler = null;
+        }
         document.querySelectorAll('.filter-panel').forEach(function (p) {
             p.style.display = 'none';
         });
+        if (activeFilterPanel && originalParent) {
+            try {
+                originalParent.appendChild(activeFilterPanel);
+            } catch (e) {}
+        }
         activeFilterPanel = null;
+        originalParent = null;
     }
 
     function clearPanelFilters(panel) {
         if (!panel) return;
         panel.querySelectorAll('select').forEach(function (s) { s.value = ''; });
         panel.querySelectorAll('input[type="text"]').forEach(function (i) { i.value = ''; });
-        panel.querySelectorAll('input[type="checkbox"]').forEach(function (c) { c.checked = false; });
+        panel.querySelectorAll('input[type="checkbox"]').forEach(function (c) { c.checked = false });
         panel.querySelectorAll('input[type="date"]').forEach(function (d) { d.value = ''; });
     }
 

@@ -1,107 +1,11 @@
 {% extends "core/base.html" %}
-{% load static %}
+{% load static static_tags %}
+{% load material_tags %}
 
 {% block title %}{% if is_add_mode %}追加来源{% else %}选择需求明细{% endif %} - 采购计划{% endblock %}
 
 {% block extra_css %}
 <style>
-    .filter-icon {
-        display: inline-block;
-        width: 16px;
-        height: 16px;
-        margin-left: 4px;
-        cursor: pointer;
-        vertical-align: middle;
-        opacity: 0.5;
-        transition: opacity 0.2s;
-    }
-    .filter-icon:hover,
-    .filter-icon.active {
-        opacity: 1;
-    }
-    .filter-icon svg {
-        width: 16px;
-        height: 16px;
-    }
-    .filter-panel {
-        position: fixed;
-        background: white;
-        border: 1px solid var(--color-border);
-        border-radius: 4px;
-        box-shadow: 0 2px 8px rgba(0,0,0,0.15);
-        padding: 12px;
-        min-width: 220px;
-        z-index: 1000;
-        display: none;
-    }
-    .filter-panel h4 {
-        margin: 0 0 8px 0;
-        font-size: 14px;
-        font-weight: 600;
-    }
-    .filter-panel input[type="text"] {
-        width: 100%;
-        padding: 6px 8px;
-        border: 1px solid var(--color-border);
-        border-radius: 4px;
-        margin-bottom: 8px;
-        box-sizing: border-box;
-    }
-    .filter-panel-actions {
-        display: flex;
-        gap: 8px;
-        margin-bottom: 8px;
-    }
-    .filter-panel-actions button {
-        padding: 4px 10px;
-        border: 1px solid var(--color-border);
-        border-radius: 4px;
-        cursor: pointer;
-        font-size: 12px;
-        background: white;
-    }
-    .filter-checkbox-list {
-        max-height: 200px;
-        overflow-y: auto;
-        margin-bottom: 8px;
-    }
-    .filter-option {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        padding: 3px 0;
-        font-size: 13px;
-    }
-    .filter-option input[type="checkbox"] {
-        flex-shrink: 0;
-    }
-    .filter-option label {
-        cursor: pointer;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-    .filter-panel-buttons {
-        display: flex;
-        gap: 8px;
-        margin-top: 8px;
-    }
-    .filter-panel-buttons button {
-        flex: 1;
-        padding: 6px 12px;
-        border: 1px solid var(--color-border);
-        border-radius: 4px;
-        cursor: pointer;
-        font-size: 13px;
-    }
-    .filter-apply {
-        background: var(--color-primary);
-        color: white;
-        border-color: var(--color-primary) !important;
-    }
-    .filter-clear {
-        background: white;
-    }
     th {
         position: relative;
         white-space: nowrap;
@@ -165,20 +69,6 @@
         margin-bottom: 12px;
         color: var(--color-danger);
         font-size: 13px;
-    }
-    .filter-panel input[type="date"] {
-        width: 100%;
-        padding: 6px 8px;
-        border: 1px solid var(--color-border);
-        border-radius: 4px;
-        margin-bottom: 8px;
-        box-sizing: border-box;
-    }
-    .filter-date-label {
-        display: block;
-        margin: 8px 0 4px 0;
-        font-size: 12px;
-        color: #666;
     }
 </style>
 {% endblock %}
@@ -378,7 +268,7 @@
                 data-drawing="{% if row.drawing %}{{ row.drawing.drawing_no }}{% endif %}"
                 data-purpose="{% if row.drawing %}{{ row.drawing.purpose|default:'' }}{% endif %}"
                 data-material="{{ row.demand_item.material.id }}"
-                data-material_text="{{ row.demand_item.material.name }} {{ row.demand_item.material.spec_model }} {{ row.demand_item.material.material_code }}"
+                data-material_text="{{ row.demand_item.material|material_display }}"
                 data-date_range="{{ row.demand_item.need_date|date:'Y-m-d' }}">
                 <td style="text-align: center;">
                     {% if not row.discipline %}
@@ -394,8 +284,7 @@
                 <td>{% if row.drawing %}{{ row.drawing.drawing_no }}{% else %}—{% endif %}</td>
                 <td>{% if row.drawing and row.drawing.purpose %}{{ row.drawing.purpose }}{% else %}—{% endif %}</td>
                 <td>
-                    {{ row.demand_item.material.name }}
-                    <span class="material-sub">{{ row.demand_item.material.spec_model }}</span>
+                    {{ row.demand_item.material|material_display }}
                 </td>
                 <td>{{ row.demand_item.unit }}</td>
                 <td class="text-right">{{ row.demand_item.qty }}</td>
@@ -427,8 +316,8 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/column_filter.js' %}?v=20261219"></script>
-<script src="{% static 'procurement/js/select_demands_filter.js' %}?v=20261219"></script>
+<script src="{% static_versioned 'js/column_filter.js' %}"></script>
+<script src="{% static_versioned 'procurement/js/select_demands_filter.js' %}"></script>
 <script>
 (function() {
     var container = document.body;

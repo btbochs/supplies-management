@@ -8,6 +8,11 @@ const { JSDOM } = require('jsdom');
 const path = require('path');
 const fs = require('fs');
 
+const materialFormatSource = fs.readFileSync(
+  path.join(__dirname, '../../static/js/material_format.js'),
+  'utf-8'
+);
+
 const jsSource = fs.readFileSync(
   path.join(__dirname, '../../static/planning/js/import_preview.js'),
   'utf-8'
@@ -179,7 +184,7 @@ function setupDOM(rows) {
 
   // Inject JS
   var script = win.document.createElement('script');
-  script.textContent = jsSource;
+  script.textContent = materialFormatSource + '\n' + jsSource;
   win.document.head.appendChild(script);
 
   // Set config
@@ -199,7 +204,7 @@ function setupDOM(rows) {
 // ===== 纯函数测试 =====
 
 describe('纯函数', function () {
-  var mod = eval(jsSource + '; module.exports;');
+  var mod = eval(materialFormatSource + '\n' + jsSource + '; module.exports;');
 
   test('computeRowStatus: matched → processed', function () {
     assert.strictEqual(mod.computeRowStatus({ matchStatus: 'matched', hasErrors: false, hasWarnings: false, isExcluded: false, hasSelection: true }), 'processed');
@@ -898,7 +903,7 @@ describe('DOM: 数量确认（T4-4b2 红灯）', function () {
       });
     };
     var script = win.document.createElement('script');
-    script.textContent = jsSource;
+    script.textContent = materialFormatSource + '\n' + jsSource;
     win.document.head.appendChild(script);
     win.IMPORT_PREVIEW_CONFIG = {
       confirmUrl: '/planning/import/confirm/test/',
@@ -911,7 +916,7 @@ describe('DOM: 数量确认（T4-4b2 红灯）', function () {
   }
 
   test('computeRowStatus: needs_qty_confirm 未填数量 → needs_qty_confirm', function () {
-    var mod = eval(jsSource + '; module.exports;');
+    var mod = eval(materialFormatSource + '\n' + jsSource + '; module.exports;');
     var rd = {
       matchStatus: 'matched',
       hasErrors: false,
@@ -927,7 +932,7 @@ describe('DOM: 数量确认（T4-4b2 红灯）', function () {
   });
 
   test('computeRowStatus: needs_qty_confirm 已填数量 → processed', function () {
-    var mod = eval(jsSource + '; module.exports;');
+    var mod = eval(materialFormatSource + '\n' + jsSource + '; module.exports;');
     var rd = {
       matchStatus: 'matched',
       hasErrors: false,
@@ -941,7 +946,7 @@ describe('DOM: 数量确认（T4-4b2 红灯）', function () {
   });
 
   test('canConfirm: 有需确认数量行 → not ok', function () {
-    var mod = eval(jsSource + '; module.exports;');
+    var mod = eval(materialFormatSource + '\n' + jsSource + '; module.exports;');
     var r = mod.canConfirm({
       matched: 3,
       needsSelection: 0,
@@ -1001,7 +1006,7 @@ describe('DOM: 数量确认（T4-4b2 红灯）', function () {
 });
 
 describe('第 13 节：预览页行状态判定规则（纯函数）', function () {
-  var mod = eval(jsSource + '; module.exports;');
+  var mod = eval(materialFormatSource + '\n' + jsSource + '; module.exports;');
 
   function baseRD(overrides) {
     var rd = {
@@ -1138,7 +1143,7 @@ describe('第 13 节：jsdom 行内修正交互', function () {
       return Promise.resolve({ ok: true, json: function () { return Promise.resolve([]); } });
     };
     var script = win.document.createElement('script');
-    script.textContent = jsSource;
+    script.textContent = materialFormatSource + '\n' + jsSource;
     win.document.head.appendChild(script);
     win.IMPORT_PREVIEW_CONFIG = {
       confirmUrl: '/planning/import/confirm/test/',
