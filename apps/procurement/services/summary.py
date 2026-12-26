@@ -80,6 +80,7 @@ def build_summary(
     date_to=None,
     suppliers=None,
     material_keyword=None,
+    materials=None,
     disciplines=None,
     plan_nos=None,
     group_nos=None,
@@ -111,6 +112,8 @@ def build_summary(
             | Q(material__spec_model__icontains=material_keyword)
             | Q(material__material_code__icontains=material_keyword)
         )
+    if materials:
+        qs = qs.filter(material_id__in=materials)
     if disciplines:
         qs = qs.filter(discipline__in=disciplines)
     if contract_nos:

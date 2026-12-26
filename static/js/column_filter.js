@@ -3,6 +3,7 @@ var ColumnFilter = (function () {
     let originalParent = null;
     let scrollHandler = null;
     let resizeHandler = null;
+    let keydownHandler = null;
 
     function initFilters() {
         document.querySelectorAll('.filter-icon').forEach(function (btn) {
@@ -91,10 +92,21 @@ var ColumnFilter = (function () {
 
             activeFilterPanel = panel;
 
-            scrollHandler = function () { closeAllPanels(); };
+            scrollHandler = function (e) {
+                if (activeFilterPanel && activeFilterPanel.contains(e.target)) {
+                    return;
+                }
+                closeAllPanels();
+            };
             resizeHandler = function () { closeAllPanels(); };
+            keydownHandler = function (e) {
+                if (e.key === 'Escape') {
+                    closeAllPanels();
+                }
+            };
             window.addEventListener('scroll', scrollHandler, true);
             window.addEventListener('resize', resizeHandler);
+            document.addEventListener('keydown', keydownHandler);
         }
     }
 
@@ -106,6 +118,10 @@ var ColumnFilter = (function () {
         if (resizeHandler) {
             window.removeEventListener('resize', resizeHandler);
             resizeHandler = null;
+        }
+        if (keydownHandler) {
+            document.removeEventListener('keydown', keydownHandler);
+            keydownHandler = null;
         }
         document.querySelectorAll('.filter-panel').forEach(function (p) {
             p.style.display = 'none';

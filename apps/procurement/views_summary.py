@@ -5,11 +5,17 @@ from __future__ import annotations
 from decimal import Decimal
 
 from django.contrib.auth.decorators import login_required
-from django.http import HttpRequest, HttpResponse, HttpResponseForbidden
+from django.db.models import Q
+from django.http import HttpRequest, HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import render
 
 from apps.core.utils.project import get_current_project
-from apps.procurement.models import ProcurementSource, TeamDiscipline
+from apps.procurement.models import (
+    ContractStatus,
+    ProcurementContractItem,
+    ProcurementSource,
+    TeamDiscipline,
+)
 from apps.procurement.services.summary import build_summary
 
 
@@ -45,10 +51,66 @@ def _parse_filters(request: HttpRequest) -> dict:
         "date_to": _parse_date(request.GET.get("date_to")),
         "suppliers": [v for v in request.GET.getlist("supplier") if v],
         "material_keyword": request.GET.get("material_keyword", "").strip() or None,
+        "materials": [v for v in request.GET.getlist("material") if v],
         "disciplines": [v for v in request.GET.getlist("discipline") if v],
         "plan_nos": [v for v in request.GET.getlist("plan_no") if v],
         "group_nos": [v for v in request.GET.getlist("group_system_no") if v],
         "contract_nos": [v for v in request.GET.getlist("contract_no") if v],
+    }
+
+
+def _compute_initial_options(project):
+    if not project:
+        return {
+            "contract_nos": [],
+            "suppliers": [],
+            "materials": [],
+            "plan_nos": [],
+            "group_nos": [],
+        }
+    from apps.core.models import Supplier
+
+    base_qs = ProcurementContractItem.objects.filter(
+        contract__status=ContractStatus.ACTIVE,
+        contract__project=project,
+    ).select_related("contract", "contract__supplier", "material", "material__standard_reference")
+
+    all_contract_nos = sorted(
+        {c for c in base_qs.values_list("contract__contract_no", flat=True).distinct() if c}
+        | {s for s in base_qs.values_list("contract__system_no", flat=True).distinct() if s}
+    )
+
+    supplier_ids = base_qs.values_list("contract__supplier_id", flat=True).distinct()
+    suppliers = list(Supplier.objects.filter(pk__in=supplier_ids).order_by("supplier_name"))
+
+    mat_ids = base_qs.values_list("material_id", flat=True).distinct()
+    from apps.core.models import MaterialMaster
+
+    materials = list(
+        MaterialMaster.objects.filter(pk__in=mat_ids).select_related("standard_reference").order_by("material_code")
+    )
+
+    from apps.procurement.models import ProcurementPlan
+
+    plan_nos = sorted(
+        ProcurementPlan.objects.filter(project=project, items__contract_items__contract__project=project)
+        .values_list("plan_no", flat=True)
+        .distinct()
+    )
+    group_nos = sorted(
+        ProcurementPlan.objects.filter(project=project, items__contract_items__contract__project=project)
+        .exclude(group_system_no="")
+        .exclude(group_system_no__isnull=True)
+        .values_list("group_system_no", flat=True)
+        .distinct()
+    )
+
+    return {
+        "contract_nos": all_contract_nos,
+        "suppliers": suppliers,
+        "materials": materials,
+        "plan_nos": plan_nos,
+        "group_nos": group_nos,
     }
 
 
@@ -82,6 +144,7 @@ def procurement_summary_view(request: HttpRequest) -> HttpResponse:
             date_to=filters["date_to"],
             suppliers=filters["suppliers"] or None,
             material_keyword=filters["material_keyword"],
+            materials=filters["materials"] or None,
             disciplines=filters["disciplines"] or None,
             plan_nos=filters["plan_nos"] or None,
             group_nos=filters["group_nos"] or None,
@@ -92,31 +155,9 @@ def procurement_summary_view(request: HttpRequest) -> HttpResponse:
         source_totals = result["source_totals"]
         unsplit_contracts = result["unsplit_contracts"]
 
-    from apps.core.models import Supplier
+    options = _compute_initial_options(project)
 
-    supplier_options = (
-        list(Supplier.objects.filter(procurement_contracts__project=project).distinct().order_by("supplier_name"))
-        if project
-        else []
-    )
-
-    from apps.procurement.models import ProcurementPlan
-
-    plan_no_options = (
-        sorted(ProcurementPlan.objects.filter(project=project).values_list("plan_no", flat=True).distinct())
-        if project
-        else []
-    )
-    group_no_options = (
-        sorted(
-            ProcurementPlan.objects.filter(project=project)
-            .exclude(group_system_no="")
-            .values_list("group_system_no", flat=True)
-            .distinct()
-        )
-        if project
-        else []
-    )
+    from apps.core.utils import format_material_display
 
     context = {
         "rows": rows,
@@ -124,21 +165,13 @@ def procurement_summary_view(request: HttpRequest) -> HttpResponse:
         "source_totals": source_totals,
         "unsplit_contracts": unsplit_contracts,
         "filters": filters,
-        "filters_raw": {
-            "procurement_sources": request.GET.getlist("procurement_source"),
-            "date_mode": request.GET.get("date_mode", "default"),
-            "date_from": request.GET.get("date_from", ""),
-            "date_to": request.GET.get("date_to", ""),
-            "suppliers": request.GET.getlist("supplier"),
-            "material_keyword": request.GET.get("material_keyword", ""),
-            "disciplines": request.GET.getlist("discipline"),
-            "plan_nos": request.GET.getlist("plan_no"),
-            "group_nos": request.GET.getlist("group_system_no"),
-            "contract_nos": request.GET.getlist("contract_no"),
+        "options": {
+            "contract_nos": options["contract_nos"],
+            "suppliers": options["suppliers"],
+            "materials": [{"id": str(m.pk), "display": format_material_display(m)} for m in options["materials"]],
+            "plan_nos": options["plan_nos"],
+            "group_nos": options["group_nos"],
         },
-        "supplier_options": supplier_options,
-        "plan_no_options": plan_no_options,
-        "group_no_options": group_no_options,
         "source_choices": ProcurementSource.choices,
         "discipline_choices": TeamDiscipline.choices,
         "is_keeper": _is_keeper(request.user),
@@ -165,6 +198,7 @@ def procurement_summary_export(request: HttpRequest) -> HttpResponse:
         date_to=filters["date_to"],
         suppliers=filters["suppliers"] or None,
         material_keyword=filters["material_keyword"],
+        materials=filters["materials"] or None,
         disciplines=filters["disciplines"] or None,
         plan_nos=filters["plan_nos"] or None,
         group_nos=filters["group_nos"] or None,
@@ -299,3 +333,86 @@ def procurement_summary_export(request: HttpRequest) -> HttpResponse:
     response["Content-Disposition"] = 'attachment; filename="procurement_summary.xlsx"'
     wb.save(response)
     return response
+
+
+@login_required
+def summary_filter_options_api(request: HttpRequest) -> HttpResponse:
+    project = get_current_project(request)
+    if not project:
+        return JsonResponse({"values": []})
+
+    column = request.GET.get("column", "")
+    base_qs = ProcurementContractItem.objects.filter(
+        contract__status=ContractStatus.ACTIVE,
+        contract__project=project,
+    ).select_related("contract", "contract__supplier", "material", "material__standard_reference")
+
+    filter_contract_nos = [v for v in request.GET.getlist("contract_no") if v]
+    filter_sources = [v for v in request.GET.getlist("procurement_source") if v]
+    filter_suppliers = [v for v in request.GET.getlist("supplier") if v]
+    filter_materials = [v for v in request.GET.getlist("material") if v]
+    filter_disciplines = [v for v in request.GET.getlist("discipline") if v]
+    filter_plan_nos = [v for v in request.GET.getlist("plan_no") if v]
+    filter_group_nos = [v for v in request.GET.getlist("group_system_no") if v]
+
+    qs = base_qs
+    if filter_contract_nos and column != "contract_no":
+        qs = qs.filter(
+            Q(contract__contract_no__in=filter_contract_nos) | Q(contract__system_no__in=filter_contract_nos)
+        )
+    if filter_sources and column != "procurement_source":
+        qs = qs.filter(contract__procurement_source__in=filter_sources)
+    if filter_suppliers and column != "supplier":
+        qs = qs.filter(contract__supplier_id__in=filter_suppliers)
+    if filter_materials and column != "material":
+        qs = qs.filter(material_id__in=filter_materials)
+    if filter_disciplines and column != "discipline":
+        qs = qs.filter(discipline__in=filter_disciplines)
+    if filter_plan_nos and column != "plan_no":
+        qs = qs.filter(procurement_plan_item__procurement_plan__plan_no__in=filter_plan_nos)
+    if filter_group_nos and column != "group_system_no":
+        qs = qs.filter(procurement_plan_item__procurement_plan__group_system_no__in=filter_group_nos)
+
+    from apps.core.utils import format_material_display
+
+    values = []
+    if column == "contract_no":
+        nos = sorted(
+            {c for c in qs.values_list("contract__contract_no", flat=True).distinct() if c}
+            | {s for s in qs.values_list("contract__system_no", flat=True).distinct() if s}
+        )
+        values = [{"value": n, "label": n} for n in nos]
+    elif column == "procurement_source":
+        values = [{"value": v, "label": label} for v, label in ProcurementSource.choices]
+    elif column == "supplier":
+        ids = qs.values_list("contract__supplier_id", flat=True).distinct()
+        from apps.core.models import Supplier
+
+        values = [
+            {"value": str(s.pk), "label": s.supplier_name}
+            for s in Supplier.objects.filter(pk__in=ids).order_by("supplier_name")
+        ]
+    elif column == "material":
+        mat_ids = qs.values_list("material_id", flat=True).distinct()
+        from apps.core.models import MaterialMaster
+
+        mats = (
+            MaterialMaster.objects.filter(pk__in=mat_ids).select_related("standard_reference").order_by("material_code")
+        )
+        values = [{"value": str(m.pk), "label": format_material_display(m)} for m in mats]
+    elif column == "discipline":
+        values = [{"value": v, "label": label} for v, label in TeamDiscipline.choices]
+    elif column == "plan_no":
+        plan_nos = sorted(
+            v for v in qs.values_list("procurement_plan_item__procurement_plan__plan_no", flat=True).distinct() if v
+        )
+        values = [{"value": pn, "label": pn} for pn in plan_nos]
+    elif column == "group_system_no":
+        group_nos = sorted(
+            v
+            for v in qs.values_list("procurement_plan_item__procurement_plan__group_system_no", flat=True).distinct()
+            if v
+        )
+        values = [{"value": gn, "label": gn} for gn in group_nos]
+
+    return JsonResponse({"values": values})
