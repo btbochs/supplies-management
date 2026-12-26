@@ -1,12 +1,21 @@
 {% extends "core/base.html" %}
+{% load static static_tags %}
 {% load material_tags %}
+{% load attachment_tags %}
 {% block title %}合同详情 - {{ contract.system_no }}{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static_versioned 'attachments/css/attachment_panel.css' %}">
+{% endblock %}
 {% block content %}
 <div class="page-header" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
   <h2 style="margin:0;">合同详情 {{ contract.system_no }}</h2>
   <div style="display:flex;gap:8px;">
+    {% attachment_count contract as att_count %}
+    <button type="button" class="btn attachment-btn" onclick="openAttachmentDrawer()">
+        附件{% if att_count > 0 %}<span class="attachment-badge">{{ att_count }}</span>{% endif %}
+    </button>
     {% if can_edit and contract.is_active %}
-    <a href="{% url 'procurement:contract_edit' pk=contract.pk %}" class="btn btn-primary btn-sm">修改</a>
+    <a href="{% url 'procurement:contract_edit' pk=contract.pk %}" class="btn btn-sm" style="background:var(--color-primary);color:#fff;border-color:var(--color-primary);">修改</a>
     <button type="button" class="btn btn-sm" style="background:#c0392b;color:#fff;border:none;" onclick="document.getElementById('voidModal').style.display='block'">作废</button>
     {% endif %}
     <a href="{% url 'procurement:contract_list' %}" class="btn btn-sm">返回列表</a>
@@ -114,6 +123,8 @@
     </form>
   </div>
 </div>
+
+{% attachment_panel contract %}
 {% endblock %}
 
 {% block extra_js %}
