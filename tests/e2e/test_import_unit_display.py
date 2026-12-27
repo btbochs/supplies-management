@@ -100,7 +100,7 @@ def material_with_conversion(e2e_standard):
         spec_model="Φ159×6",
         material_texture="20",
         standard_reference=e2e_standard,
-        base_unit="吨",
+        base_unit="kg",
         has_theoretical_weight=True,
         status="active",
     )
@@ -108,7 +108,7 @@ def material_with_conversion(e2e_standard):
     MaterialUnitConversion.objects.create(
         material=mat,
         site_unit="米",
-        base_unit="吨",
+        base_unit="kg",
         theoretical_weight_per_site_unit=Decimal("22.64"),
         is_active=True,
     )
@@ -124,7 +124,7 @@ def material_no_conversion(e2e_standard):
         spec_model="10×2000",
         material_texture="Q235B",
         standard_reference=e2e_standard,
-        base_unit="吨",
+        base_unit="kg",
         has_theoretical_weight=False,
         status="active",
     )
@@ -143,7 +143,7 @@ def test_unit_display_and_conversion_hint(
     tmp_path,
     settings,
 ):
-    """a. 已匹配、表格单位写"米"的钢管行：单位列显示"吨"，有折算提示；状态徽章不为空。"""
+    """a. 已匹配、表格单位写"米"的钢管行：单位列显示"kg"，有折算提示；状态徽章不为空。"""
     settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
     login_as_planner(page, live_server)
 
@@ -158,9 +158,9 @@ def test_unit_display_and_conversion_hint(
     row_tr = page.locator("#row-2")
     unit_cell = row_tr.locator(".unit-cell")
 
-    expect(unit_cell).to_contain_text("吨", timeout=5000)
+    expect(unit_cell).to_contain_text("kg", timeout=5000)
     expect(unit_cell).to_contain_text(re.compile(r"折算|按理论重量"), timeout=5000)
-    expect(unit_cell).to_contain_text(re.compile(r"2\.264"), timeout=5000)
+    expect(unit_cell).to_contain_text(re.compile(r"2264"), timeout=5000)
 
     status_badge = page.locator("#status-2")
     badge_text = status_badge.inner_text().strip()
@@ -199,7 +199,7 @@ def test_unit_mismatch_no_conversion_hint(
     row_tr = page.locator("#row-2")
     unit_cell = row_tr.locator(".unit-cell")
 
-    expect(unit_cell).to_contain_text("吨", timeout=5000)
+    expect(unit_cell).to_contain_text("kg", timeout=5000)
     expect(unit_cell).to_contain_text("没有换算数据", timeout=5000)
 
     status_badge = page.locator("#status-2")
@@ -222,7 +222,7 @@ def test_unit_consistent_no_hint(
     settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
     login_as_planner(page, live_server)
 
-    rows = [_row(unit="吨", qty="5")]
+    rows = [_row(unit="kg", qty="5")]
     content = _make_workbook(rows)
     file_path = _save_excel(content, tmp_path)
 
@@ -233,7 +233,7 @@ def test_unit_consistent_no_hint(
     row_tr = page.locator("#row-2")
     unit_cell = row_tr.locator(".unit-cell")
 
-    expect(unit_cell).to_contain_text("吨", timeout=5000)
+    expect(unit_cell).to_contain_text("kg", timeout=5000)
     unit_text = unit_cell.inner_text()
     assert "折算" not in unit_text
     assert "没有换算" not in unit_text
@@ -259,7 +259,7 @@ def test_select_candidate_shows_unit_hint(
         spec_model="Φ159×6",
         material_texture="20",
         standard_reference=e2e_standard,
-        base_unit="吨",
+        base_unit="kg",
         has_theoretical_weight=True,
         status="active",
     )
@@ -267,7 +267,7 @@ def test_select_candidate_shows_unit_hint(
     MaterialUnitConversion.objects.create(
         material=mat_old,
         site_unit="米",
-        base_unit="吨",
+        base_unit="kg",
         theoretical_weight_per_site_unit=Decimal("22.64"),
         is_active=True,
     )
@@ -285,7 +285,7 @@ def test_select_candidate_shows_unit_hint(
         spec_model="Φ159×6",
         material_texture="20",
         standard_reference=std_new,
-        base_unit="吨",
+        base_unit="kg",
         has_theoretical_weight=True,
         status="active",
     )
@@ -310,7 +310,7 @@ def test_select_candidate_shows_unit_hint(
     page.wait_for_timeout(1000)
 
     unit_cell = row_tr.locator(".unit-cell")
-    expect(unit_cell).to_contain_text("吨", timeout=5000)
+    expect(unit_cell).to_contain_text("kg", timeout=5000)
     expect(unit_cell).to_contain_text(re.compile(r"折算|按理论重量"), timeout=5000)
 
 
@@ -333,7 +333,7 @@ def test_unmatched_search_select_shows_unit_hint(
         spec_model="Φ219×8",
         material_texture="30",
         standard_reference=e2e_standard,
-        base_unit="吨",
+        base_unit="kg",
         has_theoretical_weight=True,
         status="active",
     )
@@ -341,7 +341,7 @@ def test_unmatched_search_select_shows_unit_hint(
     MaterialUnitConversion.objects.create(
         material=mat,
         site_unit="米",
-        base_unit="吨",
+        base_unit="kg",
         theoretical_weight_per_site_unit=Decimal("30.5"),
         is_active=True,
     )
@@ -370,7 +370,7 @@ def test_unmatched_search_select_shows_unit_hint(
     page.wait_for_timeout(1000)
 
     unit_cell = row_tr.locator(".unit-cell")
-    expect(unit_cell).to_contain_text("吨", timeout=5000)
+    expect(unit_cell).to_contain_text("kg", timeout=5000)
     expect(unit_cell).to_contain_text(re.compile(r"折算|按理论重量"), timeout=5000)
 
 
@@ -394,7 +394,7 @@ def test_full_flow_qty_confirm(
         spec_model="Φ159×6",
         material_texture="20",
         standard_reference=e2e_standard,
-        base_unit="吨",
+        base_unit="kg",
         has_theoretical_weight=True,
         status="active",
     )
@@ -402,7 +402,7 @@ def test_full_flow_qty_confirm(
     MaterialUnitConversion.objects.create(
         material=mat,
         site_unit="米",
-        base_unit="吨",
+        base_unit="kg",
         theoretical_weight_per_site_unit=Decimal("22.64"),
         is_active=True,
     )
@@ -411,7 +411,7 @@ def test_full_flow_qty_confirm(
     login_as_planner(page, live_server)
 
     rows = [
-        _row(unit="吨", qty="5"),
+        _row(unit="kg", qty="5"),
         _row(unit="米", qty="100"),
     ]
     content = _make_workbook(rows)
@@ -425,12 +425,12 @@ def test_full_flow_qty_confirm(
     row3 = page.locator("#row-3")
 
     row2_unit = row2.locator(".unit-cell")
-    expect(row2_unit).to_contain_text("吨", timeout=5000)
+    expect(row2_unit).to_contain_text("kg", timeout=5000)
     row2_text = row2_unit.inner_text()
     assert "折算" not in row2_text
 
     row3_unit = row3.locator(".unit-cell")
-    expect(row3_unit).to_contain_text("吨", timeout=5000)
+    expect(row3_unit).to_contain_text("kg", timeout=5000)
     expect(row3_unit).to_contain_text(re.compile(r"折算|按理论重量"), timeout=5000)
 
     confirm_btn = page.locator("#confirm-btn")
@@ -445,7 +445,7 @@ def test_full_flow_qty_confirm(
     page.wait_for_timeout(300)
 
     qty_input = row3.locator(".qty-confirm-input")
-    expect(qty_input).to_have_value(re.compile(r"2\.264"), timeout=3000)
+    expect(qty_input).to_have_value(re.compile(r"2264"), timeout=3000)
 
     expect(confirm_btn).to_be_enabled(timeout=3000)
 
@@ -457,8 +457,8 @@ def test_full_flow_qty_confirm(
     items = list(plan.items.order_by("line_no"))
     assert len(items) == 2
 
-    assert items[0].unit == "吨", f"第1行单位应为'吨'，实际为'{items[0].unit}'"
+    assert items[0].unit == "kg", f"第1行单位应为kg，实际为'{items[0].unit}'"
     assert items[0].qty == Decimal("5"), f"第1行数量应为5，实际为{items[0].qty}"
 
-    assert items[1].unit == "吨", f"第2行单位应为'吨'，实际为'{items[1].unit}'"
-    assert items[1].qty == Decimal("2.264"), f"第2行数量应为用户确认的2.264，实际为{items[1].qty}"
+    assert items[1].unit == "kg", f"第2行单位应为kg，实际为'{items[1].unit}'"
+    assert items[1].qty == Decimal("2264.0000"), f"第2行数量应为用户确认的2264.0000，实际为{items[1].qty}"

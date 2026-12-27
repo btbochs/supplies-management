@@ -61,7 +61,7 @@ def _row(**overrides):
         "spec": "Φ159×6",
         "texture": "20",
         "std": "GB/T 8163-2018",
-        "unit": "吨",
+        "unit": "kg",
         "qty": "5",
         "need_date": "2027-06-01",
         "pp": "否",
@@ -108,7 +108,7 @@ def _build_test_data(e2e_standard, e2e_project):
         spec_model="Φ159×6",
         material_texture="20",
         standard_reference=e2e_standard,
-        base_unit="吨",
+        base_unit="kg",
         has_theoretical_weight=True,
         status="active",
     )
@@ -116,7 +116,7 @@ def _build_test_data(e2e_standard, e2e_project):
     MaterialUnitConversion.objects.create(
         material=mat_main,
         site_unit="米",
-        base_unit="吨",
+        base_unit="kg",
         theoretical_weight_per_site_unit=Decimal("22.64"),
         is_active=True,
     )
@@ -132,7 +132,7 @@ def _build_test_data(e2e_standard, e2e_project):
         spec_model="Φ159×6",
         material_texture="20",
         standard_reference=std_old,
-        base_unit="吨",
+        base_unit="kg",
         has_theoretical_weight=True,
         status="active",
     )
@@ -143,7 +143,7 @@ def _build_test_data(e2e_standard, e2e_project):
         spec_model="Φ219×8",
         material_texture="30",
         standard_reference=e2e_standard,
-        base_unit="吨",
+        base_unit="kg",
         has_theoretical_weight=False,
         status="active",
     )
@@ -154,13 +154,13 @@ def _build_test_data(e2e_standard, e2e_project):
 
 def _build_rows():
     return [
-        _row(unit="吨", qty="5"),
+        _row(unit="kg", qty="5"),
         _row(unit="米", qty="100"),
-        _row(std="", texture="", unit="吨", qty="10"),
-        _row(name="虚构物资XYZ", spec="Φ999×99", texture="ZZZ", std="GB/T 9999-2099", unit="吨", qty="1"),
+        _row(std="", texture="", unit="kg", qty="10"),
+        _row(name="虚构物资XYZ", spec="Φ999×99", texture="ZZZ", std="GB/T 9999-2099", unit="kg", qty="1"),
         _row(qty="abc"),
         _row(unit="根", qty="50"),
-        _row(unit="吨", qty="8", remark="宝钢"),
+        _row(unit="kg", qty="8", remark="宝钢"),
     ]
 
 
@@ -228,7 +228,7 @@ def test_full_acceptance_flow(
     apply_btn.click()
     page.wait_for_timeout(300)
     qty_input_row3 = row3.locator(".qty-confirm-input")
-    expect(qty_input_row3).to_have_value(re.compile(r"2\.264"), timeout=3000)
+    expect(qty_input_row3).to_have_value(re.compile(r"2264"), timeout=3000)
 
     row7 = page.locator("#row-7")
     qty_input_row7 = row7.locator(".qty-confirm-input")
@@ -258,21 +258,21 @@ def test_full_acceptance_flow(
     items = list(plan.items.order_by("line_no"))
     assert len(items) == 6, f"排除1行后应有6行明细，实际{len(items)}行"
 
-    assert items[0].unit == "吨", f"第1行单位应为'吨'，实际'{items[0].unit}'"
+    assert items[0].unit == "kg", f"第1行单位应为kg，实际'{items[0].unit}'"
     assert items[0].qty == Decimal("5"), f"第1行数量应为5，实际{items[0].qty}"
 
-    assert items[1].unit == "吨", f"第2行单位应为'吨'，实际'{items[1].unit}'"
-    assert items[1].qty == Decimal("2.264"), f"第2行数量应为折算值2.264，实际{items[1].qty}"
+    assert items[1].unit == "kg", f"第2行单位应为kg，实际'{items[1].unit}'"
+    assert items[1].qty == Decimal("2264.000"), f"第2行数量应为折算值2264.000，实际{items[1].qty}"
 
-    assert items[2].unit == "吨", f"第3行(需选择)单位应为'吨'，实际'{items[2].unit}'"
+    assert items[2].unit == "kg", f"第3行(需选择)单位应为kg，实际'{items[2].unit}'"
     assert items[2].qty == Decimal("10")
 
-    assert items[3].unit == "吨", f"第4行(未匹配搜索选)单位应为'吨'，实际'{items[3].unit}'"
+    assert items[3].unit == "kg", f"第4行(未匹配搜索选)单位应为kg，实际'{items[3].unit}'"
 
-    assert items[4].unit == "吨", f"第5行(根→吨)单位应为'吨'，实际'{items[4].unit}'"
+    assert items[4].unit == "kg", f"第5行(根→吨)单位应为kg，实际'{items[4].unit}'"
     assert items[4].qty == Decimal("1.5"), f"第5行数量应为用户填的1.5，实际{items[4].qty}"
 
-    assert items[5].unit == "吨", f"第6行单位应为'吨'，实际'{items[5].unit}'"
+    assert items[5].unit == "kg", f"第6行单位应为kg，实际'{items[5].unit}'"
     assert items[5].qty == Decimal("8")
 
     page.goto(f"{live_server.url}/planning/demand-plan/")
@@ -287,7 +287,7 @@ def test_full_acceptance_flow(
     unit_count = unit_inputs.count()
     for i in range(unit_count):
         val = unit_inputs.nth(i).get_attribute("value")
-        assert val == "吨", f"草稿第{i + 1}行单位应为'吨'，实际'{val}'"
+        assert val == "kg", f"草稿第{i + 1}行单位应为kg，实际'{val}'"
 
     _upload(page, live_server, file_path)
     page.wait_for_selector("#preview-table", timeout=15000)

@@ -54,7 +54,7 @@ class TestMaterialUnitConversionProtect:
         MaterialUnitConversion.objects.create(
             material=material,
             site_unit="米",
-            base_unit="吨",
+            base_unit="kg",
             theoretical_weight_per_site_unit="0.0239",
         )
         with pytest.raises(ProtectedError):

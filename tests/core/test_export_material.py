@@ -38,7 +38,7 @@ class TestExportMaterials:
             material_texture="Q235",
             standard_reference=StandardReference.objects.get(standard_no="GB/T 9999-2025"),
             category=DictCategory.objects.get(category_code="01"),
-            base_unit="吨",
+            base_unit="kg",
             status="active",
         )
         excel_bytes = export_materials_to_excel()
@@ -63,7 +63,7 @@ class TestExportMaterials:
             material_texture="Q235",
             standard_reference=std,
             category=cat,
-            base_unit="吨",
+            base_unit="kg",
             status="active",
         )
         excel_bytes = export_materials_to_excel()
@@ -89,7 +89,7 @@ class TestExportMaterials:
             material_texture="Q235",
             standard_reference=std,
             category=cat,
-            base_unit="吨",
+            base_unit="kg",
             status="active",
         )
         m2 = MaterialMaster.objects.create(
@@ -98,7 +98,7 @@ class TestExportMaterials:
             material_texture="Q235",
             standard_reference=std,
             category=cat,
-            base_unit="吨",
+            base_unit="kg",
             status="active",
         )
         MaterialAlias.objects.create(material=m1, alias_name="盘丝")
@@ -126,7 +126,7 @@ class TestExportMaterials:
             material_texture="Q235",
             standard_reference=std,
             category=cat,
-            base_unit="吨",
+            base_unit="kg",
             status="active",
         )
         MaterialMaster.objects.create(
@@ -135,7 +135,7 @@ class TestExportMaterials:
             material_texture="Q235",
             standard_reference=std,
             category=cat,
-            base_unit="吨",
+            base_unit="kg",
             status="active",
         )
         MaterialAlias.objects.create(material=m1, alias_name="特殊别名")
@@ -186,7 +186,7 @@ class TestExportWithUnitConversion:
             material_texture="Q235",
             standard_reference=std,
             category=cat,
-            base_unit="吨",
+            base_unit="kg",
             site_unit="米",
             has_theoretical_weight=True,
             status="active",
@@ -194,7 +194,7 @@ class TestExportWithUnitConversion:
         MaterialUnitConversion.objects.create(
             material=m,
             site_unit="米",
-            base_unit="吨",
+            base_unit="kg",
             theoretical_weight_per_site_unit=Decimal("11.2610"),
         )
         excel_bytes = export_materials_to_excel()

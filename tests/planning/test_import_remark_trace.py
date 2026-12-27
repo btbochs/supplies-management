@@ -130,7 +130,7 @@ def material_ton(std):
         spec_model="Φ159×6",
         material_texture="20",
         standard_reference=std,
-        base_unit="吨",
+        base_unit="kg",
         has_theoretical_weight=True,
         status=MaterialStatus.ACTIVE,
     )
@@ -138,7 +138,7 @@ def material_ton(std):
     MaterialUnitConversion.objects.create(
         material=m,
         site_unit="米",
-        base_unit="吨",
+        base_unit="kg",
         theoretical_weight_per_site_unit=Decimal("22.64"),
         is_active=True,
     )
@@ -173,7 +173,7 @@ class TestRemarkTraceService:
     """服务层：单位不一致时追加"表格原值"到 brand_or_special_requirement。"""
 
     def test_unit_mismatch_appends_original_value(self, project, team, drawing, material_ton, user, tmp_path, settings):
-        """表格写"米"、登记"吨" → 确认后备注包含"表格原值：100 米"。"""
+        """表格写"米"、登记"kg" → 确认后备注包含"表格原值：100 米"。"""
         result = _do_import(
             project,
             team,
@@ -214,7 +214,7 @@ class TestRemarkTraceService:
             team,
             material_ton,
             user,
-            [_good_row(unit="吨", qty="5")],
+            [_good_row(unit="kg", qty="5")],
             tmp_path,
             settings,
         )
@@ -240,9 +240,9 @@ class TestRemarkTraceService:
         )
 
     def test_unit_equivalent_no_trace(self, project, team, drawing, material_ton, user, tmp_path, settings):
-        """等价写法"m"与"吨"不等价 → 应追加。
+        """等价写法"m"与"kg"不等价 → 应追加。
         但"m"与"米"等价，如果登记单位是"米"则不追加。
-        这里物资登记单位是"吨"，"m"不等于"吨" → 追加。
+        这里物资登记单位是"kg"，"m"不等于"kg" → 追加。
         """
         result = _do_import(
             project,
@@ -307,7 +307,7 @@ class TestRemarkTraceService:
             team,
             material_ton,
             user,
-            [_good_row(unit="吨", qty="5", remark="宝钢")],
+            [_good_row(unit="kg", qty="5", remark="宝钢")],
             tmp_path,
             settings,
         )

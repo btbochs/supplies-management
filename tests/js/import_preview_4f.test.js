@@ -60,7 +60,7 @@ function createPreviewDOM4f(rows) {
       '" id="row-' + r.excelRow + '">' +
       '<td><span class="seq-no">' + (r.seqNo || r.excelRow - 1) + '</span><br><small class="excel-row-hint">Excel 第 ' + r.excelRow + ' 行</small></td>' +
       '<td class="material-cell">' + materialCell + '</td>' +
-      '<td>100</td><td class="unit-cell">吨</td><td>2026-12-01</td><td>否</td>' +
+      '<td>100</td><td class="unit-cell">千克</td><td>2026-12-01</td><td>否</td>' +
       '<td><span class="badge status-badge bg-success" id="status-' + r.excelRow + '" data-row="' + r.excelRow + '">已处理</span>' +
       '<div class="remark-trace-display" data-row="' + r.excelRow + '"></div>' +
       '</td>' +
@@ -104,10 +104,10 @@ function setupDOM4f(rows) {
         status: 200,
         json: function () {
           return Promise.resolve({
-            registered_unit: '吨',
+            registered_unit: '千克',
             needs_qty_confirm: true,
             suggested_qty: '2.264',
-            hint: '按理论重量折算约 2.264 吨',
+            hint: '按理论重量折算约 2.264 千克',
             remark_trace: '表格原值：100 米',
           });
         },
@@ -204,7 +204,7 @@ describe('4f-2: 选物资后显示 remark_trace', function () {
         status: 200,
         json: function () {
           return Promise.resolve({
-            registered_unit: '吨',
+            registered_unit: '千克',
             needs_qty_confirm: false,
             suggested_qty: null,
             hint: '',

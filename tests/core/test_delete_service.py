@@ -336,7 +336,7 @@ class TestDeleteSubData:
         material.has_theoretical_weight = True
         material.save()
         conv = MaterialUnitConversion.objects.create(
-            material=material, site_unit="米", base_unit="吨", theoretical_weight_per_site_unit="0.0239"
+            material=material, site_unit="米", base_unit="kg", theoretical_weight_per_site_unit="0.0239"
         )
         pk = conv.pk
         _delete(conv, planner, "多余换算")

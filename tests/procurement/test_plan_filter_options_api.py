@@ -120,7 +120,7 @@ def material_pj2(db):
         standard_family_code="GB 1499.2", standard_no="GB 1499.2-2024", standard_name="螺纹钢"
     )
     return MaterialMaster.objects.create(
-        name="螺纹钢", spec_model="HRB400 Φ16", material_texture="HRB400", standard_reference=std, base_unit="吨"
+        name="螺纹钢", spec_model="HRB400 Φ16", material_texture="HRB400", standard_reference=std, base_unit="kg"
     )
 
 

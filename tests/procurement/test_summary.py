@@ -120,7 +120,7 @@ class TestSummaryBasic:
             qty_needed_total=Decimal("50"),
             qty_from_stock=Decimal("0"),
             qty_to_purchase=Decimal("50"),
-            unit="吨",
+            unit="kg",
         )
         create_contract(
             project=project,
@@ -176,7 +176,7 @@ class TestSummaryBasic:
             qty_needed_total=Decimal("50"),
             qty_from_stock=Decimal("0"),
             qty_to_purchase=Decimal("50"),
-            unit="吨",
+            unit="kg",
         )
         create_contract(
             project=project,
@@ -230,7 +230,7 @@ class TestSummaryBasic:
             qty_needed_total=Decimal("50"),
             qty_from_stock=Decimal("0"),
             qty_to_purchase=Decimal("50"),
-            unit="吨",
+            unit="kg",
         )
         create_contract(
             project=project,
@@ -384,7 +384,7 @@ class TestSummaryFilters:
             qty_needed_total=Decimal("50"),
             qty_from_stock=Decimal("0"),
             qty_to_purchase=Decimal("50"),
-            unit="吨",
+            unit="kg",
         )
         _create_contract(project, planner_user, supplier, item1, Decimal("100"))
         create_contract(
@@ -461,7 +461,7 @@ class TestSummaryFilters:
             qty_needed_total=Decimal("50"),
             qty_from_stock=Decimal("0"),
             qty_to_purchase=Decimal("50"),
-            unit="吨",
+            unit="kg",
         )
         _create_contract(project, planner_user, supplier, item_m, Decimal("100"))
         create_contract(
@@ -486,7 +486,7 @@ class TestSummaryFilters:
         result = build_summary(project)
         units = [r["unit"] for r in result["table_rows"]]
         assert "米" in units
-        assert "吨" in units
+        assert "kg" in units
 
 
 @pytest.mark.django_db
@@ -538,5 +538,61 @@ class TestSummaryView:
                 break
 
         assert last_data_row is not None
-        xlsx_total = Decimal(str(last_data_row[12]))
+        xlsx_total = Decimal(str(last_data_row[13]))
         assert xlsx_total == page_total
+
+
+@pytest.mark.django_db
+class TestSummaryPricePrecision:
+    def test_unit_price_incl_tax_preserves_4_decimals(self, project, planner_user, material, supplier):
+        plan, item = _make_reported_plan_with_item(project, planner_user, material)
+        _create_contract(project, planner_user, supplier, item, Decimal("100"), unit_price_incl_tax="3.8565")
+
+        result = build_summary(project)
+        assert len(result["table_rows"]) == 1
+        row = result["table_rows"][0]
+        assert row["unit_price_incl_tax"] == Decimal("3.8565")
+
+    def test_unit_price_incl_tax_in_row_data(self, project, planner_user, material, supplier):
+        plan, item = _make_reported_plan_with_item(project, planner_user, material)
+        _create_contract(project, planner_user, supplier, item, Decimal("50"), unit_price_incl_tax="10.123456")
+
+        result = build_summary(project)
+        row = result["table_rows"][0]
+        assert "unit_price_incl_tax" in row
+        assert row["unit_price_incl_tax"] == Decimal("10.123456")
+
+    def test_format_price_preserves_precision(self):
+        from apps.core.money import format_price
+
+        assert format_price(Decimal("3.8565")) == "3.8565"
+        assert format_price(Decimal("10.00")) == "10.00"
+        assert format_price(Decimal("5.123456")) == "5.123456"
+        assert format_price(Decimal("0.10")) == "0.10"
+
+    def test_summary_export_excel_preserves_price(self, client, planner_user, project, material, supplier):
+        plan, item = _make_reported_plan_with_item(project, planner_user, material)
+        _create_contract(project, planner_user, supplier, item, Decimal("100"), unit_price_incl_tax="3.8565")
+
+        client.force_login(planner_user)
+        session = client.session
+        session["current_project_id"] = project.id
+        session.save()
+
+        resp = client.get("/procurement/summary/export/")
+        assert resp.status_code == 200
+
+        import io
+
+        from openpyxl import load_workbook
+
+        wb = load_workbook(io.BytesIO(resp.content))
+        ws = wb.active
+        data_row = None
+        for row in ws.iter_rows(min_row=2, values_only=True):
+            if row and row[0] and row[0] != "合计":
+                data_row = row
+                break
+
+        assert data_row is not None
+        assert abs(float(data_row[9]) - 3.8565) < 0.0001

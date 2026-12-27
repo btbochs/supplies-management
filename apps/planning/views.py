@@ -365,6 +365,7 @@ def demand_plan_new(request):
 
         team_id = request.POST.get("team_id")
         drawing_id = request.POST.get("drawing_id")
+        usage_location = request.POST.get("usage_location", "").strip()
         submitted_by = request.POST.get("submitted_by", "").strip()
         group_no = request.POST.get("group_system_demand_no", "").strip()
         remark = request.POST.get("remark", "").strip()
@@ -372,8 +373,8 @@ def demand_plan_new(request):
         form_errors = []
         if not team_id:
             form_errors.append("请选择申报班组")
-        if not drawing_id:
-            form_errors.append("请选择图号")
+        if not drawing_id and not usage_location:
+            form_errors.append("请选择图号或填写使用部位（无图号时必须填写使用部位）")
         if not submitted_by:
             form_errors.append("请填写申报人")
 
@@ -433,7 +434,8 @@ def demand_plan_new(request):
                 plan = DemandPlan.objects.create(
                     project=project,
                     team_id=team_id,
-                    drawing_id=drawing_id,
+                    drawing_id=drawing_id or None,
+                    usage_location=usage_location,
                     submitted_by=submitted_by,
                     entered_by=request.user,
                     group_system_demand_no=group_no,
@@ -511,6 +513,7 @@ def demand_plan_edit(request, pk):
 
         team_id = request.POST.get("team_id")
         drawing_id = request.POST.get("drawing_id")
+        usage_location = request.POST.get("usage_location", "").strip()
         submitted_by = request.POST.get("submitted_by", "").strip()
         group_no = request.POST.get("group_system_demand_no", "").strip()
         remark = request.POST.get("remark", "").strip()
@@ -518,8 +521,8 @@ def demand_plan_edit(request, pk):
         form_errors = []
         if not team_id:
             form_errors.append("请选择申报班组")
-        if not drawing_id:
-            form_errors.append("请选择图号")
+        if not drawing_id and not usage_location:
+            form_errors.append("请选择图号或填写使用部位（无图号时必须填写使用部位）")
         if not submitted_by:
             form_errors.append("请填写申报人")
 
@@ -557,7 +560,8 @@ def demand_plan_edit(request, pk):
         try:
             with transaction.atomic():
                 plan.team_id = team_id
-                plan.drawing_id = drawing_id
+                plan.drawing_id = drawing_id or None
+                plan.usage_location = usage_location
                 plan.submitted_by = submitted_by
                 plan.group_system_demand_no = group_no
                 plan.remark = remark

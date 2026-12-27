@@ -74,7 +74,7 @@ def material2(db):
         spec_model="HRB400 Φ16",
         material_texture="HRB400",
         standard_reference=std,
-        base_unit="吨",
+        base_unit="kg",
     )
 
 
@@ -119,7 +119,7 @@ def completed_plan_item(project, material2, user):
         qty_needed_total=Decimal("200"),
         qty_from_stock=Decimal("0"),
         qty_to_purchase=Decimal("200"),
-        unit="吨",
+        unit="kg",
     )
 
 

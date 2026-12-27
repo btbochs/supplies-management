@@ -1,6 +1,7 @@
 {% extends "core/base.html" %}
 {% load static static_tags %}
 {% load material_tags %}
+{% load price_tags %}
 {% load attachment_tags %}
 {% block title %}合同详情 - {{ contract.system_no }}{% endblock %}
 {% block extra_css %}
@@ -77,8 +78,8 @@
         <td>{{ entry.item.get_discipline_display }}</td>
         <td>{{ entry.item.unit }}</td>
         <td style="text-align:right;">{{ entry.item.contracted_qty }}</td>
-        <td style="text-align:right;">{% if entry.item.unit_price_incl_tax %}{{ entry.item.unit_price_incl_tax }}{% else %}-{% endif %}</td>
-        <td style="text-align:right;">{% if entry.item.unit_price_excl_tax %}{{ entry.item.unit_price_excl_tax }}{% else %}-{% endif %}</td>
+        <td style="text-align:right;">{{ entry.item.unit_price_incl_tax|price6 }}</td>
+        <td style="text-align:right;">{{ entry.item.unit_price_excl_tax|price6 }}</td>
         <td style="text-align:right;">{{ entry.item.tax_rate }}%</td>
         <td style="text-align:right;">{{ entry.amount_excl_tax }}</td>
         <td style="text-align:right;">{{ entry.tax_amount }}</td>

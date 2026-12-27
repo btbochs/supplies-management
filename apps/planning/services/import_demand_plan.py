@@ -34,12 +34,13 @@ from apps.core.services.material import (
 )
 from apps.core.services.units import judge_import_row_unit
 
-REQUIRED_COLUMNS = ["图号", "物资名称", "规格型号", "数量", "需用日期"]
-OPTIONAL_COLUMNS = ["用途", "材质", "标准号", "计量单位", "压力管道", "压力管道等级", "备注"]
+REQUIRED_COLUMNS = ["物资名称", "规格型号", "数量", "需用日期"]
+OPTIONAL_COLUMNS = ["图号", "用途", "材质", "标准号", "计量单位", "压力管道", "压力管道等级", "备注", "使用部位"]
 ALL_COLUMNS = REQUIRED_COLUMNS + OPTIONAL_COLUMNS
 
 TEMPLATE_HEADERS = [
     "图号",
+    "使用部位",
     "用途",
     "物资名称",
     "规格型号",
@@ -55,6 +56,7 @@ TEMPLATE_HEADERS = [
 
 TEMPLATE_EXAMPLE = [
     "J1001",
+    "主厂房基础",
     "主体结构",
     "无缝钢管",
     "Φ159×6",
@@ -70,7 +72,8 @@ TEMPLATE_EXAMPLE = [
 
 TEMPLATE_INSTRUCTIONS = [
     ["列名", "是否必填", "说明"],
-    ["图号", "是", "必须是当前项目里已登记、启用的图号"],
+    ["图号", '否（无图号时填"无图号"）', '必须是当前项目里已登记、启用的图号，或填"无图号"'],
+    ["使用部位", "无图号时必填", "填写使用部位（如主厂房基础），有图号时选填"],
     ["用途", "否", "只用来核对，与图号登记的用途不一致时给黄色警告"],
     ["物资名称", "是", "物资编码的名称"],
     ["规格型号", "是", "物资编码的规格型号"],
@@ -83,7 +86,7 @@ TEMPLATE_INSTRUCTIONS = [
     ["压力管道等级", "压力管道为'是'时必填", "与压力管道等级字典的代号对应（如 GC1）"],
     ["备注", "否", "品牌、颜色、特殊要求等"],
     ["", "", ""],
-    ["注意", "", "一份文件只能包含一个图号，出现多个图号整个文件会被拒绝"],
+    ["注意", "", "一份文件只能对应一个图号（或无图号），出现多个图号整个文件会被拒绝"],
 ]
 
 MAX_CELL_LENGTH = 500
@@ -346,6 +349,9 @@ def parse_import_excel(
         }
 
         drawing_text = vals[col_map["图号"]].strip() if "图号" in col_map and col_map["图号"] < len(vals) else ""
+        usage_location_text = (
+            vals[col_map["使用部位"]].strip() if "使用部位" in col_map and col_map["使用部位"] < len(vals) else ""
+        )
         purpose_text = vals[col_map["用途"]].strip() if "用途" in col_map and col_map["用途"] < len(vals) else ""
         name_text = (
             vals[col_map["物资名称"]].strip() if "物资名称" in col_map and col_map["物资名称"] < len(vals) else ""
@@ -371,6 +377,7 @@ def parse_import_excel(
         remark_text = vals[col_map["备注"]].strip() if "备注" in col_map and col_map["备注"] < len(vals) else ""
 
         row_data["drawing_no"] = drawing_text
+        row_data["usage_location"] = usage_location_text
         row_data["purpose"] = purpose_text
         row_data["material_name"] = name_text
         row_data["spec_model"] = spec_text
@@ -384,15 +391,17 @@ def parse_import_excel(
         row_data["remark"] = remark_text
 
         norm_drawing = normalize_for_lineage(drawing_text)
-        if drawing_text:
+        if drawing_text and drawing_text != "无图号":
             if norm_drawing not in drawing_norm_map:
                 drawing_norm_map[norm_drawing] = drawing_text
             drawing_rows.setdefault(norm_drawing, []).append(excel_row)
         else:
-            drawing_rows.setdefault("", []).append(excel_row)
+            drawing_rows.setdefault("__无图号__", []).append(excel_row)
 
-        if not drawing_text:
-            row_data["errors"].append({"column": "图号", "error": "图号不能为空"})
+        if not drawing_text and not usage_location_text:
+            row_data["errors"].append({"column": "图号", "error": "无图号时必须填写使用部位"})
+        if drawing_text == "无图号" and not usage_location_text:
+            row_data["errors"].append({"column": "使用部位", "error": '图号为"无图号"时必须填写使用部位'})
         if not name_text:
             row_data["errors"].append({"column": "物资名称", "error": "物资名称不能为空"})
         if not spec_text:
@@ -509,26 +518,25 @@ def parse_import_excel(
 
     drawing_check: dict[str, Any] = {"ok": True, "drawings": {}, "errors": []}
     drawing_keys = list(drawing_rows.keys())
-    has_empty = "" in drawing_rows
-    non_empty_keys = [k for k in drawing_keys if k != ""]
+    has_no_drawing = "__无图号__" in drawing_keys
+    real_drawing_keys = [k for k in drawing_keys if k != "__无图号__"]
 
-    if has_empty and len(drawing_rows) > 1:
+    if has_no_drawing and len(drawing_keys) > 1:
         drawing_check["ok"] = False
-        drawing_check["errors"].append("有的行未填写图号")
-    elif has_empty and len(drawing_rows) == 1:
-        drawing_check["ok"] = False
-        drawing_check["errors"].append("所有行都未填写图号")
-    elif len(non_empty_keys) > 1:
+        drawing_check["errors"].append("一份文件不能同时包含有图号和无图号的行，请拆分成多个文件")
+    elif has_no_drawing and len(drawing_keys) == 1:
+        pass
+    elif len(real_drawing_keys) > 1:
         drawing_check["ok"] = False
         drawing_check["errors"].append("一份需求计划只能对应一个图号，请拆分成多个文件后分别导入")
-    elif len(non_empty_keys) == 1:
-        the_drawing = non_empty_keys[0]
+    elif len(real_drawing_keys) == 1:
+        the_drawing = real_drawing_keys[0]
         if the_drawing not in drawings_map:
             drawing_check["ok"] = False
             drawing_check["errors"].append("图号未登记或已停用，请先请信息管理员或计划员新增图号")
 
     for dk, excel_rows in drawing_rows.items():
-        label = drawing_norm_map.get(dk, dk) if dk else "(空)"
+        label = drawing_norm_map.get(dk, dk) if dk != "__无图号__" else "无图号"
         row_range = _format_row_ranges(excel_rows)
         drawing_check["drawings"][label] = row_range
 
@@ -871,16 +879,24 @@ def confirm_import(
         raise ValidationError("没有可导入的有效行")
 
     drawing_no = None
+    usage_location = ""
     for row in valid_rows:
         dn = row.get("drawing_no", "").strip()
-        if dn:
+        if dn and dn != "无图号":
             drawing_no = dn
             break
+        ul = row.get("usage_location", "").strip()
+        if ul and not usage_location:
+            usage_location = ul
 
     drawings_map = _find_drawings(project)
-    drawing_obj = drawings_map.get(normalize_for_lineage(drawing_no or ""))
-    if not drawing_obj:
-        raise ValidationError("图号未登记或已停用")
+    drawing_obj = None
+    if drawing_no:
+        drawing_obj = drawings_map.get(normalize_for_lineage(drawing_no))
+        if not drawing_obj:
+            raise ValidationError("图号未登记或已停用")
+    elif not usage_location:
+        raise ValidationError("无图号时必须填写使用部位")
 
     team = Team.objects.filter(pk=team_id, project=project).first()
     if not team:
@@ -967,6 +983,7 @@ def confirm_import(
             project=project,
             team=team,
             drawing=drawing_obj,
+            usage_location=usage_location,
             submitted_by=applicant,
             entered_by=user,
         )

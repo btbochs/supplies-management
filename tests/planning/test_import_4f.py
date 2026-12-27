@@ -70,7 +70,7 @@ def _good_row(**overrides):
         "spec": "Φ159×6",
         "texture": "20",
         "std": "GB/T 8163-2018",
-        "unit": "吨",
+        "unit": "kg",
         "qty": "5",
         "need_date": "2026-12-01",
         "pp": "否",
@@ -127,7 +127,7 @@ def f4f_material(f4f_std):
         spec_model="Φ159×6",
         material_texture="20",
         standard_reference=f4f_std,
-        base_unit="吨",
+        base_unit="kg",
         has_theoretical_weight=True,
         status=MaterialStatus.ACTIVE,
     )
@@ -135,7 +135,7 @@ def f4f_material(f4f_std):
     MaterialUnitConversion.objects.create(
         material=m,
         site_unit="米",
-        base_unit="吨",
+        base_unit="kg",
         theoretical_weight_per_site_unit=Decimal("22.64"),
         is_active=True,
     )
@@ -219,7 +219,7 @@ class TestUnitHintRemarkTrace:
         """表格单位'吨'与登记单位'吨'一致 → remark_trace 为空。"""
         client = Client()
         client.force_login(f4f_user)
-        resp = client.get(f"/planning/api/import-unit-hint/?material_id={f4f_material.pk}&excel_unit=吨&excel_qty=5")
+        resp = client.get(f"/planning/api/import-unit-hint/?material_id={f4f_material.pk}&excel_unit=千克&excel_qty=5")
         assert resp.status_code == 200
         data = resp.json()
         assert "remark_trace" in data
@@ -322,7 +322,7 @@ class TestWarningsNotInPlanFields:
             f4f_project,
             f4f_team,
             f4f_user,
-            [_good_row(unit="吨", qty="5", remark="")],
+            [_good_row(unit="kg", qty="5", remark="")],
             tmp_path,
             settings,
         )
@@ -343,7 +343,7 @@ class TestWarningsNotInPlanFields:
             f4f_project,
             f4f_team,
             f4f_user,
-            [_good_row(purpose="装饰装修", unit="吨", qty="5", remark="")],
+            [_good_row(purpose="装饰装修", unit="kg", qty="5", remark="")],
             tmp_path,
             settings,
         )

@@ -34,7 +34,7 @@ function buildEditHTML() {
         <td>1</td>
         <td>无缝钢管</td>
         <td>土建</td>
-        <td>吨</td>
+        <td>千克</td>
         <td class="text-right qty-needed-total">70</td>
         <td class="text-right qty-to-purchase">70</td>
         <td>

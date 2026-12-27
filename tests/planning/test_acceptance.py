@@ -197,7 +197,7 @@ class TestAcceptance6_CancelItemStillViewable:
     def test_cancelled_item_still_viewable(self, submitted_plan, planner_user, material2):
         """取消某一项后，该项仍可查询（通过 items.all()）"""
         item2 = DemandPlanItem.objects.create(
-            demand_plan=submitted_plan, material=material2, qty=50, unit="吨", line_no=2, need_date=date(2026, 12, 1)
+            demand_plan=submitted_plan, material=material2, qty=50, unit="kg", line_no=2, need_date=date(2026, 12, 1)
         )
         cancel_plan(
             submitted_plan,
@@ -248,7 +248,7 @@ class TestAcceptance8_PartialCancelKeepsPlanSubmitted:
 
     def test_partial_cancel_keeps_plan_submitted(self, submitted_plan, planner_user, material2):
         DemandPlanItem.objects.create(
-            demand_plan=submitted_plan, material=material2, qty=50, unit="吨", line_no=2, need_date=date(2026, 12, 1)
+            demand_plan=submitted_plan, material=material2, qty=50, unit="kg", line_no=2, need_date=date(2026, 12, 1)
         )
         first_item = submitted_plan.items.first()
         cancel_plan(
@@ -263,7 +263,7 @@ class TestAcceptance8_PartialCancelKeepsPlanSubmitted:
 
     def test_all_items_cancelled_auto_cancels_plan(self, submitted_plan, planner_user, material2):
         item2 = DemandPlanItem.objects.create(
-            demand_plan=submitted_plan, material=material2, qty=50, unit="吨", line_no=2, need_date=date(2026, 12, 1)
+            demand_plan=submitted_plan, material=material2, qty=50, unit="kg", line_no=2, need_date=date(2026, 12, 1)
         )
         first_item = submitted_plan.items.first()
         cancel_plan(
@@ -289,7 +289,7 @@ class TestAcceptance9_DuplicateCancelRejected:
 
     def test_duplicate_cancel_rejected(self, submitted_plan, planner_user, material2):
         DemandPlanItem.objects.create(
-            demand_plan=submitted_plan, material=material2, qty=50, unit="吨", line_no=2, need_date=date(2026, 12, 1)
+            demand_plan=submitted_plan, material=material2, qty=50, unit="kg", line_no=2, need_date=date(2026, 12, 1)
         )
         first_item = submitted_plan.items.first()
         cancel_plan(

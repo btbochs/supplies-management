@@ -1,5 +1,5 @@
 {% extends "core/base.html" %}
-{% load static static_tags material_tags %}
+{% load static static_tags material_tags price_tags %}
 
 {% block title %}采购汇总{% endblock %}
 
@@ -292,6 +292,7 @@ th {
             </th>
             <th>单位</th>
             <th>数量</th>
+            <th>含税单价</th>
             <th>不含税单价</th>
             <th>不含税金额</th>
             <th>税额</th>
@@ -363,7 +364,8 @@ th {
             <td>{{ row.discipline }}</td>
             <td>{{ row.unit }}</td>
             <td>{{ row.quantity }}</td>
-            <td>{{ row.unit_price_excl_tax }}</td>
+            <td>{{ row.unit_price_incl_tax|price6 }}</td>
+            <td>{{ row.unit_price_excl_tax|price6 }}</td>
             <td>{{ row.amount_excl_tax }}</td>
             <td>{{ row.tax_amount }}</td>
             <td>{{ row.amount_incl_tax }}</td>

@@ -74,7 +74,7 @@ class TestIsActiveDefault:
         material.has_theoretical_weight = True
         material.save()
         u = MaterialUnitConversion.objects.create(
-            material=material, site_unit="米", base_unit="吨", theoretical_weight_per_site_unit="0.0239"
+            material=material, site_unit="米", base_unit="kg", theoretical_weight_per_site_unit="0.0239"
         )
         assert u.is_active is True
 
@@ -127,7 +127,7 @@ class TestIsActiveToggle:
         material.has_theoretical_weight = True
         material.save()
         u = MaterialUnitConversion.objects.create(
-            material=material, site_unit="米", base_unit="吨", theoretical_weight_per_site_unit="0.0239"
+            material=material, site_unit="米", base_unit="kg", theoretical_weight_per_site_unit="0.0239"
         )
         u.is_active = False
         u.save()

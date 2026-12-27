@@ -56,7 +56,7 @@ def summary_data(e2e_project, e2e_planner):
         spec_model="HRB400 Φ16",
         material_texture="HRB400",
         standard_reference=std2,
-        base_unit="吨",
+        base_unit="kg",
         status="active",
     )
     mat_rebar.save()
@@ -84,7 +84,7 @@ def summary_data(e2e_project, e2e_planner):
         qty_needed_total=Decimal("100"),
         qty_from_stock=Decimal("0"),
         qty_to_purchase=Decimal("100"),
-        unit="吨",
+        unit="kg",
     )
 
     create_contract(

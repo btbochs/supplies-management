@@ -202,7 +202,7 @@
       '<td>' + escHtml(disciplineMap[item.discipline] || item.discipline) + '</td>' +
       '<td>' + escHtml(item.unit) + '</td>' +
       '<td><input type="number" step="0.0001" min="0" value="' + escHtml(item.contractedQty) + '" data-field="qty" data-idx="' + item.idx + '"></td>' +
-      '<td><input type="number" step="0.01" min="0" value="' + escHtml(item.unitPriceInclTax) + '" data-field="price" data-idx="' + item.idx + '"></td>' +
+      '<td><input type="number" step="0.000001" min="0" value="' + escHtml(item.unitPriceInclTax) + '" data-field="price" data-idx="' + item.idx + '"></td>' +
       '<td><select data-field="tax" data-idx="' + item.idx + '">' +
         buildTaxRateOptions(item.taxRate) +
       '</select></td>' +
@@ -517,7 +517,7 @@
       '</select></td>' +
       '<td class="unit-cell"></td>' +
       '<td><input type="number" step="0.0001" min="0" value="" data-field="qty" data-idx="' + item.idx + '"></td>' +
-      '<td><input type="number" step="0.01" min="0" value="" data-field="price" data-idx="' + item.idx + '"></td>' +
+      '<td><input type="number" step="0.000001" min="0" value="" data-field="price" data-idx="' + item.idx + '"></td>' +
       '<td><select data-field="tax" data-idx="' + item.idx + '">' +
         buildTaxRateOptions(item.taxRate) +
       '</select></td>' +

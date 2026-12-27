@@ -84,8 +84,8 @@ function buildRowHTML(r) {
   }
 
   var unitCell = r.needsQtyConfirm
-    ? '<strong>吨</strong><button type="button" class="apply-suggested-qty" data-row="' + r.excelRow + '" data-suggested="2.5">采用折算值</button>'
-    : '吨';
+    ? '<strong>千克</strong><button type="button" class="apply-suggested-qty" data-row="' + r.excelRow + '" data-suggested="2.5">采用折算值</button>'
+    : '千克';
 
   return '<tr class="import-row" data-match-status="' + ms + '" data-excel-row="' + r.excelRow + '"' +
     ' data-has-errors="' + hasErr + '" data-has-warnings="' + hasWarn + '"' +
@@ -305,7 +305,7 @@ describe('行背景色 — 物资下拉选择', function () {
       return Promise.resolve({
         ok: true,
         json: function () {
-          return Promise.resolve({ needs_qty_confirm: false, registered_unit: '吨' });
+          return Promise.resolve({ needs_qty_confirm: false, registered_unit: '千克' });
         },
       });
     });
@@ -322,7 +322,7 @@ describe('行背景色 — 物资下拉选择', function () {
       return Promise.resolve({
         ok: true,
         json: function () {
-          return Promise.resolve({ needs_qty_confirm: false, registered_unit: '吨' });
+          return Promise.resolve({ needs_qty_confirm: false, registered_unit: '千克' });
         },
       });
     });
@@ -352,7 +352,7 @@ describe('行背景色 — 物资搜索选择', function () {
       return Promise.resolve({
         ok: true,
         json: function () {
-          return Promise.resolve({ needs_qty_confirm: false, registered_unit: '吨' });
+          return Promise.resolve({ needs_qty_confirm: false, registered_unit: '千克' });
         },
       });
     });
@@ -368,7 +368,7 @@ describe('行背景色 — 物资搜索选择', function () {
       return Promise.resolve({
         ok: true,
         json: function () {
-          return Promise.resolve({ needs_qty_confirm: false, registered_unit: '吨' });
+          return Promise.resolve({ needs_qty_confirm: false, registered_unit: '千克' });
         },
       });
     });
@@ -487,7 +487,7 @@ describe('行背景色 — import-unit-hint 返回之后', function () {
         return Promise.resolve({
           ok: true,
           json: function () {
-            return Promise.resolve({ needs_qty_confirm: false, registered_unit: '吨', remark_trace: '' });
+            return Promise.resolve({ needs_qty_confirm: false, registered_unit: '千克', remark_trace: '' });
           },
         });
       }
@@ -513,8 +513,8 @@ describe('行背景色 — import-unit-hint 返回之后', function () {
           json: function () {
             return Promise.resolve({
               needs_qty_confirm: true,
-              registered_unit: '吨',
-              hint: '表格：100 米 → 吨',
+              registered_unit: '千克',
+              hint: '表格：100 米 → 千克',
               suggested_qty: '2.5',
               remark_trace: '表格原值：100 米',
             });
@@ -540,7 +540,7 @@ describe('行背景色 — import-unit-hint 返回之后', function () {
         return Promise.resolve({
           ok: true,
           json: function () {
-            return Promise.resolve({ needs_qty_confirm: false, registered_unit: '吨', remark_trace: '' });
+            return Promise.resolve({ needs_qty_confirm: false, registered_unit: '千克', remark_trace: '' });
           },
         });
       }

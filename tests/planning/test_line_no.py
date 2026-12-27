@@ -60,7 +60,7 @@ class TestLineNoField:
             line_no=1,
             material=material2,
             qty=20,
-            unit="吨",
+            unit="kg",
             need_date=date(2026, 12, 1),
         )
         DemandPlanItem.objects.create(
@@ -145,7 +145,7 @@ class TestLineNoField:
                 line_no=1,
                 material=material2,
                 qty=20,
-                unit="吨",
+                unit="kg",
                 need_date=date(2026, 12, 1),
             )
 

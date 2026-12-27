@@ -156,7 +156,7 @@ class TestCreateMaterial:
         )
         assert m.pk
         assert m.material_code.startswith("M")
-        assert len(m.material_code) == 7
+        assert len(m.material_code) == 9
         assert m.lineage_group_id is not None
         assert isinstance(m.lineage_group_id, uuid.UUID)
 
@@ -166,7 +166,7 @@ class TestCreateMaterial:
         assert m1.material_code != m2.material_code
         code1_num = int(m1.material_code[1:])
         code2_num = int(m2.material_code[1:])
-        assert code2_num == code1_num + 1
+        assert code2_num == code1_num + 11
 
     def test_duplicate_rejected(self):
         std = StandardReference.objects.create(

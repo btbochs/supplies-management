@@ -73,7 +73,7 @@ def material2(db):
         spec_model="HRB400 Φ16",
         material_texture="HRB400",
         standard_reference=std,
-        base_unit="吨",
+        base_unit="kg",
     )
 
 

@@ -84,7 +84,7 @@ def contract_edit_data(db):
         spec_model="HRB400 Φ16",
         material_texture="HRB400",
         standard_reference=std2,
-        base_unit="吨",
+        base_unit="kg",
     )
     mat2.save()
 
@@ -126,7 +126,7 @@ def contract_edit_data(db):
         qty_needed_total=Decimal("200"),
         qty_from_stock=Decimal("0"),
         qty_to_purchase=Decimal("200"),
-        unit="吨",
+        unit="kg",
         line_no=2,
     )
     plan_item3 = ProcurementPlanItem.objects.create(

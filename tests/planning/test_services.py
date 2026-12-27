@@ -134,7 +134,7 @@ class TestCancelPlan:
 
     def test_cancel_partial_items(self, submitted_plan, planner_user, material2):
         item2 = DemandPlanItem.objects.create(
-            demand_plan=submitted_plan, material=material2, qty=50, unit="吨", line_no=2, need_date=date(2026, 12, 1)
+            demand_plan=submitted_plan, material=material2, qty=50, unit="kg", line_no=2, need_date=date(2026, 12, 1)
         )
         cancel_plan(
             submitted_plan,
@@ -149,7 +149,7 @@ class TestCancelPlan:
 
     def test_cancel_all_items_auto_cancels_plan(self, submitted_plan, planner_user, material2):
         item2 = DemandPlanItem.objects.create(
-            demand_plan=submitted_plan, material=material2, qty=50, unit="吨", line_no=2, need_date=date(2026, 12, 1)
+            demand_plan=submitted_plan, material=material2, qty=50, unit="kg", line_no=2, need_date=date(2026, 12, 1)
         )
         first_item = submitted_plan.items.first()
         cancel_plan(
@@ -178,7 +178,7 @@ class TestCancelPlan:
 
     def test_cancel_duplicate_item_rejected(self, submitted_plan, planner_user, material2):
         DemandPlanItem.objects.create(
-            demand_plan=submitted_plan, material=material2, qty=50, unit="吨", line_no=2, need_date=date(2026, 12, 1)
+            demand_plan=submitted_plan, material=material2, qty=50, unit="kg", line_no=2, need_date=date(2026, 12, 1)
         )
         first_item = submitted_plan.items.first()
         cancel_plan(
@@ -298,7 +298,7 @@ class TestValidItems:
 
     def test_valid_items_excludes_cancelled_items(self, submitted_plan, planner_user, material2):
         item2 = DemandPlanItem.objects.create(
-            demand_plan=submitted_plan, material=material2, qty=50, unit="吨", line_no=2, need_date=date(2026, 12, 1)
+            demand_plan=submitted_plan, material=material2, qty=50, unit="kg", line_no=2, need_date=date(2026, 12, 1)
         )
         cancel_plan(
             submitted_plan,

@@ -160,7 +160,7 @@ class TestCancelFlow:
 
     def test_cancel_partial_items(self, submitted_plan, planner_user, material2):
         item2 = DemandPlanItem.objects.create(
-            demand_plan=submitted_plan, material=material2, qty=50, unit="吨", line_no=2, need_date=date(2026, 12, 1)
+            demand_plan=submitted_plan, material=material2, qty=50, unit="kg", line_no=2, need_date=date(2026, 12, 1)
         )
         client = Client()
         client.force_login(planner_user)
@@ -338,7 +338,7 @@ class TestItemEditPage:
         post_data = {
             "material": material2.pk,
             "qty": "150",
-            "unit": "吨",
+            "unit": "kg",
             "need_date": "2026-12-31",
             "is_pressure_pipe": "",
             "pressure_pipe_grade": "",
@@ -353,7 +353,7 @@ class TestItemEditPage:
         item.refresh_from_db()
         assert item.qty == 150
         assert item.material == material2
-        assert item.unit == "吨"
+        assert item.unit == "kg"
 
     def test_item_edit_auto_fills_unit(self, draft_plan_with_material, planner_user):
         """选择物资后，单位应自动填充为物资的计量单位"""

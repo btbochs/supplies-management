@@ -165,7 +165,7 @@ def import_material_rebar(import_std_rebar):
         spec_model="HRB400 Φ16",
         material_texture="HRB400",
         standard_reference=import_std_rebar,
-        base_unit="吨",
+        base_unit="kg",
         status=MaterialStatus.ACTIVE,
     )
     m.save()
@@ -224,9 +224,10 @@ class TestTemplateGeneration:
 
         wb = load_workbook(io.BytesIO(content))
         ws = wb.active
-        headers = [ws.cell(row=1, column=i).value for i in range(1, 13)]
+        headers = [ws.cell(row=1, column=i).value for i in range(1, 14)]
         assert headers == [
             "图号",
+            "使用部位",
             "用途",
             "物资名称",
             "规格型号",

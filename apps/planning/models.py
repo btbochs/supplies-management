@@ -50,7 +50,15 @@ class DemandPlan(models.Model):
     plan_no = models.CharField("计划编号", max_length=20, unique=True, editable=False)
     project = models.ForeignKey(Project, on_delete=models.PROTECT, verbose_name="项目", related_name="demand_plans")
     team = models.ForeignKey(Team, on_delete=models.PROTECT, verbose_name="申报班组", related_name="demand_plans")
-    drawing = models.ForeignKey(DrawingInfo, on_delete=models.PROTECT, verbose_name="图号", related_name="demand_plans")
+    drawing = models.ForeignKey(
+        DrawingInfo,
+        on_delete=models.PROTECT,
+        verbose_name="图号",
+        null=True,
+        blank=True,
+        related_name="demand_plans",
+    )
+    usage_location = models.CharField("使用部位", max_length=200, blank=True, default="")
     origin_plan = models.ForeignKey(
         "self",
         on_delete=models.SET_NULL,
@@ -103,7 +111,7 @@ class DemandPlan(models.Model):
         super().save(*args, **kwargs)
 
     def _check_locked_fields(self, old: DemandPlan) -> None:
-        locked = ["team_id", "drawing_id", "submitted_by", "remark"]
+        locked = ["team_id", "drawing_id", "submitted_by", "remark", "usage_location"]
         for field_name in locked:
             old_val = getattr(old, field_name)
             new_val = getattr(self, field_name)

@@ -64,7 +64,7 @@ def filter_panel_test_data(db):
         spec_model="规格1",
         material_texture="Q235",
         standard_reference=std,
-        base_unit="吨",
+        base_unit="kg",
     )
     mat1.save()
 
@@ -73,7 +73,7 @@ def filter_panel_test_data(db):
         spec_model="规格2",
         material_texture="Q235",
         standard_reference=std,
-        base_unit="吨",
+        base_unit="kg",
     )
     mat2.save()
 
@@ -94,7 +94,7 @@ def filter_panel_test_data(db):
         qty_needed_total=Decimal("100"),
         qty_from_stock=Decimal("0"),
         qty_to_purchase=Decimal("100"),
-        unit="吨",
+        unit="kg",
     )
     ProcurementPlanItem.objects.create(
         procurement_plan=plan2,
@@ -104,7 +104,7 @@ def filter_panel_test_data(db):
         qty_needed_total=Decimal("200"),
         qty_from_stock=Decimal("0"),
         qty_to_purchase=Decimal("200"),
-        unit="吨",
+        unit="kg",
     )
 
     ProcurementContract.objects.create(

@@ -269,13 +269,18 @@
             </select>
         </div>
         <div class="form-group">
-            <label>图号 <span style="color: var(--color-danger);">*</span></label>
-            <select name="drawing_id" class="form-control" required>
-                <option value="">请选择</option>
+            <label>图号</label>
+            <select name="drawing_id" class="form-control">
+                <option value="">请选择（不选则为无图号）</option>
                 {% for d in drawings %}
                 <option value="{{ d.pk }}" {% if post_data.drawing_id == d.pk|stringformat:"s" %}selected{% elif not is_new and plan.drawing_id == d.pk %}selected{% endif %}>{{ d.drawing_no }} - {{ d.purpose }}</option>
                 {% endfor %}
             </select>
+        </div>
+        <div class="form-group">
+            <label>使用部位</label>
+            <input type="text" name="usage_location" class="form-control" placeholder="无图号时必填"
+                   value="{% if post_data.usage_location %}{{ post_data.usage_location }}{% elif not is_new %}{{ plan.usage_location }}{% endif %}">
         </div>
 
         <!-- 行2 -->

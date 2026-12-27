@@ -37,7 +37,7 @@ def materials(db):
         spec_model="HRB400 Φ16",
         material_texture="HRB400",
         standard_reference=std2,
-        base_unit="吨",
+        base_unit="kg",
         status=MaterialStatus.ACTIVE,
     )
 
@@ -45,7 +45,7 @@ def materials(db):
         name="钢板",
         spec_model="δ10",
         material_texture="Q235B",
-        base_unit="吨",
+        base_unit="kg",
         status=MaterialStatus.ACTIVE,
     )
 

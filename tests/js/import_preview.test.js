@@ -84,7 +84,7 @@ function createPreviewDOM(rows) {
       unitCell = '<select name="unit_' + r.excelRow + '" class="form-select form-select-sm unit-selection" data-row="' + r.excelRow + '">' +
         '<option value="">请选择单位...</option>' +
         '<option value="米">米</option>' +
-        '<option value="吨">吨</option>' +
+        '<option value="千克">千克</option>' +
         '</select>' +
         '<small class="text-warning d-block">数量不会换算</small>';
     } else {
@@ -852,13 +852,13 @@ describe('DOM: 数量确认（T4-4b2 红灯）', function () {
       var unitCell = '';
       if (r.needsQtyConfirm) {
         unitCell = '<small class="text-muted d-block">表格：100 米</small>' +
-          '<strong class="text-primary">吨</strong>' +
-          '<small class="text-info d-block">按理论重量折算约 2.264 吨</small>' +
+          '<strong class="text-primary">千克</strong>' +
+          '<small class="text-info d-block">按理论重量折算约 2.264 千克</small>' +
           (r.suggestedQty ? '<small class="text-muted d-block suggest-qty" data-suggested="' + r.suggestedQty + '">建议数量：' + r.suggestedQty + '</small>' : '') +
           '<input type="number" name="qty_' + r.excelRow + '" class="form-control form-control-sm mt-1 qty-confirm-input" data-row="' + r.excelRow + '" step="0.0001" min="0.0001" placeholder="填写数量"' +
           (r.qtyValue ? ' value="' + r.qtyValue + '"' : '') + '>';
       } else {
-        unitCell = '吨<input type="hidden" name="qty_' + r.excelRow + '" value="100">';
+        unitCell = '千克<input type="hidden" name="qty_' + r.excelRow + '" value="100">';
       }
       var materialCell = '<strong>无缝钢管</strong><input type="hidden" name="select_' + r.excelRow + '" value="1" class="selection-input" data-row="' + r.excelRow + '">';
       tbody +=

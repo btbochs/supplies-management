@@ -102,7 +102,7 @@ class TestItemSaveLocking:
 
     def test_submitted_item_cannot_modify_unit(self, submitted_plan):
         item = submitted_plan.items.first()
-        item.unit = "吨"
+        item.unit = "kg"
         with pytest.raises(ValidationError, match="不允许修改业务字段"):
             item.save()
 

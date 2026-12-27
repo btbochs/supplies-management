@@ -31,7 +31,7 @@ def uh_material(uh_std):
         spec_model="Φ159×6",
         material_texture="20",
         standard_reference=uh_std,
-        base_unit="吨",
+        base_unit="kg",
         has_theoretical_weight=True,
         status=MaterialStatus.ACTIVE,
     )
@@ -46,7 +46,7 @@ def uh_material_inactive(uh_std):
         spec_model="Φ219×8",
         material_texture="20",
         standard_reference=uh_std,
-        base_unit="吨",
+        base_unit="kg",
         status=MaterialStatus.DISABLED,
     )
     m.save()
@@ -96,7 +96,7 @@ class TestImportUnitHintView:
         resp = client.get(f"/planning/api/import-unit-hint/?material_id={uh_material.pk}&excel_unit=米&excel_qty=100")
         assert resp.status_code == 200
         data = resp.json()
-        assert data["registered_unit"] == "吨"
+        assert data["registered_unit"] == "kg"
         assert data["needs_qty_confirm"] is True
 
     def test_info_admin_200(self, uh_info_admin, uh_material):
@@ -136,7 +136,7 @@ class TestImportUnitHintView:
     def test_unit_consistent_no_confirm(self, uh_planner, uh_material):
         client = Client()
         client.force_login(uh_planner)
-        resp = client.get(f"/planning/api/import-unit-hint/?material_id={uh_material.pk}&excel_unit=吨&excel_qty=5")
+        resp = client.get(f"/planning/api/import-unit-hint/?material_id={uh_material.pk}&excel_unit=千克&excel_qty=5")
         assert resp.status_code == 200
         data = resp.json()
         assert data["needs_qty_confirm"] is False

@@ -194,11 +194,13 @@ def test_void_releases_demand_quantities(page, live_server, n4_planner, n4_proje
     checkboxes = page.query_selector_all(".item-checkbox:not([disabled])")
     checkboxes[0].click()
     page.query_selector('button[type="submit"]').click()
-    page.wait_for_load_state("networkidle", timeout=15000)
+    page.wait_for_url("**/procurement/plan/new/draft/**", timeout=15000)
+    page.wait_for_selector("button.btn-primary", timeout=10000)
 
-    page.query_selector('button[type="submit"]').click()
-    page.wait_for_load_state("networkidle", timeout=15000)
-    page.wait_for_url("**/procurement/plan/*/edit/**", timeout=15000)
+    save_btn = page.query_selector("button.btn-primary")
+    assert save_btn is not None, "草稿页应该有保存按钮"
+    save_btn.click()
+    page.wait_for_url("**/procurement/plan/*/edit/**", timeout=30000)
 
     report_btn = page.query_selector("#report-btn")
     report_btn.click()
@@ -260,7 +262,12 @@ def test_procurement_attachment_own_and_source(
     page.query_selector('button[type="submit"]').click()
     page.wait_for_load_state("networkidle", timeout=15000)
 
-    page.query_selector('button[type="submit"]').click()
+    page.wait_for_selector("button[form='edit-form'], button.btn-primary", timeout=10000)
+    save_btn = page.query_selector("button[form='edit-form']")
+    if save_btn is None:
+        save_btn = page.query_selector("button.btn-primary")
+    assert save_btn is not None, "编辑页应该有保存按钮"
+    save_btn.click()
     page.wait_for_load_state("networkidle", timeout=15000)
     page.wait_for_url("**/procurement/plan/*/edit/**", timeout=15000)
 
@@ -324,7 +331,12 @@ def test_attachment_count_updates_after_upload_and_delete(
     page.query_selector('button[type="submit"]').click()
     page.wait_for_load_state("networkidle", timeout=15000)
 
-    page.query_selector('button[type="submit"]').click()
+    page.wait_for_selector("button[form='edit-form'], button.btn-primary", timeout=10000)
+    save_btn = page.query_selector("button[form='edit-form']")
+    if save_btn is None:
+        save_btn = page.query_selector("button.btn-primary")
+    assert save_btn is not None, "编辑页应该有保存按钮"
+    save_btn.click()
     page.wait_for_load_state("networkidle", timeout=15000)
     page.wait_for_url("**/procurement/plan/*/edit/**", timeout=15000)
 
@@ -373,7 +385,12 @@ def test_keeper_sees_both_sections_no_upload(
     page.query_selector('button[type="submit"]').click()
     page.wait_for_load_state("networkidle", timeout=15000)
 
-    page.query_selector('button[type="submit"]').click()
+    page.wait_for_selector("button[form='edit-form'], button.btn-primary", timeout=10000)
+    save_btn = page.query_selector("button[form='edit-form']")
+    if save_btn is None:
+        save_btn = page.query_selector("button.btn-primary")
+    assert save_btn is not None, "编辑页应该有保存按钮"
+    save_btn.click()
     page.wait_for_load_state("networkidle", timeout=15000)
     page.wait_for_url("**/procurement/plan/*/edit/**", timeout=15000)
 

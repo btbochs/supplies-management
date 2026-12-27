@@ -17,7 +17,7 @@ class TestUnitMustMatchMaterialBaseUnit:
     def test_reject_unit_not_equal_base_unit(self, planner_user, project, team, drawing, material):
         """提交单位不等于物资登记单位时应被拒绝。
 
-        material fixture 的 base_unit 是"米"，这里提交"吨"，应该被拒绝。
+        material fixture 的 base_unit 是"米"，这里提交"kg"，应该被拒绝。
         """
         client = Client()
         client.force_login(planner_user)
@@ -36,7 +36,7 @@ class TestUnitMustMatchMaterialBaseUnit:
                 "remark": "",
                 "material_id": [str(material.pk)],
                 "item_qty": ["10"],
-                "item_unit": ["吨"],
+                "item_unit": ["kg"],
                 "item_need_date": ["2026-12-01"],
                 "item_is_pressure_pipe": ["false"],
                 "item_pressure_pipe_grade_id": [""],
@@ -125,8 +125,8 @@ class TestUnitMustMatchMaterialBaseUnit:
     def test_reject_unit_on_edit_existing_draft(self, planner_user, project, draft_plan, material2):
         """编辑已有草稿时，单位不等于物资登记单位也应被拒绝。
 
-        draft_plan 的物资 base_unit="米"，material2 的 base_unit="吨"。
-        提交两行：第一行物资 base_unit="米" 但提交单位"吨"，应被拒绝。
+        draft_plan 的物资 base_unit="米"，material2 的 base_unit="kg"。
+        提交两行：第一行物资 base_unit="米" 但提交单位"kg"，应被拒绝。
         """
         client = Client()
         client.force_login(planner_user)
@@ -146,7 +146,7 @@ class TestUnitMustMatchMaterialBaseUnit:
                 "remark": "",
                 "material_id": [str(item.material.pk), str(material2.pk)],
                 "item_qty": ["10", "20"],
-                "item_unit": ["吨", "吨"],
+                "item_unit": ["kg", "kg"],
                 "item_need_date": ["2026-12-01", "2026-12-15"],
                 "item_is_pressure_pipe": ["false", "false"],
                 "item_pressure_pipe_grade_id": ["", ""],

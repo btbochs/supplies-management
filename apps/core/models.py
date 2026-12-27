@@ -266,9 +266,17 @@ class MaterialMaster(models.Model):
 
         # 首次创建时生成 material_code
         if is_new and not self.material_code:
-            self.material_code = _next_material_code()
+            insert_after = getattr(self, "_insert_after", None)
+            if insert_after is not None:
+                from apps.core.services.material import insert_material_code
+
+                self.material_code = insert_material_code(insert_after)
+            else:
+                self.material_code = _next_material_code()
 
         super().save(*args, **kwargs)
+        if hasattr(self, "_insert_after"):
+            self._insert_after = None
 
 
 class MaterialAlias(models.Model):

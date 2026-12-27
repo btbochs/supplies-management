@@ -89,7 +89,7 @@ def material2(db):
         spec_model="HRB400 Φ16",
         material_texture="HRB400",
         standard_reference=std,
-        base_unit="吨",
+        base_unit="kg",
     )
 
 
@@ -261,7 +261,7 @@ def procurement_plan_with_demands(
         demand_plan=demand_plan2,
         material=material2,
         qty=Decimal("200"),
-        unit="吨",
+        unit="kg",
         need_date=date.today() + timedelta(days=60),
         line_no=1,
     )
@@ -297,7 +297,7 @@ def procurement_plan_with_demands(
         qty_needed_total=Decimal("200"),
         qty_from_stock=Decimal("0"),
         qty_to_purchase=Decimal("200"),
-        unit="吨",
+        unit="kg",
         line_no=1,
     )
 

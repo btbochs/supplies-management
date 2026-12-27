@@ -73,7 +73,33 @@ def _next_material_code() -> str:
     with connection.cursor() as cursor:
         cursor.execute("SELECT nextval('core_material_code_seq')")
         num = cursor.fetchone()[0]
-    return f"M{num:06d}"
+    return f"M{num:08d}"
+
+
+def insert_material_code(after_material) -> str:
+    from apps.core.models import MaterialMaster
+
+    current_num = int(after_material.material_code[1:])
+
+    with transaction.atomic():
+        next_mat = (
+            MaterialMaster.objects.filter(material_code__gt=after_material.material_code)
+            .order_by("material_code")
+            .select_for_update()
+            .first()
+        )
+
+        if next_mat is None:
+            return _next_material_code()
+
+        next_num = int(next_mat.material_code[1:])
+        gap = next_num - current_num
+
+        if gap <= 1:
+            return _next_material_code()
+
+        mid_num = current_num + gap // 2
+        return f"M{mid_num:08d}"
 
 
 @transaction.atomic

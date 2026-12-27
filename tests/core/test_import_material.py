@@ -235,7 +235,7 @@ class TestImportMaterials:
     def test_material_code_auto_generated(self, seed_imported):
         m = MaterialMaster.objects.filter(name="热轧带肋钢筋", spec_model="Φ6").first()
         assert m.material_code.startswith("M")
-        assert len(m.material_code) == 7
+        assert len(m.material_code) == 9
 
     def test_theoretical_weight_empty_no_conversion(self, seed_imported):
         m = MaterialMaster.objects.filter(name="工字钢").first()
@@ -287,7 +287,7 @@ class TestImportMaterials:
                     "备注",
                     "核对状态",
                 ),
-                ("测试物资", "Φ10", "Q235", "GB/T 9999-2099", "01.01.01", "吨", "米", None, "否", "启用", None, ""),
+                ("测试物资", "Φ10", "Q235", "GB/T 9999-2099", "01.01.01", "kg", "米", None, "否", "启用", None, ""),
             ],
             "现场别名": [("品名", "别名")],
         }
@@ -325,7 +325,7 @@ class TestImportMaterials:
                     "备注",
                     "核对状态",
                 ),
-                ("测试物资", "Φ10", "Q235", "GB/T 9999-2025", "99.99.99", "吨", "米", None, "否", "启用", None, ""),
+                ("测试物资", "Φ10", "Q235", "GB/T 9999-2025", "99.99.99", "kg", "米", None, "否", "启用", None, ""),
             ],
             "现场别名": [("品名", "别名")],
         }
@@ -364,8 +364,8 @@ class TestImportMaterials:
                     "备注",
                     "核对状态",
                 ),
-                ("测试物资", "Φ10", "Q235", "GB/T 9999-2025", "01.01.01", "吨", "米", None, "否", "启用", None, ""),
-                ("测试物资", "Φ10", "Q235", "GB/T 9999-2025", "01.01.01", "吨", "米", None, "否", "启用", None, ""),
+                ("测试物资", "Φ10", "Q235", "GB/T 9999-2025", "01.01.01", "kg", "米", None, "否", "启用", None, ""),
+                ("测试物资", "Φ10", "Q235", "GB/T 9999-2025", "01.01.01", "kg", "米", None, "否", "启用", None, ""),
             ],
             "现场别名": [("品名", "别名")],
         }
@@ -405,7 +405,7 @@ class TestImportMaterials:
                     "备注",
                     "核对状态",
                 ),
-                ("测试物资", "Φ10", "Q235", "GB/T 9999-2025", "01.01.01", "吨", "米", None, "也许", "启用", None, ""),
+                ("测试物资", "Φ10", "Q235", "GB/T 9999-2025", "01.01.01", "kg", "米", None, "也许", "启用", None, ""),
             ],
             "现场别名": [("品名", "别名")],
         }
@@ -516,7 +516,7 @@ class TestSupplementEmptyFields:
             material_texture="Q235B",
             standard_reference=StandardReference.objects.get(standard_no="GB/T 706-2016"),
             category=DictCategory.objects.get(category_code="01.03.01"),
-            base_unit="吨",
+            base_unit="kg",
             site_unit="米",
             has_theoretical_weight=False,
             status="active",
@@ -542,7 +542,7 @@ class TestSupplementEmptyFields:
                     "备注",
                     "核对状态",
                 ),
-                ("工字钢", "10#", "Q235B", "GB/T 706-2016", "01.03.01", "吨", "米", 11.261, "否", "启用", None, ""),
+                ("工字钢", "10#", "Q235B", "GB/T 706-2016", "01.03.01", "kg", "米", 11.261, "否", "启用", None, ""),
             ],
             "现场别名": [("品名", "别名")],
         }
@@ -572,7 +572,7 @@ class TestSupplementEmptyFields:
             material_texture="Q235B",
             standard_reference=std,
             category=DictCategory.objects.get(category_code="01.03.01"),
-            base_unit="吨",
+            base_unit="kg",
             site_unit="米",
             has_theoretical_weight=True,
             status="active",
@@ -580,7 +580,7 @@ class TestSupplementEmptyFields:
         MaterialUnitConversion.objects.create(
             material=m,
             site_unit="米",
-            base_unit="吨",
+            base_unit="kg",
             theoretical_weight_per_site_unit=Decimal("11.2610"),
         )
         sheets = {
@@ -603,7 +603,7 @@ class TestSupplementEmptyFields:
                     "备注",
                     "核对状态",
                 ),
-                ("工字钢", "10#", "Q235B", "GB/T 706-2016", "01.03.01", "吨", "米", 12.0, "否", "启用", None, ""),
+                ("工字钢", "10#", "Q235B", "GB/T 706-2016", "01.03.01", "kg", "米", 12.0, "否", "启用", None, ""),
             ],
             "现场别名": [("品名", "别名")],
         }
@@ -634,7 +634,7 @@ class TestMaterialCodeValidation:
             material_texture="Q235",
             standard_reference=StandardReference.objects.get(standard_no="GB/T 9999-2025"),
             category=DictCategory.objects.get(category_code="01.01.01"),
-            base_unit="吨",
+            base_unit="kg",
             status="active",
         )
         sheets = {
@@ -665,7 +665,7 @@ class TestMaterialCodeValidation:
                     "Q235",
                     "GB/T 9999-2025",
                     "01.01.01",
-                    "吨",
+                    "kg",
                     "米",
                     None,
                     "否",
@@ -710,7 +710,7 @@ class TestTransactionRollback:
                     "备注",
                     "核对状态",
                 ),
-                ("测试物资", "Φ10", "Q235", "GB/T 9999-2025", "01", "吨", "米", None, "否", "启用", None, ""),
+                ("测试物资", "Φ10", "Q235", "GB/T 9999-2025", "01", "kg", "米", None, "否", "启用", None, ""),
             ],
             "现场别名": [
                 ("品名", "别名"),

@@ -159,7 +159,7 @@ class TestCancelFlow:
             demand_plan=plan, line_no=1, material=material, qty=10, unit="米", need_date=date(2026, 12, 1)
         )
         DemandPlanItem.objects.create(
-            demand_plan=plan, line_no=2, material=material2, qty=20, unit="吨", need_date=date(2026, 12, 1)
+            demand_plan=plan, line_no=2, material=material2, qty=20, unit="kg", need_date=date(2026, 12, 1)
         )
         submit_plan(plan, planner_user)
 
@@ -227,7 +227,7 @@ class TestCancelFlow:
             demand_plan=plan, line_no=1, material=material, qty=10, unit="米", need_date=date(2026, 12, 1)
         )
         DemandPlanItem.objects.create(
-            demand_plan=plan, line_no=2, material=material2, qty=20, unit="吨", need_date=date(2026, 12, 1)
+            demand_plan=plan, line_no=2, material=material2, qty=20, unit="kg", need_date=date(2026, 12, 1)
         )
         submit_plan(plan, planner_user)
 

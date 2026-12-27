@@ -34,7 +34,7 @@ def test_draft_shows_original_value_in_remark(
         spec_model="Φ159×6",
         material_texture="20",
         standard_reference=e2e_standard,
-        base_unit="吨",
+        base_unit="kg",
         has_theoretical_weight=True,
         status="active",
     )
@@ -42,7 +42,7 @@ def test_draft_shows_original_value_in_remark(
     MaterialUnitConversion.objects.create(
         material=mat,
         site_unit="米",
-        base_unit="吨",
+        base_unit="kg",
         theoretical_weight_per_site_unit=Decimal("22.64"),
         is_active=True,
     )

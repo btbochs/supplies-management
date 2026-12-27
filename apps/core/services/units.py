@@ -13,14 +13,18 @@ if TYPE_CHECKING:
 
 UNIT_ALIASES: dict[str, str] = {
     "m": "米",
-    "t": "吨",
     "kg": "千克",
     "公斤": "千克",
     "g": "克",
     "㎡": "平方米",
     "m²": "平方米",
     "m2": "平方米",
+    "吨": "吨",
+    "t": "吨",
 }
+
+_TON_TO_KG = Decimal("1000")
+_TON_UNITS = frozenset({"吨"})
 
 
 def normalize_unit(unit: str | None) -> str:
@@ -37,7 +41,7 @@ def get_registered_unit(material: "MaterialMaster") -> str:
     return (material.base_unit or "").strip()
 
 
-_WEIGHT_BASE_UNITS = frozenset({"吨", "千克"})
+_WEIGHT_BASE_UNITS = frozenset({"千克"})
 
 
 def compute_conversion_hint(
@@ -47,10 +51,16 @@ def compute_conversion_hint(
 ) -> dict[str, Any] | None:
     if not excel_unit or not qty:
         return None
+    registered = get_registered_unit(material)
+    norm_registered = normalize_unit(registered)
+    norm_excel = normalize_unit(excel_unit)
+    if norm_excel in _TON_UNITS and norm_registered in _WEIGHT_BASE_UNITS:
+        suggested = (qty * _TON_TO_KG).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+        hint = f"{qty} {excel_unit} × 1000 ≈ {suggested} {registered}"
+        return {"suggested_qty": suggested, "hint": hint}
     if not getattr(material, "has_theoretical_weight", False):
         return None
-    registered = get_registered_unit(material)
-    if normalize_unit(registered) not in _WEIGHT_BASE_UNITS:
+    if norm_registered not in _WEIGHT_BASE_UNITS:
         return None
     conv = material.unit_conversions.filter(is_active=True).first()
     if not conv:
@@ -58,13 +68,8 @@ def compute_conversion_hint(
     if normalize_unit(excel_unit) != normalize_unit(conv.site_unit):
         return None
     weight_kg = qty * conv.theoretical_weight_per_site_unit
-    if normalize_unit(registered) == "吨":
-        suggested = (weight_kg / 1000).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
-    else:
-        suggested = weight_kg.quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+    suggested = weight_kg.quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
     hint = f"{qty} {excel_unit} × {conv.theoretical_weight_per_site_unit} 千克/{conv.site_unit}"
-    if normalize_unit(registered) == "吨":
-        hint += " ÷ 1000"
     hint += f" ≈ {suggested} {registered}"
     return {"suggested_qty": suggested, "hint": hint}
 

@@ -554,6 +554,8 @@ def _build_plan_summary(plan_ids: list[int], all_sp=None, plan_items_map=None) -
             s["teams"].append(dp.team.team_name)
         if dp.drawing:
             s["drawings"].append(dp.drawing.drawing_no)
+        elif dp.usage_location:
+            s["drawings"].append(f"无图号({dp.usage_location})")
 
     return result
 

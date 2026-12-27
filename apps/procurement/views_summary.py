@@ -259,6 +259,7 @@ def procurement_summary_export(request: HttpRequest) -> HttpResponse:
         "专业",
         "单位",
         "数量",
+        "含税单价",
         "不含税单价",
         "不含税金额",
         "税额",
@@ -289,6 +290,7 @@ def procurement_summary_export(request: HttpRequest) -> HttpResponse:
                 safe(row["discipline"]),
                 safe(row["unit"]),
                 float(row["quantity"]) if row["quantity"] else 0,
+                float(row["unit_price_incl_tax"]) if row["unit_price_incl_tax"] else 0,
                 float(row["unit_price_excl_tax"]) if row["unit_price_excl_tax"] else 0,
                 float(row["amount_excl_tax"]),
                 float(row["tax_amount"]),
@@ -303,6 +305,7 @@ def procurement_summary_export(request: HttpRequest) -> HttpResponse:
     ws.append(
         [
             "合计",
+            "",
             "",
             "",
             "",

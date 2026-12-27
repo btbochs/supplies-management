@@ -122,11 +122,35 @@ class MaterialMasterAdmin(DeleteWithReasonMixin, admin.ModelAdmin):
     readonly_fields = ("material_code", "lineage_group_id")
     inlines = [MaterialAliasInline, MaterialUnitConversionInline]
     change_list_template = "admin/core/materialmaster/change_list.html"
-    actions = ["delete_with_reason_action"]
+    actions = ["delete_with_reason_action", "insert_after_action"]
 
     def get_search_results(self, request, queryset, search_term):
         queryset, use_distinct = super().get_search_results(request, queryset, search_term)
         return queryset.distinct(), use_distinct
+
+    def save_model(self, request, obj, form, change):
+        if not change:
+            insert_after_id = request.session.pop("insert_material_after_id", None)
+            request.session.pop("insert_material_after_code", None)
+            if insert_after_id:
+                try:
+                    after_material = MaterialMaster.objects.get(pk=insert_after_id)
+                    obj._insert_after = after_material
+                except MaterialMaster.DoesNotExist:
+                    pass
+        super().save_model(request, obj, form, change)
+
+    @admin.action(description="在此之后插入新物资", permissions=["add"])
+    def insert_after_action(self, request, queryset):
+        if queryset.count() != 1:
+            self.message_user(request, "请只选择一个物资作为插入位置。", messages.WARNING)
+            return
+        target = queryset.first()
+        request.session["insert_material_after_id"] = target.pk
+        request.session["insert_material_after_code"] = target.material_code
+        from django.urls import reverse
+
+        return admin.utils.redirect(reverse("admin:core_materialmaster_add"))
 
     def changelist_view(self, request, extra_context=None):
         extra_context = extra_context or {}

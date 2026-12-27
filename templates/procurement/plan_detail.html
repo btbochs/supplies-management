@@ -246,7 +246,7 @@
                             <th>需求计划编号</th>
                             <th>申报班组</th>
                             <th>图号</th>
-                            <th>用途</th>
+                            <th>用途/使用部位</th>
                             <th>申报人</th>
                             <th>需用日期</th>
                             <th>纳入数量</th>
@@ -258,8 +258,8 @@
                             <td style="text-align: center; color: var(--color-text-muted);">└</td>
                             <td>{{ link.demand_plan_item.demand_plan.plan_no }}</td>
                             <td>{{ link.demand_plan_item.demand_plan.team.team_name }}</td>
-                            <td>{{ link.demand_plan_item.demand_plan.drawing.drawing_no|default:"—" }}</td>
-                            <td>{{ link.demand_plan_item.demand_plan.drawing.purpose|default:"—" }}</td>
+                            <td>{{ link.demand_plan_item.demand_plan.drawing.drawing_no|default:"无图号" }}</td>
+                            <td>{% if link.demand_plan_item.demand_plan.drawing %}{{ link.demand_plan_item.demand_plan.drawing.purpose|default:"—" }}{% else %}{{ link.demand_plan_item.demand_plan.usage_location|default:"—" }}{% endif %}</td>
                             <td>{{ link.demand_plan_item.demand_plan.submitted_by }}</td>
                             <td>{{ link.demand_plan_item.need_date|date:"Y-m-d" }}</td>
                             <td>{{ link.allocated_qty }}</td>
