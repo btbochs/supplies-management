@@ -13,12 +13,12 @@ from apps.core.services.export_material import export_materials_to_excel
 
 class ExportAllowedMixin(UserPassesTestMixin):
     def test_func(self):
-        return self.request.user.groups.filter(name__in=["计划员", "信息管理员"]).exists()
+        return self.request.user.groups.filter(name__in=["计划员", "信息管理员", "部门主管"]).exists()
 
     def handle_no_permission(self):
         from django.shortcuts import render
 
-        return render(self.request, "core/permission_denied.html", {"required_role": "计划员或信息管理员"})
+        return render(self.request, "core/permission_denied.html", {"required_role": "计划员、信息管理员或部门主管"})
 
 
 class MaterialExportView(LoginRequiredMixin, ExportAllowedMixin, View):

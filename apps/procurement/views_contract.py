@@ -46,9 +46,9 @@ def _user_can_edit(user) -> bool:
 
 
 def _user_can_view(user) -> bool:
-    from apps.core.services.roles import INFO_ADMIN, KEEPER, PLANNER
+    from apps.core.services.roles import DEPARTMENT_MANAGER, INFO_ADMIN, KEEPER, PLANNER
 
-    return user.groups.filter(name__in=[PLANNER, INFO_ADMIN, KEEPER]).exists() or user.is_superuser
+    return user.groups.filter(name__in=[PLANNER, INFO_ADMIN, KEEPER, DEPARTMENT_MANAGER]).exists() or user.is_superuser
 
 
 def _is_keeper(user) -> bool:
@@ -57,25 +57,40 @@ def _is_keeper(user) -> bool:
     return user.groups.filter(name=KEEPER).exists()
 
 
+def _is_manager(user) -> bool:
+    from apps.core.services.roles import DEPARTMENT_MANAGER
+
+    return user.groups.filter(name=DEPARTMENT_MANAGER).exists()
+
+
 @login_required
 def contract_list(request: HttpRequest) -> HttpResponse:
     if not _user_can_view(request.user):
         return HttpResponseForbidden("无权访问采购合同")
 
+    is_manager = _is_manager(request.user)
     project = get_current_project(request)
-    if not project:
+    if not project and not is_manager:
         return render(
             request,
             "procurement/contract_list.html",
-            {"contracts": [], "page_obj": None, "can_edit": _user_can_edit(request.user)},
+            {"contracts": [], "page_obj": None, "can_edit": _user_can_edit(request.user), "is_manager": is_manager},
         )
 
-    base_qs = (
-        ProcurementContract.objects.filter(project=project)
-        .select_related("supplier", "created_by")
-        .prefetch_related("items__material", "items__material__standard_reference")
-        .order_by("-system_no")
-    )
+    if is_manager:
+        base_qs = (
+            ProcurementContract.objects.all()
+            .select_related("supplier", "created_by", "project")
+            .prefetch_related("items__material", "items__material__standard_reference")
+            .order_by("-system_no")
+        )
+    else:
+        base_qs = (
+            ProcurementContract.objects.filter(project=project)
+            .select_related("supplier", "created_by")
+            .prefetch_related("items__material", "items__material__standard_reference")
+            .order_by("-system_no")
+        )
 
     filter_system_nos = [v for v in request.GET.getlist("system_no") if v]
     filter_contract_nos = [v for v in request.GET.getlist("contract_no") if v]
@@ -150,6 +165,7 @@ def contract_list(request: HttpRequest) -> HttpResponse:
         "page_obj": page_obj,
         "can_edit": _user_can_edit(request.user),
         "is_keeper": _is_keeper(request.user),
+        "is_manager": is_manager,
         "source_choices": ProcurementSource.choices,
         "contract_type_choices": ContractType.choices,
         "pricing_method_choices": PricingMethod.choices,
@@ -415,12 +431,19 @@ def contract_detail(request: HttpRequest, pk: int) -> HttpResponse:
     if not _user_can_view(request.user):
         return HttpResponseForbidden("无权查看采购合同")
 
+    is_manager = _is_manager(request.user)
     project = get_current_project(request)
-    contract = get_object_or_404(
-        ProcurementContract.objects.select_related("supplier", "created_by"),
-        pk=pk,
-        project=project,
-    )
+    if is_manager:
+        contract = get_object_or_404(
+            ProcurementContract.objects.select_related("supplier", "created_by"),
+            pk=pk,
+        )
+    else:
+        contract = get_object_or_404(
+            ProcurementContract.objects.select_related("supplier", "created_by"),
+            pk=pk,
+            project=project,
+        )
 
     items = contract.items.select_related(
         "material",
@@ -478,6 +501,7 @@ def contract_detail(request: HttpRequest, pk: int) -> HttpResponse:
         "amount_diff": diff,
         "can_edit": _user_can_edit(request.user),
         "is_keeper": _is_keeper(request.user),
+        "is_manager": is_manager,
     }
     return render(request, "procurement/contract_detail.html", context)
 
@@ -841,12 +865,16 @@ def contract_void(request: HttpRequest, pk: int) -> HttpResponse:
 @login_required
 @require_GET
 def contract_filter_options_api(request: HttpRequest) -> HttpResponse:
+    is_manager = _is_manager(request.user)
     project = get_current_project(request)
-    if not project:
+    if not project and not is_manager:
         return JsonResponse({"options": []})
 
     column = request.GET.get("column", "")
-    base_qs = ProcurementContract.objects.filter(project=project).select_related("supplier")
+    if is_manager:
+        base_qs = ProcurementContract.objects.all().select_related("supplier")
+    else:
+        base_qs = ProcurementContract.objects.filter(project=project).select_related("supplier")
 
     filter_system_nos = [v for v in request.GET.getlist("system_no") if v]
     filter_contract_nos = [v for v in request.GET.getlist("contract_no") if v]

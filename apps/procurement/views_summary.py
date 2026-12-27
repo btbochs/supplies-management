@@ -20,15 +20,21 @@ from apps.procurement.services.summary import build_summary
 
 
 def _user_can_view(user) -> bool:
-    from apps.core.services.roles import INFO_ADMIN, KEEPER, PLANNER
+    from apps.core.services.roles import DEPARTMENT_MANAGER, INFO_ADMIN, KEEPER, PLANNER
 
-    return user.groups.filter(name__in=[PLANNER, INFO_ADMIN, KEEPER]).exists() or user.is_superuser
+    return user.groups.filter(name__in=[PLANNER, INFO_ADMIN, KEEPER, DEPARTMENT_MANAGER]).exists() or user.is_superuser
 
 
 def _is_keeper(user) -> bool:
     from apps.core.services.roles import KEEPER
 
     return user.groups.filter(name=KEEPER).exists()
+
+
+def _is_manager(user) -> bool:
+    from apps.core.services.roles import DEPARTMENT_MANAGER
+
+    return user.groups.filter(name=DEPARTMENT_MANAGER).exists()
 
 
 def _parse_date(s: str | None):

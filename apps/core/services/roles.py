@@ -14,8 +14,9 @@ from django.contrib.contenttypes.models import ContentType
 PLANNER = "计划员"
 INFO_ADMIN = "信息管理员"
 KEEPER = "仓库管理员"
+DEPARTMENT_MANAGER = "部门主管"
 
-ROLE_NAMES = [PLANNER, INFO_ADMIN, KEEPER]
+ROLE_NAMES = [PLANNER, INFO_ADMIN, KEEPER, DEPARTMENT_MANAGER]
 
 BASIC_MODEL_NAMES = [
     "Project",
@@ -70,7 +71,7 @@ def _get_perms(models: list, actions: list[str]) -> list[Permission]:
 
 def ensure_roles(sender=None, **kwargs) -> None:
     """
-    创建三个用户组（计划员、信息管理员、仓库管理员）并分配权限。
+    创建四个用户组（计划员、信息管理员、仓库管理员、部门主管）并分配权限。
     幂等：可重复执行，已存在的组会被更新权限。
     """
     basic_models = _get_models(BASIC_MODEL_NAMES)
@@ -118,6 +119,9 @@ def ensure_roles(sender=None, **kwargs) -> None:
 
     keeper, _ = Group.objects.get_or_create(name=KEEPER)
     keeper.permissions.set(basic_view_only + material_view_only + planning_view_only + procurement_view_only)
+
+    manager, _ = Group.objects.get_or_create(name=DEPARTMENT_MANAGER)
+    manager.permissions.set(basic_view_only + material_view_only + planning_view_only + procurement_view_only)
 
 
 def ensure_roles_if_missing() -> None:

@@ -37,7 +37,7 @@ from apps.core.models import (
     Team,
 )
 from apps.core.services.material import normalize_for_lineage
-from apps.core.services.roles import INFO_ADMIN, KEEPER, PLANNER
+from apps.core.services.roles import DEPARTMENT_MANAGER, INFO_ADMIN, KEEPER, PLANNER
 from apps.core.utils.project import get_current_project, set_current_project
 from apps.planning.models import ApprovalStatus, DemandPlan, DemandPlanItem, DemandPlanStatus
 from apps.planning.services.demand_plan import (
@@ -57,6 +57,10 @@ def _user_is_info_admin(user) -> bool:
 
 def _user_is_keeper(user) -> bool:
     return user.groups.filter(name=KEEPER).exists()
+
+
+def _user_is_manager(user) -> bool:
+    return user.groups.filter(name=DEPARTMENT_MANAGER).exists()
 
 
 def _user_can_edit(user) -> bool:
@@ -85,12 +89,18 @@ def project_select(request):
 def demand_plan_list(request):
     from django.contrib.auth.models import User
 
+    is_manager = _user_is_manager(request.user)
     project = get_current_project(request)
-    plans = (
-        DemandPlan.objects.filter(project=project)
-        .select_related("team", "drawing", "entered_by")
-        .order_by("-created_at")
-    )
+    if is_manager:
+        plans = (
+            DemandPlan.objects.all().select_related("team", "drawing", "entered_by", "project").order_by("-created_at")
+        )
+    else:
+        plans = (
+            DemandPlan.objects.filter(project=project)
+            .select_related("team", "drawing", "entered_by")
+            .order_by("-created_at")
+        )
 
     # 多条件筛选（多选）
     status_filters = [v for v in request.GET.getlist("status") if v]
@@ -151,11 +161,17 @@ def demand_plan_list(request):
     page_obj = paginator.get_page(page_number)
 
     can_create = _user_can_edit(request.user)
+    is_manager = _user_is_manager(request.user)
 
     # 获取筛选选项
-    all_plans = DemandPlan.objects.filter(project=project)
-    teams = Team.objects.filter(project=project).order_by("team_name")
-    drawings = DrawingInfo.objects.filter(project=project).order_by("drawing_no")
+    if is_manager:
+        all_plans = DemandPlan.objects.all()
+        teams = Team.objects.all().order_by("team_name")
+        drawings = DrawingInfo.objects.all().order_by("drawing_no")
+    else:
+        all_plans = DemandPlan.objects.filter(project=project)
+        teams = Team.objects.filter(project=project).order_by("team_name")
+        drawings = DrawingInfo.objects.filter(project=project).order_by("drawing_no")
 
     # 获取所有申报人和录入人（去重）
     submitted_by_list = all_plans.values_list("submitted_by", flat=True).distinct().order_by("submitted_by")
@@ -195,6 +211,7 @@ def demand_plan_list(request):
             "group_no_list": group_no_list,
             "submit_date_list": submit_date_list,
             "submit_month_list": submit_month_list,
+            "is_manager": is_manager,
             # 当前筛选条件（多选）
             "status_filters": status_filters,
             "team_id_filters": team_id_filters,
@@ -636,6 +653,7 @@ def demand_plan_detail(request, pk):
 
     can_edit = _user_can_edit(request.user)
     is_keeper = _user_is_keeper(request.user)
+    is_manager = _user_is_manager(request.user)
 
     return render(
         request,
@@ -646,6 +664,7 @@ def demand_plan_detail(request, pk):
             "cancelled_item_ids": cancelled_item_ids,
             "can_edit": can_edit,
             "is_keeper": is_keeper,
+            "is_manager": is_manager,
         },
     )
 
@@ -1350,14 +1369,18 @@ def demand_filter_options_api(request):
     if not column or column not in valid_columns:
         return JsonResponse({"error": "invalid column"}, status=400)
 
+    is_manager = _user_is_manager(request.user)
     project = get_current_project(request)
-    if not project:
+    if not project and not is_manager:
         return JsonResponse({"values": []})
 
     is_keeper = _user_is_keeper(request.user)
-    base_qs = DemandPlan.objects.filter(project=project)
-    if is_keeper:
-        base_qs = base_qs.exclude(status=DemandPlanStatus.DRAFT)
+    if is_manager:
+        base_qs = DemandPlan.objects.all()
+    else:
+        base_qs = DemandPlan.objects.filter(project=project)
+        if is_keeper:
+            base_qs = base_qs.exclude(status=DemandPlanStatus.DRAFT)
 
     status_filters = [v for v in request.GET.getlist("status") if v]
     team_id_filters = [v for v in request.GET.getlist("team_id") if v]
