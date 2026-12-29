@@ -126,11 +126,6 @@ class StandardReference(models.Model):
         return self.standard_no
 
     def save(self, *args, **kwargs):
-        """
-        保存标准号，当 standard_family_code 变化时，级联重算所有引用该标准号的物资的 lineage_group_id。
-
-        禁止对 standard_family_code 字段使用 queryset.update()，必须通过此方法保存。
-        """
         from apps.core.services.material import compute_lineage_group_id, normalize_standard_family
 
         is_new = self.pk is None
@@ -146,34 +141,209 @@ class StandardReference(models.Model):
 
         super().save(*args, **kwargs)
 
-        # 级联更新：standard_family_code 变化时，重算所有引用物资的 lineage
         if family_code_changed:
-            for material in self.materials.all():
-                material.lineage_group_id = compute_lineage_group_id(
-                    material.name, material.spec_model, material.material_texture, self
-                )
-                # 直接 update 以避免再次触发 save() 里的重复检查（族编号变化不改变四要素的规范化值）
+            for material in self.materials.select_related("variety", "material_texture", "pressure_grade").all():
+                material.lineage_group_id = compute_lineage_group_id(material)
                 MaterialMaster.objects.filter(pk=material.pk).update(lineage_group_id=material.lineage_group_id)
+
+
+class DictMaterialTexture(models.Model):
+    texture_name = models.CharField("材质名称", max_length=100, unique=True)
+    is_active = models.BooleanField("启用", default=True)
+    remark = models.TextField("备注", blank=True, default="")
+
+    class Meta:
+        verbose_name = "材质字典"
+        verbose_name_plural = "材质字典"
+        ordering = ["texture_name"]
+
+    def __str__(self) -> str:
+        return self.texture_name
+
+
+class PressureSystem(models.TextChoices):
+    PN = "PN", "PN"
+    CLASS = "Class", "Class"
+    LB = "LB", "LB"
+    SCH = "Sch", "Sch"
+    BAR = "bar", "bar"
+
+
+class DictPressureGrade(models.Model):
+    system = models.CharField("体系", max_length=10, choices=PressureSystem.choices)
+    grade = models.CharField("压力等级", max_length=50)
+    is_active = models.BooleanField("启用", default=True)
+    remark = models.TextField("备注", blank=True, default="")
+
+    class Meta:
+        verbose_name = "压力等级字典"
+        verbose_name_plural = "压力等级字典"
+        ordering = ["system", "grade"]
+        constraints = [
+            models.UniqueConstraint(fields=["system", "grade"], name="unique_pressure_grade"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.system} {self.grade}"
+
+
+class MaterialVariety(models.Model):
+    """品种规格（物资两层编码的父层）。"""
+
+    variety_code = models.CharField("品种编码", max_length=20, unique=True, editable=False)
+    name = models.CharField("品名", max_length=200)
+    spec_model = models.CharField("规格型号", max_length=200)
+    category = models.ForeignKey(
+        DictCategory,
+        on_delete=models.SET_NULL,
+        verbose_name="分类",
+        null=True,
+        blank=True,
+        related_name="varieties",
+    )
+    base_unit = models.CharField("基本单位", max_length=20)
+    site_unit = models.CharField("现场单位", max_length=20, blank=True, default="")
+    default_theoretical_weight = models.DecimalField(
+        "默认理论重量(kg/现场单位)", max_digits=12, decimal_places=4, null=True, blank=True
+    )
+    default_is_pressure_pipe = models.BooleanField("默认压力管道材料", default=False)
+    status = models.CharField("状态", max_length=20, choices=MaterialStatus.choices, default=MaterialStatus.ACTIVE)
+    source_project = models.ForeignKey(
+        Project,
+        on_delete=models.SET_NULL,
+        verbose_name="来源项目",
+        null=True,
+        blank=True,
+        related_name="sourced_varieties",
+    )
+    remark = models.TextField("备注", blank=True, default="")
+    next_concrete_seq = models.PositiveIntegerField("下一个具体物资序号", default=1, editable=False)
+
+    class Meta:
+        verbose_name = "品种规格"
+        verbose_name_plural = "品种规格"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["name", "spec_model"],
+                name="unique_variety_identity",
+                nulls_distinct=False,
+            ),
+        ]
+
+    def __str__(self) -> str:
+        parts = [p for p in (self.variety_code, self.name, self.spec_model) if p]
+        return " ".join(parts)
+
+    def save(self, *args, **kwargs):
+        from apps.core.services.material import (
+            _next_variety_code,
+            insert_variety_code,
+            normalize_for_lineage,
+        )
+
+        is_new = self.pk is None
+
+        if not is_new:
+            try:
+                old = MaterialVariety.objects.get(pk=self.pk)
+                name_or_spec_changed = normalize_for_lineage(old.name) != normalize_for_lineage(
+                    self.name
+                ) or normalize_for_lineage(old.spec_model) != normalize_for_lineage(self.spec_model)
+            except MaterialVariety.DoesNotExist:
+                name_or_spec_changed = True
+        else:
+            name_or_spec_changed = False
+
+        _check_variety_duplicate(self.name, self.spec_model, exclude_pk=self.pk)
+
+        if is_new and not self.variety_code:
+            insert_after = getattr(self, "_insert_after", None)
+            if insert_after is not None:
+                self.variety_code = insert_variety_code(insert_after)
+            else:
+                self.variety_code = _next_variety_code()
+
+        super().save(*args, **kwargs)
+        if hasattr(self, "_insert_after"):
+            self._insert_after = None
+
+        if not is_new and name_or_spec_changed:
+            from apps.core.services.material import compute_lineage_group_id
+
+            for material in self.concrete_materials.select_related(
+                "standard_reference", "material_texture", "pressure_grade"
+            ).all():
+                material.lineage_group_id = compute_lineage_group_id(material)
+                MaterialMaster.objects.filter(pk=material.pk).update(lineage_group_id=material.lineage_group_id)
+
+
+def _check_variety_duplicate(name, spec_model, exclude_pk=None):
+    from django.core.exceptions import ValidationError
+
+    from apps.core.services.material import normalize_for_lineage
+
+    norm_name = normalize_for_lineage(name)
+    norm_spec = normalize_for_lineage(spec_model)
+
+    qs = MaterialVariety.objects.all()
+    if exclude_pk is not None:
+        qs = qs.exclude(pk=exclude_pk)
+
+    for v in qs:
+        if normalize_for_lineage(v.name) == norm_name and normalize_for_lineage(v.spec_model) == norm_spec:
+            raise ValidationError(f"品种规格已存在：{v.variety_code} {v.name} {v.spec_model}")
+
+
+class MaterialVarietyAlias(models.Model):
+    """现场别名，按品名挂，对该品名下所有品种规格生效。"""
+
+    name = models.CharField("品名", max_length=200)
+    alias_name = models.CharField("现场别名", max_length=100)
+    is_active = models.BooleanField("启用", default=True)
+    remark = models.TextField("备注", blank=True, default="")
+
+    class Meta:
+        verbose_name = "品种现场别名"
+        verbose_name_plural = "品种现场别名"
+        constraints = [
+            models.UniqueConstraint(fields=["name", "alias_name"], name="unique_variety_alias"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.name}: {self.alias_name}"
 
 
 class MaterialMaster(models.Model):
     """
-    物资主数据（物资编码表）。
+    具体物资（物资两层编码的子层）。
 
-    重要字段保护说明：
-    - material_code: 由数据库序列自动生成，保存后不可修改
-    - lineage_group_id: 由四要素（name, spec_model, material_texture, standard_reference）自动计算，保存后自动重算
-
-    禁止操作：
-    - 禁止对 material_code、lineage_group_id、name、spec_model、material_texture、standard_reference
-      这 6 个字段使用 queryset.update() 或 bulk_create()，否则会绕过 save() 层的 lineage 重算和重复检查。
-    - 必须使用 Model.save() 或 create_material() 服务函数保存物资。
+    编码 = 品种编码 + '-' + 3位顺序号，如 M00000012-003。
+    唯一约束 (variety, material_texture, pressure_grade, standard_reference) NULLS NOT DISTINCT。
     """
 
-    material_code = models.CharField("物资编码", max_length=20, unique=True, editable=False)
-    name = models.CharField("名称", max_length=200)
-    spec_model = models.CharField("规格型号", max_length=200)
-    material_texture = models.CharField("材质", max_length=100)
+    material_code = models.CharField("物资编码", max_length=30, unique=True, editable=False)
+    variety = models.ForeignKey(
+        MaterialVariety,
+        on_delete=models.PROTECT,
+        verbose_name="品种规格",
+        related_name="concrete_materials",
+    )
+    material_texture = models.ForeignKey(
+        DictMaterialTexture,
+        on_delete=models.PROTECT,
+        verbose_name="材质",
+        null=True,
+        blank=True,
+        related_name="concrete_materials",
+    )
+    pressure_grade = models.ForeignKey(
+        DictPressureGrade,
+        on_delete=models.PROTECT,
+        verbose_name="压力等级",
+        null=True,
+        blank=True,
+        related_name="concrete_materials",
+    )
     standard_reference = models.ForeignKey(
         StandardReference,
         on_delete=models.PROTECT,
@@ -182,37 +352,21 @@ class MaterialMaster(models.Model):
         blank=True,
         related_name="materials",
     )
-    category = models.ForeignKey(
-        DictCategory,
-        on_delete=models.SET_NULL,
-        verbose_name="分类",
-        null=True,
-        blank=True,
-        related_name="materials",
-    )
     lineage_group_id = models.UUIDField("归并组ID", null=True, blank=True, editable=False)
-    base_unit = models.CharField("计量单位", max_length=20)
-    site_unit = models.CharField("现场单位", max_length=20, blank=True, default="")
-    has_theoretical_weight = models.BooleanField("有理论重量换算", default=False)
-    default_is_pressure_pipe = models.BooleanField("默认压力管道", default=False)
-    status = models.CharField("状态", max_length=20, choices=MaterialStatus.choices, default=MaterialStatus.ACTIVE)
-    source_project = models.ForeignKey(
-        Project,
-        on_delete=models.SET_NULL,
-        verbose_name="来源项目",
-        null=True,
-        blank=True,
-        related_name="sourced_materials",
+    theoretical_weight_override = models.DecimalField(
+        "理论重量覆盖(kg/现场单位)", max_digits=12, decimal_places=4, null=True, blank=True
     )
+    status = models.CharField("状态", max_length=20, choices=MaterialStatus.choices, default=MaterialStatus.ACTIVE)
     remark = models.TextField("备注", blank=True, default="")
 
     class Meta:
-        verbose_name = "物资编码"
-        verbose_name_plural = "物资编码"
+        verbose_name = "具体物资"
+        verbose_name_plural = "具体物资"
         constraints = [
             models.UniqueConstraint(
-                fields=["name", "spec_model", "material_texture", "standard_reference"],
-                name="unique_material_identity",
+                fields=["variety", "material_texture", "pressure_grade", "standard_reference"],
+                name="unique_concrete_material",
+                nulls_distinct=False,
             ),
         ]
 
@@ -222,65 +376,41 @@ class MaterialMaster(models.Model):
         return format_material_display(self)
 
     def save(self, *args, **kwargs):
-        """
-        保存物资，自动处理：
-        1. 首次创建时生成 material_code（由数据库序列）
-        2. 计算或重算 lineage_group_id（由四要素决定）
-        3. 检查规范化后重复（抛 ValidationError）
-
-        禁止对四要素字段使用 queryset.update() 或 bulk_create()，必须通过此方法保存。
-        """
         from apps.core.services.material import (
-            _check_duplicate,
-            _next_material_code,
+            _next_concrete_code,
             compute_lineage_group_id,
-            normalize_for_lineage,
         )
 
         is_new = self.pk is None
 
-        # 检测四要素是否变化（仅更新时）
-        four_fields_changed = False
-        if not is_new:
-            try:
-                old = MaterialMaster.objects.get(pk=self.pk)
-                four_fields_changed = (
-                    normalize_for_lineage(old.name) != normalize_for_lineage(self.name)
-                    or normalize_for_lineage(old.spec_model) != normalize_for_lineage(self.spec_model)
-                    or normalize_for_lineage(old.material_texture) != normalize_for_lineage(self.material_texture)
-                    or old.standard_reference_id != self.standard_reference_id
-                )
-            except MaterialMaster.DoesNotExist:
-                four_fields_changed = True
+        if is_new or self._lineage_fields_changed():
+            self.lineage_group_id = compute_lineage_group_id(self)
 
-        # 首次创建或四要素变化时：重算 lineage + 检查重复
-        if is_new or four_fields_changed:
-            # 检查规范化后重复
-            _check_duplicate(
-                self.name, self.spec_model, self.material_texture, self.standard_reference, exclude_pk=self.pk
-            )
-            # 重算 lineage
-            self.lineage_group_id = compute_lineage_group_id(
-                self.name, self.spec_model, self.material_texture, self.standard_reference
-            )
-
-        # 首次创建时生成 material_code
         if is_new and not self.material_code:
-            insert_after = getattr(self, "_insert_after", None)
-            if insert_after is not None:
-                from apps.core.services.material import insert_material_code
-
-                self.material_code = insert_material_code(insert_after)
-            else:
-                self.material_code = _next_material_code()
+            self.material_code = _next_concrete_code(self.variety)
 
         super().save(*args, **kwargs)
-        if hasattr(self, "_insert_after"):
-            self._insert_after = None
+
+    def _lineage_fields_changed(self) -> bool:
+        try:
+            old = MaterialMaster.objects.get(pk=self.pk)
+        except MaterialMaster.DoesNotExist:
+            return True
+        return (
+            old.variety_id != self.variety_id
+            or old.material_texture_id != self.material_texture_id
+            or old.pressure_grade_id != self.pressure_grade_id
+            or old.standard_reference_id != self.standard_reference_id
+        )
 
 
 class MaterialAlias(models.Model):
-    material = models.ForeignKey(MaterialMaster, on_delete=models.PROTECT, verbose_name="物资", related_name="aliases")
+    variety = models.ForeignKey(
+        MaterialVariety,
+        on_delete=models.PROTECT,
+        verbose_name="品种规格",
+        related_name="aliases",
+    )
     alias_name = models.CharField("现场别名", max_length=100)
     is_active = models.BooleanField("启用", default=True)
     remark = models.TextField("备注", blank=True, default="")
@@ -289,7 +419,7 @@ class MaterialAlias(models.Model):
         verbose_name = "物资别名"
         verbose_name_plural = "物资别名"
         constraints = [
-            models.UniqueConstraint(fields=["material", "alias_name"], name="unique_material_alias"),
+            models.UniqueConstraint(fields=["variety", "alias_name"], name="unique_material_alias"),
         ]
 
     def __str__(self) -> str:
@@ -297,14 +427,14 @@ class MaterialAlias(models.Model):
 
 
 class MaterialUnitConversion(models.Model):
-    material = models.ForeignKey(
-        MaterialMaster,
+    variety = models.ForeignKey(
+        MaterialVariety,
         on_delete=models.PROTECT,
-        verbose_name="物资",
+        verbose_name="品种规格",
         related_name="unit_conversions",
     )
     site_unit = models.CharField("现场单位", max_length=20)
-    base_unit = models.CharField("计量单位", max_length=20)
+    base_unit = models.CharField("基本单位", max_length=20)
     theoretical_weight_per_site_unit = models.DecimalField("理论重量", max_digits=12, decimal_places=4)
     is_active = models.BooleanField("启用", default=True)
     remark = models.TextField("备注", blank=True, default="")
@@ -314,14 +444,7 @@ class MaterialUnitConversion(models.Model):
         verbose_name_plural = "单位换算"
 
     def __str__(self) -> str:
-        return f"{self.material.material_code} {self.site_unit}→{self.base_unit}"
-
-    def full_clean(self, *args, **kwargs):
-        if not self.material.has_theoretical_weight:
-            from django.core.exceptions import ValidationError
-
-            raise ValidationError("只有 has_theoretical_weight=True 的物资才能建立单位换算")
-        super().full_clean(*args, **kwargs)
+        return f"{self.variety.variety_code} {self.site_unit}→{self.base_unit}"
 
 
 class Supplier(models.Model):

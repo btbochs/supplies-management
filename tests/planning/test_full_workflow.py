@@ -58,7 +58,7 @@ class TestFullWorkflowTransactional:
             # 5行明细
             "material_id": [str(material.id)] * 5,
             "item_qty": ["10", "20", "30", "40", "50"],
-            "item_unit": [material.base_unit] * 5,
+            "item_unit": [material.variety.base_unit] * 5,
             "item_need_date": ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"],
             "item_is_pressure_pipe": ["false", "true", "false", "true", "false"],
             "item_pressure_pipe_grade_id": ["", str(pressure_pipe_grade.id), "", str(pressure_pipe_grade.id), ""],
@@ -350,7 +350,7 @@ class TestFullWorkflow:
             "drawing_id": drawing.id,
             "material_id": [str(material.id)],
             "item_qty": ["-10"],  # 无效数量
-            "item_unit": [material.base_unit],
+            "item_unit": [material.variety.base_unit],
             "item_need_date": ["2026-12-01"],
             "item_is_pressure_pipe": ["false"],
             "item_pressure_pipe_grade_id": [""],
@@ -376,7 +376,7 @@ class TestFullWorkflow:
             "drawing_id": drawing.id,
             "material_id": [str(material.id)],
             "item_qty": ["10"],
-            "item_unit": [material.base_unit],
+            "item_unit": [material.variety.base_unit],
             "item_need_date": ["2026-12-01"],
             "item_is_pressure_pipe": ["true"],  # 是压力管道
             "item_pressure_pipe_grade_id": [""],  # 但没有等级

@@ -11,7 +11,16 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, connection
 from django.urls import reverse
 
-from apps.core.models import DrawingInfo, MaterialMaster, Project, ProjectStatus, StandardReference, Team
+from apps.core.models import (
+    DictMaterialTexture,
+    DrawingInfo,
+    MaterialMaster,
+    MaterialVariety,
+    Project,
+    ProjectStatus,
+    StandardReference,
+    Team,
+)
 from apps.core.services.roles import ensure_roles
 from apps.planning.models import DemandPlan, DemandPlanItem, DemandPlanStatus
 from apps.planning.services.demand_plan import (
@@ -44,13 +53,9 @@ def _make_plan(project, user, status=DemandPlanStatus.DRAFT, group_system_demand
         standard_no=f"GB/T 8163-{uid}",
         standard_name="输送流体用无缝钢管",
     )
-    mat = MaterialMaster.objects.create(
-        name=f"无缝钢管-{uid}",
-        spec_model=f"Φ{uid}×6",
-        material_texture="20",
-        standard_reference=std,
-        base_unit="米",
-    )
+    variety = MaterialVariety.objects.create(name=f"无缝钢管-{uid}", spec_model=f"Φ{uid}×6", base_unit="米")
+    texture, _ = DictMaterialTexture.objects.get_or_create(texture_name="20")
+    mat = MaterialMaster.objects.create(variety=variety, material_texture=texture, standard_reference=std)
     DemandPlanItem.objects.create(
         demand_plan=plan, line_no=1, material=mat, qty=10, unit="米", need_date=date(2026, 12, 1)
     )

@@ -40,13 +40,17 @@ def export_procurement_plan(plan: ProcurementPlan):
 
     ws.freeze_panes = "A2"
 
-    items = plan.items.select_related("material", "material__standard_reference").order_by("line_no")
+    items = plan.items.select_related(
+        "material", "material__variety", "material__material_texture", "material__standard_reference"
+    ).order_by("line_no")
 
     for row_idx, item in enumerate(items, 2):
         ws.cell(row=row_idx, column=1, value=item.line_no)
-        _safe_text(ws, row_idx, 2, item.material.name)
-        _safe_text(ws, row_idx, 3, item.material.spec_model)
-        _safe_text(ws, row_idx, 4, item.material.material_texture)
+        _safe_text(ws, row_idx, 2, item.material.variety.name)
+        _safe_text(ws, row_idx, 3, item.material.variety.spec_model)
+        _safe_text(
+            ws, row_idx, 4, item.material.material_texture.texture_name if item.material.material_texture else ""
+        )
 
         std_no = ""
         if item.material.standard_reference:

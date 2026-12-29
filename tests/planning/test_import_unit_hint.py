@@ -26,28 +26,25 @@ def uh_std(db):
 
 @pytest.fixture
 def uh_material(uh_std):
-    m = MaterialMaster(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="20",
-        standard_reference=uh_std,
-        base_unit="kg",
-        has_theoretical_weight=True,
-        status=MaterialStatus.ACTIVE,
-    )
+    from apps.core.models import DictMaterialTexture, MaterialVariety
+
+    variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="kg")
+    texture = DictMaterialTexture.objects.create(texture_name="20")
+    m = MaterialMaster(variety=variety, material_texture=texture, standard_reference=uh_std)
     m.save()
     return m
 
 
 @pytest.fixture
 def uh_material_inactive(uh_std):
+    from apps.core.models import DictMaterialTexture, MaterialVariety
+
+    variety = MaterialVariety.objects.create(
+        name="停用的钢管", spec_model="Φ219×8", base_unit="kg", status=MaterialStatus.DISABLED
+    )
+    texture = DictMaterialTexture.objects.create(texture_name="20_inactive")
     m = MaterialMaster(
-        name="停用的钢管",
-        spec_model="Φ219×8",
-        material_texture="20",
-        standard_reference=uh_std,
-        base_unit="kg",
-        status=MaterialStatus.DISABLED,
+        variety=variety, material_texture=texture, standard_reference=uh_std, status=MaterialStatus.DISABLED
     )
     m.save()
     return m

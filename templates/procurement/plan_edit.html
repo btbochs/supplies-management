@@ -280,9 +280,9 @@
             <tr class="item-row" data-item-id="{{ item.id }}">
                 <td>{{ item.line_no }}</td>
                 <td>{{ item.material.material_code }}</td>
-                <td>{{ item.material.name }}</td>
-                <td>{{ item.material.spec_model }}</td>
-                <td>{{ item.material.material_texture }}</td>
+                <td>{{ item.material.variety.name }}</td>
+                <td>{{ item.material.variety.spec_model }}</td>
+                <td>{{ item.material.material_texture.texture_name }}</td>
                 <td>{{ item.material.standard_reference.standard_no|default:"—" }}</td>
                 <td>{{ item.get_discipline_display }}</td>
                 <td>{{ item.unit }}</td>

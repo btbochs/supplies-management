@@ -476,7 +476,7 @@ class TestExportExcel:
         assert headers == ["序号", "物资名称", "规格型号", "材质", "标准号", "单位", "数量", "专业", "需用日期", "备注"]
 
         assert ws.cell(2, 1).value == 1
-        assert ws.cell(2, 2).value == material.name
+        assert ws.cell(2, 2).value == material.variety.name
         assert ws.cell(2, 7).value == Decimal("100")
 
     def test_export_earliest_need_date(self, client, planner_user, project, team_civil, drawing, material):

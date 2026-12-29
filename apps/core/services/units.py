@@ -38,7 +38,7 @@ def normalize_unit(unit: str | None) -> str:
 
 
 def get_registered_unit(material: "MaterialMaster") -> str:
-    return (material.base_unit or "").strip()
+    return (material.variety.base_unit or "").strip()
 
 
 _WEIGHT_BASE_UNITS = frozenset({"千克"})
@@ -58,11 +58,13 @@ def compute_conversion_hint(
         suggested = (qty * _TON_TO_KG).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
         hint = f"{qty} {excel_unit} × 1000 ≈ {suggested} {registered}"
         return {"suggested_qty": suggested, "hint": hint}
-    if not getattr(material, "has_theoretical_weight", False):
+    from apps.core.services.material import get_theoretical_weight
+
+    if get_theoretical_weight(material) is None:
         return None
     if norm_registered not in _WEIGHT_BASE_UNITS:
         return None
-    conv = material.unit_conversions.filter(is_active=True).first()
+    conv = material.variety.unit_conversions.filter(is_active=True).first()
     if not conv:
         return None
     if normalize_unit(excel_unit) != normalize_unit(conv.site_unit):

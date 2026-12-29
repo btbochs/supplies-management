@@ -305,7 +305,7 @@ class TestProcurementPlanDetailView:
         response = client.get(reverse("procurement:plan_detail", args=[plan.id]))
         content = response.content.decode("utf-8")
 
-        assert material.name in content
+        assert material.variety.name in content
         assert "100" in content
         assert "kg" in content
         assert "测试备注" in content

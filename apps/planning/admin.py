@@ -383,7 +383,7 @@ class DemandPlanAdmin(admin.ModelAdmin):
         instances = formset.save(commit=False)
         for obj in instances:
             if obj.material and not obj.unit:
-                obj.unit = obj.material.base_unit
+                obj.unit = obj.material.variety.base_unit
             obj.save()
         for obj in formset.deleted_objects:
             obj.delete()
@@ -566,7 +566,7 @@ class DemandPlanAdmin(admin.ModelAdmin):
             if form.is_valid():
                 updated_item = form.save(commit=False)
                 if updated_item.material:
-                    updated_item.unit = updated_item.material.base_unit
+                    updated_item.unit = updated_item.material.variety.base_unit
                 updated_item.save()
                 self.message_user(request, f"明细 {item.pk} 已保存")
                 return HttpResponseRedirect(reverse("admin:planning_demandplan_change", args=[plan.pk]))

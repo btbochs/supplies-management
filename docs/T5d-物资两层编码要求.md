@@ -15,3 +15,16 @@
 7. 需求计划导入模板增加"压力等级"列。匹配到品种但没有该组合时，预览里由使用者确认生成；匹配不到品种时不自动新建。预览阶段不写库，确认导入时才生成。
 8. 种子数据按工作表"品种规格""具体物资""现场别名""材质字典""压力等级字典"导入，按行序编码，可重复导入不产生重复。
 9. 原 T5c 的编码规则由本文件取代。开发库将清空，不做旧数据换算。
+
+## 决定记录（2026-12-29）
+
+1. 品种规格 Python 类名 `MaterialVariety`，表名 `core_materialvariety`。
+2. 别名按"品名"挂（`MaterialVarietyAlias` 模型，字段 `name` + `alias_name`），对该品名下所有品种规格生效。搜索时按规范化品名匹配。
+3. 压力等级字典 `DictPressureGrade`，唯一约束 `(system, grade)`。
+4. 材质字典 `DictMaterialTexture`，物资的 `material_texture` 改为 FK 指向此表。
+5. 开发库清空，不写数据迁移脚本；迁移在空库上从零执行，遇到已有物资数据时明确报错停止。
+6. 具体物资唯一约束 `(variety, material_texture, pressure_grade, standard_reference)` 使用 NULLS NOT DISTINCT；品种按规范化后的（名称、规格型号）唯一。
+7. 理论重量：品种层 `default_theoretical_weight` + 具体物资 `theoretical_weight_override`（可空，空则取品种默认），只通过一个函数 `get_theoretical_weight()` 读取，不再另存换算数据。
+8. `source_project` 保留，挂在品种层。
+9. 种子数据导入覆盖全部工作表：分类、标准号、品种规格、具体物资、现场别名、材质字典、压力等级字典；按行序编码，重复导入不产生重复。
+10. 物资编码格式：品种 `M`+8 位数字（间隔 10 空号），具体物资 `品种编码-3位顺序号`（连续、不留空、不回收）。

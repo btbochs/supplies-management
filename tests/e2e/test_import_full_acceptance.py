@@ -101,20 +101,20 @@ def _upload(page, live_server, file_path):
 
 
 def _build_test_data(e2e_standard, e2e_project):
-    from apps.core.models import MaterialMaster, MaterialUnitConversion, StandardReference
-
-    mat_main = MaterialMaster(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="20",
-        standard_reference=e2e_standard,
-        base_unit="kg",
-        has_theoretical_weight=True,
-        status="active",
+    from apps.core.models import (
+        DictMaterialTexture,
+        MaterialMaster,
+        MaterialUnitConversion,
+        MaterialVariety,
+        StandardReference,
     )
+
+    v_main = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="kg")
+    t_main = DictMaterialTexture.objects.create(texture_name="20")
+    mat_main = MaterialMaster(variety=v_main, material_texture=t_main, standard_reference=e2e_standard)
     mat_main.save()
     MaterialUnitConversion.objects.create(
-        material=mat_main,
+        variety=v_main,
         site_unit="米",
         base_unit="kg",
         theoretical_weight_per_site_unit=Decimal("22.64"),
@@ -127,26 +127,12 @@ def _build_test_data(e2e_standard, e2e_project):
         status="active",
         standard_family_code="GB 8163",
     )
-    mat_old = MaterialMaster(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="20",
-        standard_reference=std_old,
-        base_unit="kg",
-        has_theoretical_weight=True,
-        status="active",
-    )
+    mat_old = MaterialMaster(variety=v_main, material_texture=t_main, standard_reference=std_old)
     mat_old.save()
 
-    special_mat = MaterialMaster(
-        name="特殊钢管",
-        spec_model="Φ219×8",
-        material_texture="30",
-        standard_reference=e2e_standard,
-        base_unit="kg",
-        has_theoretical_weight=False,
-        status="active",
-    )
+    v_special = MaterialVariety.objects.create(name="特殊钢管", spec_model="Φ219×8", base_unit="kg")
+    t_special = DictMaterialTexture.objects.create(texture_name="30")
+    special_mat = MaterialMaster(variety=v_special, material_texture=t_special, standard_reference=e2e_standard)
     special_mat.save()
 
     return mat_main, mat_old, special_mat

@@ -29,6 +29,7 @@ from apps.core.models import (
     Team,
 )
 from apps.core.services.material import (
+    get_theoretical_weight,
     normalize_for_lineage,
     normalize_standard_family,
 )
@@ -204,7 +205,7 @@ class MaterialIndex:
     def __init__(self, materials: list[MaterialMaster]):
         self._index: dict[tuple[str, str], list[MaterialMaster]] = {}
         for m in materials:
-            key = (normalize_for_lineage(m.name), normalize_for_lineage(m.spec_model))
+            key = (normalize_for_lineage(m.variety.name), normalize_for_lineage(m.variety.spec_model))
             self._index.setdefault(key, []).append(m)
 
     def find_candidates(
@@ -225,7 +226,10 @@ class MaterialIndex:
 
         result = []
         for m in candidates:
-            if norm_texture and normalize_for_lineage(m.material_texture) != norm_texture:
+            if (
+                norm_texture
+                and normalize_for_lineage(m.material_texture.texture_name if m.material_texture else "") != norm_texture
+            ):
                 continue
             if norm_std:
                 m_std_ref = m.standard_reference
@@ -243,7 +247,11 @@ class MaterialIndex:
 
 
 def build_material_index() -> MaterialIndex:
-    materials = list(MaterialMaster.objects.filter(status=MaterialStatus.ACTIVE).select_related("standard_reference"))
+    materials = list(
+        MaterialMaster.objects.filter(status=MaterialStatus.ACTIVE).select_related(
+            "variety", "standard_reference", "material_texture"
+        )
+    )
     return MaterialIndex(materials)
 
 
@@ -464,7 +472,7 @@ def parse_import_excel(
                 row_data["match_status"] = "matched"
                 row_data["material_id"] = m.pk
                 row_data["candidates"] = [_material_to_dict(m)]
-                row_data["registered_unit"] = m.base_unit
+                row_data["registered_unit"] = m.variety.base_unit
                 unit_judge = judge_import_row_unit(qty, unit_text, m)
                 row_data["needs_qty_confirm"] = unit_judge["needs_qty_confirm"]
                 row_data["suggested_qty"] = str(unit_judge["suggested_qty"]) if unit_judge["suggested_qty"] else None
@@ -472,7 +480,7 @@ def parse_import_excel(
                 from apps.core.services.units import normalize_unit as _norm_unit
 
                 norm_excel = _norm_unit(unit_text)
-                norm_registered = _norm_unit(m.base_unit)
+                norm_registered = _norm_unit(m.variety.base_unit)
                 if norm_excel and norm_excel != norm_registered:
                     qty_display = str(qty) if qty else qty_text
                     row_data["remark_trace"] = f"表格原值：{qty_display} {unit_text}"
@@ -554,13 +562,15 @@ def _material_to_dict(m: MaterialMaster) -> dict[str, Any]:
     return {
         "pk": m.pk,
         "material_code": m.material_code,
-        "name": m.name,
-        "spec_model": m.spec_model,
-        "material_texture": m.material_texture,
+        "name": m.variety.name,
+        "spec_model": m.variety.spec_model,
+        "material_texture": m.material_texture.texture_name if m.material_texture else "",
         "standard_no": m.standard_reference.standard_no if m.standard_reference else "",
-        "base_unit": m.base_unit,
-        "registered_unit": m.base_unit,
-        "has_conversion": bool(m.has_theoretical_weight and m.unit_conversions.filter(is_active=True).exists()),
+        "base_unit": m.variety.base_unit,
+        "registered_unit": m.variety.base_unit,
+        "has_conversion": bool(
+            get_theoretical_weight(m) and m.variety.unit_conversions.filter(is_active=True).exists()
+        ),
     }
 
 
@@ -857,7 +867,7 @@ def confirm_import(
                     pre_errors.append(f"{row_label}：修正的数量格式无效：{confirmed_qty_str}")
         elif row.get("qty") is None:
             pre_errors.append(f"{row_label}：数量不能为空")
-        if not row.get("unit_text", "").strip() and not row["_material"].base_unit:
+        if not row.get("unit_text", "").strip() and not row["_material"].variety.base_unit:
             pre_errors.append(f"{row_label}：单位不能为空")
         if row.get("needs_pp_fix"):
             pp_val_str = pp_confirmed.get(excel_row, "").strip()
@@ -1040,7 +1050,7 @@ def confirm_import(
                 need_date_str = row.get("need_date")
                 need_date = datetime.strptime(need_date_str, "%Y-%m-%d").date() if need_date_str else None
 
-            item_unit = material.base_unit
+            item_unit = material.variety.base_unit
             from apps.core.services.units import judge_import_row_unit, normalize_unit
 
             excel_unit = row.get("excel_unit", "")
@@ -1062,7 +1072,7 @@ def confirm_import(
             original_remark = row.get("remark", "")
             trace_text = ""
             norm_excel = normalize_unit(excel_unit)
-            norm_registered = normalize_unit(material.base_unit)
+            norm_registered = normalize_unit(material.variety.base_unit)
             if norm_excel and norm_excel != norm_registered:
                 trace_text = f"表格原值：{excel_qty_text} {excel_unit}"
             if trace_text and trace_text not in original_remark:

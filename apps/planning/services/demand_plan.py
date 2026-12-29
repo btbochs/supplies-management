@@ -70,7 +70,8 @@ def submit_plan(plan: DemandPlan, user) -> None:
     with transaction.atomic():
         for item in items:
             material = item.material
-            spec_text = f"{material.name} {material.spec_model} {material.material_texture}"
+            texture_name = material.material_texture.texture_name if material.material_texture else ""
+            spec_text = f"{material.variety.name} {material.variety.spec_model} {texture_name}"
             if material.standard_reference:
                 spec_text += f" {material.standard_reference.standard_no}"
             item.spec_text_snapshot = spec_text

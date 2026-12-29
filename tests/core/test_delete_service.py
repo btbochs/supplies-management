@@ -41,13 +41,11 @@ def std(db):
 
 @pytest.fixture
 def material(std):
-    return MaterialMaster.objects.create(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="20",
-        standard_reference=std,
-        base_unit="米",
-    )
+    from apps.core.models import DictMaterialTexture, MaterialVariety
+
+    variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="米")
+    texture = DictMaterialTexture.objects.create(texture_name="20")
+    return MaterialMaster.objects.create(variety=variety, material_texture=texture, standard_reference=std)
 
 
 @pytest.fixture
@@ -327,16 +325,14 @@ class TestDraftDelete:
 @pytest.mark.django_db
 class TestDeleteSubData:
     def test_planner_can_delete_alias(self, material, planner):
-        alias = MaterialAlias.objects.create(material=material, alias_name="别名A")
+        alias = MaterialAlias.objects.create(variety=material.variety, alias_name="别名A")
         pk = alias.pk
         _delete(alias, planner, "多余别名")
         assert not MaterialAlias.objects.filter(pk=pk).exists()
 
     def test_planner_can_delete_conversion(self, material, planner):
-        material.has_theoretical_weight = True
-        material.save()
         conv = MaterialUnitConversion.objects.create(
-            material=material, site_unit="米", base_unit="kg", theoretical_weight_per_site_unit="0.0239"
+            variety=material.variety, site_unit="米", base_unit="kg", theoretical_weight_per_site_unit="0.0239"
         )
         pk = conv.pk
         _delete(conv, planner, "多余换算")

@@ -13,7 +13,7 @@ pytestmark = [pytest.mark.e2e, pytest.mark.django_db(transaction=True)]
 def t5c_no_drawing_data(db):
     from django.contrib.auth.models import Group, User
 
-    from apps.core.models import MaterialMaster, Project, StandardReference, Team
+    from apps.core.models import DictMaterialTexture, MaterialMaster, MaterialVariety, Project, StandardReference, Team
     from apps.core.services.roles import ensure_roles
 
     ensure_roles()
@@ -34,13 +34,9 @@ def t5c_no_drawing_data(db):
         standard_family_code="GB 8163",
         standard_name="输送流体用无缝钢管",
     )
-    mat = MaterialMaster(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="20",
-        standard_reference=std,
-        base_unit="kg",
-    )
+    variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="kg")
+    texture = DictMaterialTexture.objects.create(texture_name="20")
+    mat = MaterialMaster(variety=variety, material_texture=texture, standard_reference=std)
     mat.save()
 
     return {

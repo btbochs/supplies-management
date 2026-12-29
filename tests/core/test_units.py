@@ -9,8 +9,10 @@ from decimal import Decimal
 import pytest
 
 from apps.core.models import (
+    DictMaterialTexture,
     MaterialMaster,
     MaterialUnitConversion,
+    MaterialVariety,
     StandardReference,
 )
 from apps.core.services.units import (
@@ -32,18 +34,18 @@ def std_ref(db):
 
 @pytest.fixture
 def steel_pipe_kg(std_ref):
-    m = MaterialMaster(
+    variety = MaterialVariety.objects.create(
         name="无缝钢管",
         spec_model="Φ219×8",
-        material_texture="20",
-        standard_reference=std_ref,
         base_unit="千克",
         site_unit="米",
-        has_theoretical_weight=True,
+        default_theoretical_weight=Decimal("41.1700"),
     )
+    texture = DictMaterialTexture.objects.create(texture_name="20")
+    m = MaterialMaster(variety=variety, material_texture=texture, standard_reference=std_ref)
     m.save()
     MaterialUnitConversion.objects.create(
-        material=m,
+        variety=variety,
         site_unit="米",
         base_unit="千克",
         theoretical_weight_per_site_unit=Decimal("41.1700"),
@@ -53,30 +55,17 @@ def steel_pipe_kg(std_ref):
 
 @pytest.fixture
 def rebar_no_conversion(std_ref):
-    m = MaterialMaster(
-        name="螺纹钢",
-        spec_model="HRB400 Φ16",
-        material_texture="HRB400",
-        standard_reference=std_ref,
-        base_unit="千克",
-        site_unit="",
-        has_theoretical_weight=False,
-    )
+    variety = MaterialVariety.objects.create(name="螺纹钢", spec_model="HRB400 Φ16", base_unit="千克")
+    texture = DictMaterialTexture.objects.create(texture_name="HRB400")
+    m = MaterialMaster(variety=variety, material_texture=texture, standard_reference=std_ref)
     m.save()
     return m
 
 
 @pytest.fixture
 def material_meter_no_site(std_ref):
-    m = MaterialMaster(
-        name="电缆",
-        spec_model="YJV 3×4",
-        material_texture="",
-        standard_reference=std_ref,
-        base_unit="米",
-        site_unit="",
-        has_theoretical_weight=False,
-    )
+    variety = MaterialVariety.objects.create(name="电缆", spec_model="YJV 3×4", base_unit="米")
+    m = MaterialMaster(variety=variety, standard_reference=std_ref)
     m.save()
     return m
 
@@ -151,15 +140,9 @@ class TestComputeConversionHint:
         assert result is None
 
     def test_no_conversion_record(self, std_ref):
-        m = MaterialMaster(
-            name="测试物资",
-            spec_model="test1",
-            material_texture="20",
-            standard_reference=std_ref,
-            base_unit="千克",
-            site_unit="米",
-            has_theoretical_weight=True,
-        )
+        variety = MaterialVariety.objects.create(name="测试物资", spec_model="test1", base_unit="千克", site_unit="米")
+        texture = DictMaterialTexture.objects.create(texture_name="20_test")
+        m = MaterialMaster(variety=variety, material_texture=texture, standard_reference=std_ref)
         m.save()
         result = compute_conversion_hint(Decimal("100"), "米", m)
         assert result is None

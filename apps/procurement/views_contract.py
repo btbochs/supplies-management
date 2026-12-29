@@ -81,14 +81,24 @@ def contract_list(request: HttpRequest) -> HttpResponse:
         base_qs = (
             ProcurementContract.objects.all()
             .select_related("supplier", "created_by", "project")
-            .prefetch_related("items__material", "items__material__standard_reference")
+            .prefetch_related(
+                "items__material",
+                "items__material__variety",
+                "items__material__material_texture",
+                "items__material__standard_reference",
+            )
             .order_by("-system_no")
         )
     else:
         base_qs = (
             ProcurementContract.objects.filter(project=project)
             .select_related("supplier", "created_by")
-            .prefetch_related("items__material", "items__material__standard_reference")
+            .prefetch_related(
+                "items__material",
+                "items__material__variety",
+                "items__material__material_texture",
+                "items__material__standard_reference",
+            )
             .order_by("-system_no")
         )
 
@@ -157,7 +167,9 @@ def contract_list(request: HttpRequest) -> HttpResponse:
     )
     mat_ids = base_qs.values_list("items__material_id", flat=True).distinct()
     material_options = list(
-        MaterialMaster.objects.filter(pk__in=mat_ids).select_related("standard_reference").order_by("material_code")
+        MaterialMaster.objects.filter(pk__in=mat_ids)
+        .select_related("standard_reference", "variety", "material_texture")
+        .order_by("material_code")
     )
 
     context = {
@@ -241,6 +253,8 @@ def _get_available_plan_items(project, exclude_contract=None):
         .select_related(
             "procurement_plan",
             "material",
+            "material__variety",
+            "material__material_texture",
             "material__standard_reference",
         )
         .order_by("procurement_plan__plan_no", "line_no")
@@ -398,7 +412,7 @@ def _parse_items(request: HttpRequest) -> list[dict]:
                 raise ValueError(f"第 {i} 行请选择专业")
             item_data["material"] = material
             item_data["discipline"] = discipline
-            item_data["unit"] = material.base_unit
+            item_data["unit"] = material.variety.base_unit
 
         item_data["remark"] = raw.get("remark", "")
         result.append(item_data)
@@ -447,6 +461,8 @@ def contract_detail(request: HttpRequest, pk: int) -> HttpResponse:
 
     items = contract.items.select_related(
         "material",
+        "material__variety",
+        "material__material_texture",
         "material__standard_reference",
         "procurement_plan_item",
         "procurement_plan_item__procurement_plan",
@@ -555,9 +571,11 @@ def contract_plan_items_api(request: HttpRequest) -> HttpResponse:
                 "id": item.pk,
                 "plan_no": item.procurement_plan.plan_no,
                 "material_code": item.material.material_code,
-                "material_name": item.material.name,
-                "spec_model": item.material.spec_model,
-                "material_texture": item.material.material_texture,
+                "material_name": item.material.variety.name,
+                "spec_model": item.material.variety.spec_model,
+                "material_texture": item.material.material_texture.texture_name
+                if item.material.material_texture
+                else "",
                 "standard_no": std_text,
                 "discipline": item.get_discipline_display(),
                 "unit": item.unit,
@@ -586,11 +604,11 @@ def contract_material_search_api(request: HttpRequest) -> HttpResponse:
     keywords = q.split()
     query = Q()
     for kw in keywords:
-        query &= Q(name__icontains=kw) | Q(spec_model__icontains=kw) | Q(material_code__icontains=kw)
+        query &= Q(variety__name__icontains=kw) | Q(variety__spec_model__icontains=kw) | Q(material_code__icontains=kw)
 
     materials = (
         MaterialMaster.objects.filter(query, is_active=True)
-        .select_related("standard_reference")
+        .select_related("standard_reference", "variety", "material_texture")
         .order_by("material_code")[:50]
     )
 
@@ -601,11 +619,11 @@ def contract_material_search_api(request: HttpRequest) -> HttpResponse:
             {
                 "id": m.pk,
                 "material_code": m.material_code,
-                "name": m.name,
-                "spec_model": m.spec_model,
-                "material_texture": m.material_texture,
+                "name": m.variety.name,
+                "spec_model": m.variety.spec_model,
+                "material_texture": m.material_texture.texture_name if m.material_texture else "",
                 "standard_no": std_text,
-                "unit": m.base_unit,
+                "unit": m.variety.base_unit,
             }
         )
     return JsonResponse({"results": results})
@@ -636,6 +654,8 @@ def contract_edit(request: HttpRequest, pk: int) -> HttpResponse:
 
     items = contract.items.select_related(
         "material",
+        "material__variety",
+        "material__material_texture",
         "material__standard_reference",
         "procurement_plan_item",
         "procurement_plan_item__procurement_plan",
@@ -792,6 +812,8 @@ def _render_edit_error(request, contract, error, header=None, items_data=None):
     existing_items = []
     items = contract.items.select_related(
         "material",
+        "material__variety",
+        "material__material_texture",
         "material__standard_reference",
         "procurement_plan_item",
         "procurement_plan_item__procurement_plan",
@@ -960,7 +982,9 @@ def contract_filter_options_api(request: HttpRequest) -> HttpResponse:
 
         mat_ids = qs.values_list("items__material_id", flat=True).distinct()
         materials = (
-            MaterialMaster.objects.filter(pk__in=mat_ids).select_related("standard_reference").order_by("material_code")
+            MaterialMaster.objects.filter(pk__in=mat_ids)
+            .select_related("standard_reference", "variety", "material_texture")
+            .order_by("material_code")
         )
         values = [{"value": str(m.pk), "label": format_material_display(m)} for m in materials]
 

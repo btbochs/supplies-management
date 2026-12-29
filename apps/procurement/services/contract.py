@@ -231,7 +231,7 @@ def create_contract(
         raise ContractError(
             "以下明细超出计划 20%，需确认："
             + "；".join(
-                f"{w['plan_item'].material.name} 需{w['needed']} 实{w['total']} 超{w['excess_pct']}%"
+                f"{w['plan_item'].material.variety.name} 需{w['needed']} 实{w['total']} 超{w['excess_pct']}%"
                 for w in excess_warnings
             )
         )
@@ -389,7 +389,7 @@ def update_contract(
         raise ContractError(
             "以下明细超出计划 20%，需确认："
             + "；".join(
-                f"{w['plan_item'].material.name} 需{w['needed']} 实{w['total']} 超{w['excess_pct']}%"
+                f"{w['plan_item'].material.variety.name} 需{w['needed']} 实{w['total']} 超{w['excess_pct']}%"
                 for w in excess_warnings
             )
         )

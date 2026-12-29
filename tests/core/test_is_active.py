@@ -6,12 +6,14 @@ import pytest
 
 from apps.core.models import (
     DictCategory,
+    DictMaterialTexture,
     DictPressurePipeGrade,
     DictWarehouse,
     DrawingInfo,
     MaterialAlias,
     MaterialMaster,
     MaterialUnitConversion,
+    MaterialVariety,
     Project,
     ProjectStatus,
     StandardReference,
@@ -35,13 +37,9 @@ def std(db):
 
 @pytest.fixture
 def material(std):
-    return MaterialMaster.objects.create(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="20",
-        standard_reference=std,
-        base_unit="米",
-    )
+    variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="米")
+    texture = DictMaterialTexture.objects.create(texture_name="20")
+    return MaterialMaster.objects.create(variety=variety, material_texture=texture, standard_reference=std)
 
 
 @pytest.mark.django_db
@@ -67,14 +65,12 @@ class TestIsActiveDefault:
         assert g.is_active is True
 
     def test_material_alias_default_active(self, material):
-        a = MaterialAlias.objects.create(material=material, alias_name="别名")
+        a = MaterialAlias.objects.create(variety=material.variety, alias_name="别名")
         assert a.is_active is True
 
     def test_unit_conversion_default_active(self, material):
-        material.has_theoretical_weight = True
-        material.save()
         u = MaterialUnitConversion.objects.create(
-            material=material, site_unit="米", base_unit="kg", theoretical_weight_per_site_unit="0.0239"
+            variety=material.variety, site_unit="米", base_unit="kg", theoretical_weight_per_site_unit="0.0239"
         )
         assert u.is_active is True
 
@@ -117,17 +113,15 @@ class TestIsActiveToggle:
         assert g.is_active is False
 
     def test_deactivate_alias(self, material):
-        a = MaterialAlias.objects.create(material=material, alias_name="别名")
+        a = MaterialAlias.objects.create(variety=material.variety, alias_name="别名")
         a.is_active = False
         a.save()
         a.refresh_from_db()
         assert a.is_active is False
 
     def test_deactivate_conversion(self, material):
-        material.has_theoretical_weight = True
-        material.save()
         u = MaterialUnitConversion.objects.create(
-            material=material, site_unit="米", base_unit="kg", theoretical_weight_per_site_unit="0.0239"
+            variety=material.variety, site_unit="米", base_unit="kg", theoretical_weight_per_site_unit="0.0239"
         )
         u.is_active = False
         u.save()

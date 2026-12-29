@@ -78,8 +78,8 @@ def _filter_pending_items(pending_items: list[dict], request: HttpRequest) -> li
         pending_items = [
             item
             for item in pending_items
-            if material_filter in item["demand_item"].material.name
-            or material_filter in item["demand_item"].material.spec_model
+            if material_filter in item["demand_item"].material.variety.name
+            or material_filter in item["demand_item"].material.variety.spec_model
             or material_filter in item["demand_item"].material.material_code
         ]
 
@@ -131,7 +131,9 @@ def _build_items_with_allocations(plan, include_max: bool = False) -> list[dict]
     """构建编辑页/详情页的明细+来源数据结构。"""
     from apps.procurement.services.procurement_plan import get_allocated_qty_for_demand_item
 
-    plan_items = plan.items.select_related("material", "material__standard_reference").order_by("line_no")
+    plan_items = plan.items.select_related(
+        "material", "material__variety", "material__material_texture", "material__standard_reference"
+    ).order_by("line_no")
     result = []
     for item in plan_items:
         allocations = ProcurementPlanItemDemandLink.objects.filter(procurement_plan_item=item).select_related(
@@ -408,7 +410,7 @@ def procurement_plan_list(request: HttpRequest) -> HttpResponse:
 
     material_options = list(
         MaterialMaster.objects.filter(procurement_plan_items__procurement_plan__in=base_qs)
-        .select_related("standard_reference")
+        .select_related("standard_reference", "variety", "material_texture")
         .distinct()
         .order_by("material_code")
     )
@@ -479,7 +481,7 @@ def _build_plan_summary(plan_ids: list[int], all_sp=None, plan_items_map=None) -
 
     items = (
         ProcurementPlanItem.objects.filter(procurement_plan_id__in=plan_ids)
-        .select_related("material", "material__standard_reference")
+        .select_related("material", "material__variety", "material__material_texture", "material__standard_reference")
         .order_by("procurement_plan_id", "line_no")
     )
     page_item_ids_by_plan: dict[int, list[int]] = {}

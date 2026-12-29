@@ -27,11 +27,15 @@ BASIC_MODEL_NAMES = [
     "Supplier",
     "DrawingInfo",
     "DictPressurePipeGrade",
+    "DictMaterialTexture",
+    "DictPressureGrade",
 ]
 
 MATERIAL_MODEL_NAMES = [
+    "MaterialVariety",
     "MaterialMaster",
     "MaterialAlias",
+    "MaterialVarietyAlias",
     "MaterialUnitConversion",
 ]
 

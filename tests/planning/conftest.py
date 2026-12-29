@@ -8,9 +8,11 @@ import pytest
 from django.contrib.auth.models import Group, User
 
 from apps.core.models import (
+    DictMaterialTexture,
     DictPressurePipeGrade,
     DrawingInfo,
     MaterialMaster,
+    MaterialVariety,
     Project,
     ProjectStatus,
     StandardReference,
@@ -54,13 +56,9 @@ def material(db):
     std = StandardReference.objects.create(
         standard_family_code="GB 8163", standard_no="GB/T 8163-2018", standard_name="输送流体用无缝钢管"
     )
-    return MaterialMaster.objects.create(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="20",
-        standard_reference=std,
-        base_unit="米",
-    )
+    variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="米")
+    texture = DictMaterialTexture.objects.create(texture_name="20")
+    return MaterialMaster.objects.create(variety=variety, material_texture=texture, standard_reference=std)
 
 
 @pytest.fixture
@@ -68,13 +66,9 @@ def material2(db):
     std = StandardReference.objects.create(
         standard_family_code="GB 1499.2", standard_no="GB 1499.2-2024", standard_name="钢筋混凝土用钢"
     )
-    return MaterialMaster.objects.create(
-        name="螺纹钢",
-        spec_model="HRB400 Φ16",
-        material_texture="HRB400",
-        standard_reference=std,
-        base_unit="kg",
-    )
+    variety = MaterialVariety.objects.create(name="螺纹钢", spec_model="HRB400 Φ16", base_unit="kg")
+    texture = DictMaterialTexture.objects.create(texture_name="HRB400")
+    return MaterialMaster.objects.create(variety=variety, material_texture=texture, standard_reference=std)
 
 
 @pytest.fixture

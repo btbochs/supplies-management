@@ -15,8 +15,10 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         count = 0
         with transaction.atomic():
-            for m in MaterialMaster.objects.select_related("standard_reference").all():
-                new_id = compute_lineage_group_id(m.name, m.spec_model, m.material_texture, m.standard_reference)
+            for m in MaterialMaster.objects.select_related(
+                "variety", "standard_reference", "material_texture", "pressure_grade"
+            ).all():
+                new_id = compute_lineage_group_id(m)
                 if m.lineage_group_id != new_id:
                     m.lineage_group_id = new_id
                     m.save(update_fields=["lineage_group_id"])

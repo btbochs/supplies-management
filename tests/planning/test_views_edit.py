@@ -76,7 +76,7 @@ class TestDemandPlanEditView:
         session.save()
         response = client.get(reverse("planning:demand_plan_edit", args=[draft_plan.pk]))
         content = response.content.decode()
-        assert material.name in content
+        assert material.variety.name in content
 
     def test_edit_page_shows_action_buttons(self, planner_user, project, draft_plan):
         """草稿状态显示保存和提交按钮。"""

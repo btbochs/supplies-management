@@ -15,7 +15,14 @@ pytestmark = [pytest.mark.e2e, pytest.mark.django_db(transaction=True)]
 def t5c_price_data(db):
     from django.contrib.auth.models import Group, User
 
-    from apps.core.models import MaterialMaster, Project, StandardReference, Supplier
+    from apps.core.models import (
+        DictMaterialTexture,
+        MaterialMaster,
+        MaterialVariety,
+        Project,
+        StandardReference,
+        Supplier,
+    )
     from apps.core.services.roles import ensure_roles
     from apps.procurement.models import (
         ProcurementPlan,
@@ -45,12 +52,12 @@ def t5c_price_data(db):
         standard_family_code="GB 8163",
         standard_name="输送流体用无缝钢管",
     )
+    variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="kg")
+    texture = DictMaterialTexture.objects.create(texture_name="20")
     mat = MaterialMaster(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="20",
+        variety=variety,
+        material_texture=texture,
         standard_reference=std,
-        base_unit="kg",
     )
     mat.save()
 

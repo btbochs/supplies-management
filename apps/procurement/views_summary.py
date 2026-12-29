@@ -80,7 +80,14 @@ def _compute_initial_options(project):
     base_qs = ProcurementContractItem.objects.filter(
         contract__status=ContractStatus.ACTIVE,
         contract__project=project,
-    ).select_related("contract", "contract__supplier", "material", "material__standard_reference")
+    ).select_related(
+        "contract",
+        "contract__supplier",
+        "material",
+        "material__variety",
+        "material__material_texture",
+        "material__standard_reference",
+    )
 
     all_contract_nos = sorted(
         {c for c in base_qs.values_list("contract__contract_no", flat=True).distinct() if c}
@@ -94,7 +101,9 @@ def _compute_initial_options(project):
     from apps.core.models import MaterialMaster
 
     materials = list(
-        MaterialMaster.objects.filter(pk__in=mat_ids).select_related("standard_reference").order_by("material_code")
+        MaterialMaster.objects.filter(pk__in=mat_ids)
+        .select_related("standard_reference", "variety", "material_texture")
+        .order_by("material_code")
     )
 
     from apps.procurement.models import ProcurementPlan
@@ -390,7 +399,14 @@ def summary_filter_options_api(request: HttpRequest) -> HttpResponse:
     base_qs = ProcurementContractItem.objects.filter(
         contract__status=ContractStatus.ACTIVE,
         contract__project=project,
-    ).select_related("contract", "contract__supplier", "material", "material__standard_reference")
+    ).select_related(
+        "contract",
+        "contract__supplier",
+        "material",
+        "material__variety",
+        "material__material_texture",
+        "material__standard_reference",
+    )
 
     filter_contract_nos = [v for v in request.GET.getlist("contract_no") if v]
     filter_sources = [v for v in request.GET.getlist("procurement_source") if v]
@@ -443,7 +459,9 @@ def summary_filter_options_api(request: HttpRequest) -> HttpResponse:
         from apps.core.models import MaterialMaster
 
         mats = (
-            MaterialMaster.objects.filter(pk__in=mat_ids).select_related("standard_reference").order_by("material_code")
+            MaterialMaster.objects.filter(pk__in=mat_ids)
+            .select_related("standard_reference", "variety", "material_texture")
+            .order_by("material_code")
         )
         values = [{"value": str(m.pk), "label": format_material_display(m)} for m in mats]
     elif column == "discipline":

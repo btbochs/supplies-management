@@ -172,8 +172,8 @@ class TestCancelFlow:
         response = client.get(reverse("planning:demand_plan_cancel", args=[plan.pk]))
         assert response.status_code == 200
         content = response.content.decode()
-        assert material.name in content
-        assert material2.name in content
+        assert material.variety.name in content
+        assert material2.variety.name in content
 
     def test_cancel_entire_plan(self, planner_user, project, team, drawing, material):
         """整份作废：状态变为已作废，创建一条作废记录。"""

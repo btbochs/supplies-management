@@ -18,10 +18,12 @@ import pytest
 from django.contrib.auth.models import Group, User
 
 from apps.core.models import (
+    DictMaterialTexture,
     DrawingInfo,
     MaterialMaster,
     MaterialStatus,
     MaterialUnitConversion,
+    MaterialVariety,
     Project,
     ProjectStatus,
     StandardReference,
@@ -125,18 +127,17 @@ def std(db):
 
 @pytest.fixture
 def material_ton(std):
+    variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="kg")
+    texture = DictMaterialTexture.objects.create(texture_name="20")
     m = MaterialMaster(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="20",
+        variety=variety,
+        material_texture=texture,
         standard_reference=std,
-        base_unit="kg",
-        has_theoretical_weight=True,
         status=MaterialStatus.ACTIVE,
     )
     m.save()
     MaterialUnitConversion.objects.create(
-        material=m,
+        variety=variety,
         site_unit="米",
         base_unit="kg",
         theoretical_weight_per_site_unit=Decimal("22.64"),
@@ -260,12 +261,12 @@ class TestRemarkTraceService:
 
     def test_unit_equivalent_meter_no_trace(self, std, project, team, drawing, user, tmp_path, settings):
         """等价写法：表格写"m"、登记"米" → 规范化后相同，不追加。"""
+        variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="米")
+        texture = DictMaterialTexture.objects.create(texture_name="20")
         m = MaterialMaster(
-            name="无缝钢管",
-            spec_model="Φ159×6",
-            material_texture="20",
+            variety=variety,
+            material_texture=texture,
             standard_reference=std,
-            base_unit="米",
             status=MaterialStatus.ACTIVE,
         )
         m.save()

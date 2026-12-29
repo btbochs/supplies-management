@@ -4,7 +4,14 @@ import pytest
 from django.test import Client
 from django.urls import reverse
 
-from apps.core.models import MaterialAlias, MaterialMaster, MaterialStatus, StandardReference
+from apps.core.models import (
+    DictMaterialTexture,
+    MaterialAlias,
+    MaterialMaster,
+    MaterialStatus,
+    MaterialVariety,
+    StandardReference,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -23,44 +30,26 @@ def materials(db):
         standard_name="钢筋混凝土用钢",
     )
 
-    m1 = MaterialMaster.objects.create(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="20",
-        standard_reference=std1,
-        base_unit="米",
-        status=MaterialStatus.ACTIVE,
-    )
+    v1 = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="米")
+    t1 = DictMaterialTexture.objects.create(texture_name="20")
+    m1 = MaterialMaster.objects.create(variety=v1, material_texture=t1, standard_reference=std1)
 
-    m2 = MaterialMaster.objects.create(
-        name="螺纹钢",
-        spec_model="HRB400 Φ16",
-        material_texture="HRB400",
-        standard_reference=std2,
-        base_unit="kg",
-        status=MaterialStatus.ACTIVE,
-    )
+    v2 = MaterialVariety.objects.create(name="螺纹钢", spec_model="HRB400 Φ16", base_unit="kg")
+    t2 = DictMaterialTexture.objects.create(texture_name="HRB400")
+    m2 = MaterialMaster.objects.create(variety=v2, material_texture=t2, standard_reference=std2)
 
-    m3 = MaterialMaster.objects.create(
-        name="钢板",
-        spec_model="δ10",
-        material_texture="Q235B",
-        base_unit="kg",
-        status=MaterialStatus.ACTIVE,
-    )
+    v3 = MaterialVariety.objects.create(name="钢板", spec_model="δ10", base_unit="kg")
+    t3 = DictMaterialTexture.objects.create(texture_name="Q235B")
+    m3 = MaterialMaster.objects.create(variety=v3, material_texture=t3)
 
+    v4 = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ108×4", base_unit="米")
+    t4 = DictMaterialTexture.objects.get(texture_name="20")
     m4 = MaterialMaster.objects.create(
-        name="无缝钢管",
-        spec_model="Φ108×4",
-        material_texture="20",
-        standard_reference=std1,
-        base_unit="米",
-        status=MaterialStatus.DISABLED,  # 停用
+        variety=v4, material_texture=t4, standard_reference=std1, status=MaterialStatus.DISABLED
     )
 
-    # 创建别名
-    MaterialAlias.objects.create(material=m1, alias_name="钢管")
-    MaterialAlias.objects.create(material=m2, alias_name="钢筋")
+    MaterialAlias.objects.create(variety=v1, alias_name="钢管")
+    MaterialAlias.objects.create(variety=v2, alias_name="钢筋")
 
     return {"m1": m1, "m2": m2, "m3": m3, "m4": m4}
 
@@ -196,20 +185,18 @@ class TestMaterialSearchAPI:
 
     def test_limit_results(self, planner_user, db):
         """限制返回结果数量为 50 条。"""
+        from apps.core.models import DictMaterialTexture, MaterialVariety
+
         std = StandardReference.objects.create(
             standard_family_code="GB 8163",
             standard_no="GB/T 8163-2018",
             standard_name="输送流体用无缝钢管",
         )
-        # 创建 60 个物资
+        texture = DictMaterialTexture.objects.create(texture_name="Q235")
         for i in range(60):
+            variety = MaterialVariety.objects.create(name=f"测试物资{i}", spec_model=f"规格{i}", base_unit="个")
             MaterialMaster.objects.create(
-                name=f"测试物资{i}",
-                spec_model=f"规格{i}",
-                material_texture="Q235",
-                standard_reference=std,
-                base_unit="个",
-                status=MaterialStatus.ACTIVE,
+                variety=variety, material_texture=texture, standard_reference=std, status=MaterialStatus.ACTIVE
             )
 
         client = Client()

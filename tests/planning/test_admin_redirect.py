@@ -8,7 +8,16 @@ import pytest
 from django.contrib.auth.models import User
 from django.urls import reverse
 
-from apps.core.models import DrawingInfo, MaterialMaster, Project, ProjectStatus, StandardReference, Team
+from apps.core.models import (
+    DictMaterialTexture,
+    DrawingInfo,
+    MaterialMaster,
+    MaterialVariety,
+    Project,
+    ProjectStatus,
+    StandardReference,
+    Team,
+)
 from apps.planning.models import DemandPlan, DemandPlanItem
 
 
@@ -26,13 +35,9 @@ def std(db):
 
 @pytest.fixture
 def material(std):
-    return MaterialMaster.objects.create(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="20",
-        standard_reference=std,
-        base_unit="米",
-    )
+    variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="米")
+    texture = DictMaterialTexture.objects.create(texture_name="20")
+    return MaterialMaster.objects.create(variety=variety, material_texture=texture, standard_reference=std)
 
 
 @pytest.fixture

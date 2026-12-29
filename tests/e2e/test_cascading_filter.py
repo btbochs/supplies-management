@@ -6,8 +6,10 @@ from decimal import Decimal
 import pytest
 
 from apps.core.models import (
+    DictMaterialTexture,
     DrawingInfo,
     MaterialMaster,
+    MaterialVariety,
     StandardReference,
     Team,
     TeamDiscipline,
@@ -30,12 +32,12 @@ def _setup_demand_data(e2e_project, e2e_planner):
         status="active",
         standard_family_code="GB 8163",
     )
+    variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="米")
+    texture = DictMaterialTexture.objects.create(texture_name="20")
     mat = MaterialMaster(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="20",
+        variety=variety,
+        material_texture=texture,
         standard_reference=std,
-        base_unit="米",
         status="active",
     )
     mat.save()
@@ -89,12 +91,12 @@ def _setup_procurement_data(e2e_project, e2e_planner):
         status="active",
         standard_family_code="GB 8163",
     )
+    variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="米")
+    texture = DictMaterialTexture.objects.create(texture_name="20")
     mat = MaterialMaster(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="20",
+        variety=variety,
+        material_texture=texture,
         standard_reference=std,
-        base_unit="米",
         status="active",
     )
     mat.save()

@@ -309,7 +309,7 @@ class TestValidItems:
         )
         valid = get_valid_items()
         assert valid.count() == 1
-        assert valid.first().material.name == "无缝钢管"
+        assert valid.first().material.variety.name == "无缝钢管"
 
     def test_valid_items_filters_by_project(self, submitted_plan, project2):
         assert get_valid_items(project=project2).count() == 0

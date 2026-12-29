@@ -16,7 +16,6 @@ from django.test import Client
 from apps.core.models import (
     DrawingInfo,
     MaterialMaster,
-    MaterialStatus,
     MaterialUnitConversion,
     Project,
     ProjectStatus,
@@ -123,18 +122,14 @@ def qc_std(db):
 @pytest.fixture
 def qc_material_ton(qc_std):
     """登记单位为"kg"的无缝钢管，带米→吨换算记录。"""
-    m = MaterialMaster(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="20",
-        standard_reference=qc_std,
-        base_unit="kg",
-        has_theoretical_weight=True,
-        status=MaterialStatus.ACTIVE,
-    )
+    from apps.core.models import DictMaterialTexture, MaterialVariety
+
+    variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="kg")
+    texture = DictMaterialTexture.objects.create(texture_name="20")
+    m = MaterialMaster(variety=variety, material_texture=texture, standard_reference=qc_std)
     m.save()
     MaterialUnitConversion.objects.create(
-        material=m,
+        variety=variety,
         site_unit="米",
         base_unit="kg",
         theoretical_weight_per_site_unit=Decimal("22.64"),

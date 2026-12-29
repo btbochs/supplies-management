@@ -6,7 +6,7 @@ from decimal import Decimal
 
 import pytest
 
-from apps.core.models import MaterialMaster, StandardReference, Supplier
+from apps.core.models import DictMaterialTexture, MaterialMaster, MaterialVariety, StandardReference, Supplier
 from apps.procurement.models import (
     ContractType,
     PricingMethod,
@@ -35,14 +35,9 @@ def summary_data(e2e_project, e2e_planner):
         status="active",
         standard_family_code="GB 8163",
     )
-    mat_pipe = MaterialMaster(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="20",
-        standard_reference=std,
-        base_unit="米",
-        status="active",
-    )
+    v_pipe = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="米")
+    t_pipe = DictMaterialTexture.objects.create(texture_name="20")
+    mat_pipe = MaterialMaster(variety=v_pipe, material_texture=t_pipe, standard_reference=std)
     mat_pipe.save()
 
     std2 = StandardReference.objects.create(
@@ -51,14 +46,9 @@ def summary_data(e2e_project, e2e_planner):
         status="active",
         standard_family_code="GB 1499.2",
     )
-    mat_rebar = MaterialMaster(
-        name="螺纹钢",
-        spec_model="HRB400 Φ16",
-        material_texture="HRB400",
-        standard_reference=std2,
-        base_unit="kg",
-        status="active",
-    )
+    v_rebar = MaterialVariety.objects.create(name="螺纹钢", spec_model="HRB400 Φ16", base_unit="kg")
+    t_rebar = DictMaterialTexture.objects.create(texture_name="HRB400")
+    mat_rebar = MaterialMaster(variety=v_rebar, material_texture=t_rebar, standard_reference=std2)
     mat_rebar.save()
 
     plan = ProcurementPlan.objects.create(

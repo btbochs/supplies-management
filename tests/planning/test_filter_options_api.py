@@ -8,8 +8,10 @@ from django.contrib.auth.models import Group, User
 from django.test import Client
 
 from apps.core.models import (
+    DictMaterialTexture,
     DrawingInfo,
     MaterialMaster,
+    MaterialVariety,
     Project,
     ProjectStatus,
     StandardReference,
@@ -36,7 +38,7 @@ def _create_plan(project, team, drawing, submitter, user, material, status="subm
         line_no=1,
         material=material,
         qty=Decimal("100"),
-        unit=material.base_unit,
+        unit=material.variety.base_unit,
         need_date=date(2026, 12, 1),
     )
     if status == "submitted":
@@ -81,9 +83,9 @@ def material_j1(db):
     std = StandardReference.objects.create(
         standard_family_code="GB 8163", standard_no="GB/T 8163-2018", standard_name="无缝钢管"
     )
-    return MaterialMaster.objects.create(
-        name="无缝钢管", spec_model="Φ159×6", material_texture="20", standard_reference=std, base_unit="米"
-    )
+    variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="米")
+    texture = DictMaterialTexture.objects.create(texture_name="20")
+    return MaterialMaster.objects.create(variety=variety, material_texture=texture, standard_reference=std)
 
 
 @pytest.fixture
@@ -91,9 +93,9 @@ def material_j2(db):
     std = StandardReference.objects.create(
         standard_family_code="GB 1499.2", standard_no="GB 1499.2-2024", standard_name="螺纹钢"
     )
-    return MaterialMaster.objects.create(
-        name="螺纹钢", spec_model="HRB400 Φ16", material_texture="HRB400", standard_reference=std, base_unit="kg"
-    )
+    variety = MaterialVariety.objects.create(name="螺纹钢", spec_model="HRB400 Φ16", base_unit="kg")
+    texture = DictMaterialTexture.objects.create(texture_name="HRB400")
+    return MaterialMaster.objects.create(variety=variety, material_texture=texture, standard_reference=std)
 
 
 @pytest.fixture

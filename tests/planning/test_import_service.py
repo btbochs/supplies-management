@@ -14,10 +14,12 @@ from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 
 from apps.core.models import (
+    DictMaterialTexture,
     DictPressurePipeGrade,
     DrawingInfo,
     MaterialMaster,
     MaterialStatus,
+    MaterialVariety,
     Project,
     ProjectStatus,
     StandardReference,
@@ -118,12 +120,12 @@ def import_std_rebar(db):
 
 @pytest.fixture
 def import_material(import_std):
+    variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="米")
+    texture = DictMaterialTexture.objects.create(texture_name="20")
     m = MaterialMaster(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="20",
+        variety=variety,
+        material_texture=texture,
         standard_reference=import_std,
-        base_unit="米",
         status=MaterialStatus.ACTIVE,
     )
     m.save()
@@ -132,12 +134,12 @@ def import_material(import_std):
 
 @pytest.fixture
 def import_material_same_spec(import_std_old):
+    variety = MaterialVariety.objects.get(name="无缝钢管", spec_model="Φ159×6")
+    texture = DictMaterialTexture.objects.get(texture_name="20")
     m = MaterialMaster(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="20",
+        variety=variety,
+        material_texture=texture,
         standard_reference=import_std_old,
-        base_unit="米",
         status=MaterialStatus.ACTIVE,
     )
     m.save()
@@ -146,12 +148,12 @@ def import_material_same_spec(import_std_old):
 
 @pytest.fixture
 def import_material_different_texture(import_std):
+    variety = MaterialVariety.objects.get(name="无缝钢管", spec_model="Φ159×6")
+    texture = DictMaterialTexture.objects.create(texture_name="45")
     m = MaterialMaster(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="45",
+        variety=variety,
+        material_texture=texture,
         standard_reference=import_std,
-        base_unit="米",
         status=MaterialStatus.ACTIVE,
     )
     m.save()
@@ -160,12 +162,12 @@ def import_material_different_texture(import_std):
 
 @pytest.fixture
 def import_material_rebar(import_std_rebar):
+    variety = MaterialVariety.objects.create(name="螺纹钢", spec_model="HRB400 Φ16", base_unit="kg")
+    texture = DictMaterialTexture.objects.create(texture_name="HRB400")
     m = MaterialMaster(
-        name="螺纹钢",
-        spec_model="HRB400 Φ16",
-        material_texture="HRB400",
+        variety=variety,
+        material_texture=texture,
         standard_reference=import_std_rebar,
-        base_unit="kg",
         status=MaterialStatus.ACTIVE,
     )
     m.save()
@@ -174,12 +176,12 @@ def import_material_rebar(import_std_rebar):
 
 @pytest.fixture
 def import_disabled_material(import_std):
+    variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ219×8", base_unit="米")
+    texture, _ = DictMaterialTexture.objects.get_or_create(texture_name="20")
     m = MaterialMaster(
-        name="无缝钢管",
-        spec_model="Φ219×8",
-        material_texture="20",
+        variety=variety,
+        material_texture=texture,
         standard_reference=import_std,
-        base_unit="米",
         status=MaterialStatus.DISABLED,
     )
     m.save()
@@ -630,13 +632,13 @@ class TestMaterialIndexPerformance:
             standard_name="性能测试标准",
             status=StandardStatus.ACTIVE,
         )
+        texture = DictMaterialTexture.objects.create(texture_name="Q235")
         for i in range(200):
+            variety = MaterialVariety.objects.create(name=f"物资{i}", spec_model=f"规格{i}", base_unit="米")
             m = MaterialMaster(
-                name=f"物资{i}",
-                spec_model=f"规格{i}",
-                material_texture="Q235",
+                variety=variety,
+                material_texture=texture,
                 standard_reference=std,
-                base_unit="米",
                 status=MaterialStatus.ACTIVE,
             )
             m.save()

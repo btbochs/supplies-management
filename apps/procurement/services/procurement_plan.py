@@ -196,7 +196,7 @@ def create_procurement_plan_from_demands(
             if entry["demand_item"].unit != unit:
                 mat = MaterialMaster.objects.get(pk=material_id)
                 raise ProcurementPlanError(
-                    f"物资 {mat.material_code} {mat.name} 单位不一致：{unit} 与 {entry['demand_item'].unit}"
+                    f"物资 {mat.material_code} {mat.variety.name} 单位不一致：{unit} 与 {entry['demand_item'].unit}"
                 )
         unit_check[material_id] = unit
 
@@ -351,7 +351,7 @@ def mark_reported(plan: ProcurementPlan, group_system_no: str = "", user: User |
     for item in plan.items.all():
         if item.qty_to_purchase <= 0:
             raise ProcurementPlanError(
-                f"明细 {item.material.name}（{item.get_discipline_display()}）需采购数量必须大于 0"
+                f"明细 {item.material.variety.name}（{item.get_discipline_display()}）需采购数量必须大于 0"
             )
 
     cleaned_group_no = validate_group_system_no(group_system_no, plan)
@@ -458,7 +458,7 @@ def get_cancelled_source_warnings(plan: ProcurementPlan) -> list[dict]:
                     "plan_no": demand_plan.plan_no,
                     "line_no": demand_item.line_no,
                     "allocated_qty": link.allocated_qty,
-                    "material_name": demand_item.material.name,
+                    "material_name": demand_item.material.variety.name,
                 }
             )
 
@@ -670,7 +670,7 @@ def prepare_unsaved_plan_context(staging_data: dict, user, project) -> dict:
             if entry["demand_item"].unit != unit:
                 mat = MaterialMaster.objects.get(pk=material_id)
                 return {
-                    "error": f"物资 {mat.material_code} {mat.name} 单位不一致：{unit} 与 {entry['demand_item'].unit}",
+                    "error": f"物资 {mat.material_code} {mat.variety.name} 单位不一致：{unit} 与 {entry['demand_item'].unit}",
                     "items_with_allocations": [],
                 }
 

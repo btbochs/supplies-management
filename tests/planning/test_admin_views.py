@@ -298,7 +298,7 @@ class TestMaterialDropdownDisplay:
         content = response.content.decode()
         material = draft_plan_with_material.items.first().material
         assert material.material_code in content
-        assert material.name in content
+        assert material.variety.name in content
 
 
 class TestItemEditPage:

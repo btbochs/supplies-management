@@ -325,9 +325,9 @@ def _parse_items_from_post(request) -> tuple[list[dict], list[dict], list[str]]:
                 errors.append(f"{row_label}：物资不存在")
                 row_has_error = True
             elif not unit:
-                unit = material_obj.base_unit
-            elif unit != material_obj.base_unit:
-                errors.append(f"{row_label}：单位必须为物资登记单位「{material_obj.base_unit}」")
+                unit = material_obj.variety.base_unit
+            elif unit != material_obj.variety.base_unit:
+                errors.append(f"{row_label}：单位必须为物资登记单位「{material_obj.variety.base_unit}」")
                 row_has_error = True
 
             if is_pp_bool and not grade_id:
@@ -716,22 +716,24 @@ def material_search_api(request):
     keywords = query.split()
     normalized_keywords = [normalize_for_lineage(kw) for kw in keywords]
 
-    materials = MaterialMaster.objects.filter(status=MaterialStatus.ACTIVE).select_related("standard_reference")
+    materials = MaterialMaster.objects.filter(status=MaterialStatus.ACTIVE).select_related(
+        "standard_reference", "variety", "material_texture", "pressure_grade"
+    )
 
     q_filter = Q()
     for norm_kw in normalized_keywords:
         keyword_filter = (
-            Q(name__icontains=norm_kw)
-            | Q(spec_model__icontains=norm_kw)
-            | Q(material_texture__icontains=norm_kw)
+            Q(variety__name__icontains=norm_kw)
+            | Q(variety__spec_model__icontains=norm_kw)
+            | Q(material_texture__texture_name__icontains=norm_kw)
             | Q(material_code__icontains=norm_kw)
             | Q(standard_reference__standard_no__icontains=norm_kw)
         )
 
         alias_material_ids = MaterialAlias.objects.filter(alias_name__icontains=norm_kw).values_list(
-            "material_id", flat=True
+            "variety_id", flat=True
         )
-        keyword_filter |= Q(id__in=alias_material_ids)
+        keyword_filter |= Q(variety_id__in=alias_material_ids)
 
         q_filter &= keyword_filter
 
@@ -743,12 +745,13 @@ def material_search_api(request):
             {
                 "id": m.id,
                 "code": m.material_code,
-                "name": m.name,
-                "spec": m.spec_model,
-                "texture": m.material_texture,
+                "name": m.variety.name,
+                "spec": m.variety.spec_model,
+                "texture": m.material_texture.texture_name if m.material_texture else "",
+                "pressure": m.pressure_grade.grade_name if m.pressure_grade else "",
                 "standard": m.standard_reference.standard_no if m.standard_reference else "",
-                "unit": m.base_unit,
-                "siteUnit": m.site_unit or "",
+                "unit": m.variety.base_unit,
+                "siteUnit": m.variety.site_unit or "",
             }
         )
 
@@ -1317,7 +1320,7 @@ def import_unit_hint(request):
     if qty is None or qty <= 0:
         return JsonResponse(
             {
-                "registered_unit": material.base_unit,
+                "registered_unit": material.variety.base_unit,
                 "needs_qty_confirm": False,
                 "suggested_qty": None,
                 "hint": "",
@@ -1330,7 +1333,7 @@ def import_unit_hint(request):
     from apps.core.services.units import normalize_unit as _norm_unit
 
     norm_excel = _norm_unit(excel_unit)
-    norm_registered = _norm_unit(material.base_unit)
+    norm_registered = _norm_unit(material.variety.base_unit)
     remark_trace = ""
     if norm_excel and norm_excel != norm_registered:
         qty_display = str(qty)
@@ -1338,7 +1341,7 @@ def import_unit_hint(request):
 
     return JsonResponse(
         {
-            "registered_unit": material.base_unit,
+            "registered_unit": material.variety.base_unit,
             "needs_qty_confirm": result["needs_qty_confirm"],
             "suggested_qty": str(result["suggested_qty"]) if result["suggested_qty"] else None,
             "hint": result["hint"],

@@ -17,7 +17,6 @@ from django.test import Client
 from apps.core.models import (
     DrawingInfo,
     MaterialMaster,
-    MaterialStatus,
     MaterialUnitConversion,
     Project,
     ProjectStatus,
@@ -122,18 +121,14 @@ def f4f_std(db):
 
 @pytest.fixture
 def f4f_material(f4f_std):
-    m = MaterialMaster(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="20",
-        standard_reference=f4f_std,
-        base_unit="kg",
-        has_theoretical_weight=True,
-        status=MaterialStatus.ACTIVE,
-    )
+    from apps.core.models import DictMaterialTexture, MaterialVariety
+
+    variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="kg")
+    texture = DictMaterialTexture.objects.create(texture_name="20")
+    m = MaterialMaster(variety=variety, material_texture=texture, standard_reference=f4f_std)
     m.save()
     MaterialUnitConversion.objects.create(
-        material=m,
+        variety=variety,
         site_unit="米",
         base_unit="kg",
         theoretical_weight_per_site_unit=Decimal("22.64"),

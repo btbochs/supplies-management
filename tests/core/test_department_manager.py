@@ -14,8 +14,10 @@ from django.test import Client
 from django.urls import URLPattern, URLResolver, get_resolver
 
 from apps.core.models import (
+    DictMaterialTexture,
     DrawingInfo,
     MaterialMaster,
+    MaterialVariety,
     Project,
     ProjectStatus,
     StandardReference,
@@ -120,13 +122,9 @@ def material():
     std = StandardReference.objects.create(
         standard_family_code="GB 8163", standard_no="GB/T 8163-2018", standard_name="输送流体用无缝钢管"
     )
-    return MaterialMaster.objects.create(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="20",
-        standard_reference=std,
-        base_unit="米",
-    )
+    variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="米")
+    texture = DictMaterialTexture.objects.create(texture_name="20")
+    return MaterialMaster.objects.create(variety=variety, material_texture=texture, standard_reference=std)
 
 
 @pytest.fixture
@@ -295,13 +293,9 @@ class TestManagerCrossProject:
                 "standard_name": "输送流体用无缝钢管",
             },
         )
-        mat = MaterialMaster.objects.create(
-            name="无缝钢管2",
-            spec_model="Φ159×6",
-            material_texture="20",
-            standard_reference=std,
-            base_unit="米",
-        )
+        variety = MaterialVariety.objects.create(name="无缝钢管2", spec_model="Φ159×6", base_unit="米")
+        texture, _ = DictMaterialTexture.objects.get_or_create(texture_name="20")
+        mat = MaterialMaster.objects.create(variety=variety, material_texture=texture, standard_reference=std)
         planner = User.objects.create_user(username="cross_proj_planner", password="test123", is_staff=True)
         planner.groups.add(Group.objects.get(name="计划员"))
         plan2 = DemandPlan.objects.create(
@@ -338,13 +332,9 @@ class TestManagerCrossProject:
                 "standard_name": "输送流体用无缝钢管",
             },
         )
-        mat = MaterialMaster.objects.create(
-            name="无缝钢管3",
-            spec_model="Φ159×6",
-            material_texture="20",
-            standard_reference=std,
-            base_unit="米",
-        )
+        variety = MaterialVariety.objects.create(name="无缝钢管3", spec_model="Φ159×6", base_unit="米")
+        texture, _ = DictMaterialTexture.objects.get_or_create(texture_name="20")
+        mat = MaterialMaster.objects.create(variety=variety, material_texture=texture, standard_reference=std)
         planner = User.objects.create_user(username="cross_proj_planner2", password="test123", is_staff=True)
         planner.groups.add(Group.objects.get(name="计划员"))
         plan2 = DemandPlan.objects.create(

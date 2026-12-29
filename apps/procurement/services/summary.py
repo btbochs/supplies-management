@@ -96,6 +96,8 @@ def build_summary(
             "contract",
             "contract__supplier",
             "material",
+            "material__variety",
+            "material__material_texture",
             "material__standard_reference",
             "procurement_plan_item",
             "procurement_plan_item__procurement_plan",
@@ -109,8 +111,8 @@ def build_summary(
         qs = qs.filter(contract__supplier_id__in=suppliers)
     if material_keyword:
         qs = qs.filter(
-            Q(material__name__icontains=material_keyword)
-            | Q(material__spec_model__icontains=material_keyword)
+            Q(material__variety__name__icontains=material_keyword)
+            | Q(material__variety__spec_model__icontains=material_keyword)
             | Q(material__material_code__icontains=material_keyword)
         )
     if materials:

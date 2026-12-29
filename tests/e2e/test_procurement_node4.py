@@ -9,7 +9,16 @@ import pytest
 from django.contrib.auth.models import Group, User
 from playwright.sync_api import expect
 
-from apps.core.models import DrawingInfo, MaterialMaster, Project, ProjectStatus, StandardReference, Team
+from apps.core.models import (
+    DictMaterialTexture,
+    DrawingInfo,
+    MaterialMaster,
+    MaterialVariety,
+    Project,
+    ProjectStatus,
+    StandardReference,
+    Team,
+)
 from apps.core.services.roles import ensure_roles
 from apps.planning.models import DemandPlan, DemandPlanItem
 from apps.planning.services.demand_plan import submit_plan
@@ -53,14 +62,9 @@ def n4_data(n4_project, n4_planner):
         status="active",
         standard_family_code="GB 8163",
     )
-    mat = MaterialMaster(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="20",
-        standard_reference=std,
-        base_unit="米",
-        status="active",
-    )
+    variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="米")
+    texture = DictMaterialTexture.objects.create(texture_name="20")
+    mat = MaterialMaster(variety=variety, material_texture=texture, standard_reference=std)
     mat.save()
 
     team = Team.objects.create(project=n4_project, team_name="安装一班", leader="张三", discipline="installation")

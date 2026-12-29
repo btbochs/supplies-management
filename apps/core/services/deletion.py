@@ -16,8 +16,12 @@ if TYPE_CHECKING:
 
 DELETE_PERMISSIONS: dict[str, list[str]] = {
     "MaterialMaster": [PLANNER],
+    "MaterialVariety": [PLANNER],
     "MaterialAlias": [PLANNER],
+    "MaterialVarietyAlias": [PLANNER],
     "MaterialUnitConversion": [PLANNER],
+    "DictMaterialTexture": [PLANNER],
+    "DictPressureGrade": [PLANNER],
     "Supplier": [PLANNER],
     "DictWarehouse": [PLANNER],
     "Team": [PLANNER],
@@ -39,9 +43,19 @@ UNDELETABLE_MODELS = {
 REFERENCE_CHECKS: dict[str, list[tuple[str, str, str]]] = {
     "MaterialMaster": [
         ("planning", "DemandPlanItem", "material"),
-        ("core", "MaterialAlias", "material"),
-        ("core", "MaterialUnitConversion", "material"),
     ],
+    "MaterialVariety": [
+        ("core", "MaterialMaster", "variety"),
+        ("core", "MaterialAlias", "variety"),
+        ("core", "MaterialUnitConversion", "variety"),
+    ],
+    "DictMaterialTexture": [
+        ("core", "MaterialMaster", "material_texture"),
+    ],
+    "DictPressureGrade": [
+        ("core", "MaterialMaster", "pressure_grade"),
+    ],
+    "MaterialVarietyAlias": [],
     "Team": [
         ("planning", "DemandPlan", "team"),
     ],
@@ -53,11 +67,11 @@ REFERENCE_CHECKS: dict[str, list[tuple[str, str, str]]] = {
         ("core", "Team", "project"),
         ("core", "DictWarehouse", "project"),
         ("core", "DrawingInfo", "project"),
-        ("core", "MaterialMaster", "source_project"),
+        ("core", "MaterialVariety", "source_project"),
         ("planning", "DemandPlan", "project"),
     ],
     "DictCategory": [
-        ("core", "MaterialMaster", "category"),
+        ("core", "MaterialVariety", "category"),
         ("core", "DictCategory", "parent"),
     ],
     "StandardReference": [
@@ -143,9 +157,9 @@ def _build_snapshot(obj: Model) -> dict:
     if model_name == "MaterialMaster":
         snapshot = {
             "material_code": obj.material_code,
-            "name": obj.name,
-            "spec_model": obj.spec_model,
-            "material_texture": obj.material_texture,
+            "name": obj.variety.name,
+            "spec_model": obj.variety.spec_model,
+            "material_texture": obj.material_texture.texture_name if obj.material_texture else "",
         }
     elif model_name == "Supplier":
         snapshot = {
@@ -187,13 +201,25 @@ def _build_snapshot(obj: Model) -> dict:
     elif model_name == "StandardReference":
         snapshot = {"standard_no": obj.standard_no, "standard_name": obj.standard_name}
     elif model_name == "MaterialAlias":
-        snapshot = {"alias_name": obj.alias_name, "material": str(obj.material)}
+        snapshot = {"alias_name": obj.alias_name, "variety": str(obj.variety)}
     elif model_name == "MaterialUnitConversion":
         snapshot = {
             "site_unit": obj.site_unit,
             "base_unit": obj.base_unit,
-            "material": str(obj.material),
+            "variety": str(obj.variety),
         }
+    elif model_name == "MaterialVariety":
+        snapshot = {
+            "variety_code": obj.variety_code,
+            "name": obj.name,
+            "spec_model": obj.spec_model,
+        }
+    elif model_name == "MaterialVarietyAlias":
+        snapshot = {"name": obj.name, "alias_name": obj.alias_name}
+    elif model_name == "DictMaterialTexture":
+        snapshot = {"texture_name": obj.texture_name}
+    elif model_name == "DictPressureGrade":
+        snapshot = {"system": obj.system, "grade": obj.grade}
     elif model_name == "DictPressurePipeGrade":
         snapshot = {"grade_code": obj.grade_code, "grade_name": obj.grade_name}
     elif model_name == "Project":
@@ -223,7 +249,7 @@ def _get_object_name(obj: Model) -> str:
     obj_id = obj.pk
 
     if model_name == "MaterialMaster":
-        return f"{verbose} {obj.material_code} {obj.name}"
+        return f"{verbose} {obj.material_code} {obj.variety.name}"
     if model_name == "DemandPlan":
         return f"{verbose} {obj.plan_no}"
     if model_name == "ProcurementPlan":
@@ -239,8 +265,8 @@ def _get_project(obj: Model):
     model_name = obj.__class__.__name__
     if hasattr(obj, "project") and obj.project_id:
         return obj.project
-    if model_name == "MaterialMaster" and obj.source_project_id:
-        return obj.source_project
+    if model_name == "MaterialMaster" and obj.variety.source_project_id:
+        return obj.variety.source_project
     if model_name == "Team" and obj.project_id:
         return obj.project
     return None
