@@ -67,8 +67,6 @@ class TestAdminFormLineageRecalc:
             "remark": "",
             "aliases-TOTAL_FORMS": "0",
             "aliases-INITIAL_FORMS": "0",
-            "unit_conversions-TOTAL_FORMS": "0",
-            "unit_conversions-INITIAL_FORMS": "0",
         }
 
         form = admin.get_form(request, obj=variety_a)(data=form_data, instance=variety_a)
@@ -97,8 +95,6 @@ class TestAdminFormLineageRecalc:
             "remark": "",
             "aliases-TOTAL_FORMS": "0",
             "aliases-INITIAL_FORMS": "0",
-            "unit_conversions-TOTAL_FORMS": "0",
-            "unit_conversions-INITIAL_FORMS": "0",
         }
 
         form = admin.get_form(request, obj=variety_a)(data=form_data, instance=variety_a)
@@ -139,8 +135,6 @@ class TestAdminFormDuplicateCheck:
             "remark": "",
             "aliases-TOTAL_FORMS": "0",
             "aliases-INITIAL_FORMS": "0",
-            "unit_conversions-TOTAL_FORMS": "0",
-            "unit_conversions-INITIAL_FORMS": "0",
         }
 
         form = admin.get_form(request, obj=variety_a)(data=form_data, instance=variety_a)
@@ -167,8 +161,6 @@ class TestAdminFormDuplicateCheck:
             "remark": "",
             "aliases-TOTAL_FORMS": "0",
             "aliases-INITIAL_FORMS": "0",
-            "unit_conversions-TOTAL_FORMS": "0",
-            "unit_conversions-INITIAL_FORMS": "0",
         }
 
         form = admin.get_form(request, obj=variety_a)(data=form_data, instance=variety_a)

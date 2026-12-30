@@ -66,12 +66,6 @@ def compute_conversion_hint(
     if norm_registered not in _WEIGHT_BASE_UNITS:
         return None
     site_unit = (material.variety.site_unit or "").strip()
-    conv = None
-    if not site_unit:
-        conv = material.variety.unit_conversions.filter(is_active=True).first()
-        if conv:
-            site_unit = conv.site_unit
-            tw = conv.theoretical_weight_per_site_unit
     if not site_unit or normalize_unit(excel_unit) != normalize_unit(site_unit):
         return None
     weight_kg = qty * tw

@@ -20,7 +20,6 @@ from apps.core.models import (
     DrawingInfo,
     MaterialAlias,
     MaterialMaster,
-    MaterialUnitConversion,
     MaterialVariety,
     MaterialVarietyAlias,
     Project,
@@ -28,6 +27,7 @@ from apps.core.models import (
     Supplier,
     SystemSetting,
     Team,
+    UnitConversion,
 )
 
 
@@ -104,18 +104,21 @@ class MaterialAliasInline(admin.TabularInline):
     extra = 1
 
 
-class MaterialUnitConversionInline(admin.TabularInline):
-    model = MaterialUnitConversion
-    extra = 1
-
-
 @admin.register(MaterialVariety)
 class MaterialVarietyAdmin(DeleteWithReasonMixin, DeactivateMixin, admin.ModelAdmin):
-    list_display = ("variety_code", "name", "spec_model", "base_unit", "status")
+    list_display = (
+        "variety_code",
+        "name",
+        "spec_model",
+        "base_unit",
+        "site_unit",
+        "default_theoretical_weight",
+        "status",
+    )
     list_filter = ("status", "category")
     search_fields = ("variety_code", "name", "spec_model")
     readonly_fields = ("variety_code", "next_concrete_seq")
-    inlines = [MaterialAliasInline, MaterialUnitConversionInline]
+    inlines = [MaterialAliasInline]
     change_list_template = "admin/core/materialmaster/change_list.html"
     actions = ["deactivate_selected", "delete_with_reason_action", "insert_after_action"]
 
@@ -160,7 +163,15 @@ def _material_changelist_context(request):
 
 @admin.register(MaterialMaster)
 class MaterialMasterAdmin(DeleteWithReasonMixin, admin.ModelAdmin):
-    list_display = ("material_code", "variety", "material_texture", "pressure_grade", "standard_reference", "status")
+    list_display = (
+        "material_code",
+        "variety",
+        "material_texture",
+        "pressure_grade",
+        "standard_reference",
+        "effective_theoretical_weight",
+        "status",
+    )
     list_filter = ("status",)
     search_fields = (
         "material_code",
@@ -169,9 +180,16 @@ class MaterialMasterAdmin(DeleteWithReasonMixin, admin.ModelAdmin):
         "material_texture__texture_name",
         "variety__aliases__alias_name",
     )
-    readonly_fields = ("material_code", "lineage_group_id")
+    readonly_fields = ("material_code", "lineage_group_id", "effective_theoretical_weight")
     change_list_template = "admin/core/materialmaster/change_list.html"
     actions = ["delete_with_reason_action"]
+
+    @admin.display(description="生效理论重量(kg/现场单位)")
+    def effective_theoretical_weight(self, obj):
+        from apps.core.services.material import get_theoretical_weight
+
+        w = get_theoretical_weight(obj)
+        return w if w is not None else "—"
 
     def get_search_results(self, request, queryset, search_term):
         queryset, use_distinct = super().get_search_results(request, queryset, search_term)
@@ -191,12 +209,49 @@ class MaterialAliasAdmin(DeleteWithReasonMixin, DeactivateMixin, admin.ModelAdmi
     actions = ["deactivate_selected", "delete_with_reason_action"]
 
 
-@admin.register(MaterialUnitConversion)
-class MaterialUnitConversionAdmin(DeleteWithReasonMixin, DeactivateMixin, admin.ModelAdmin):
-    list_display = ("variety", "site_unit", "base_unit", "theoretical_weight_per_site_unit", "is_active")
-    list_filter = ("is_active",)
-    search_fields = ("variety__name", "variety__variety_code")
-    actions = ["deactivate_selected", "delete_with_reason_action"]
+@admin.register(UnitConversion)
+class UnitConversionAdmin(admin.ModelAdmin):
+    """单位换算维护入口（T5d：数据即品种规格的换算字段，不另建表）。
+
+    只允许修改现场单位、基本单位、默认理论重量；
+    品名、规格、状态请到"品种规格"页面维护；具体物资的覆盖值在"具体物资"页面维护。
+    """
+
+    list_display = (
+        "variety_code",
+        "name",
+        "spec_model",
+        "unit_pair",
+        "default_theoretical_weight",
+        "status",
+    )
+    list_filter = ("status",)
+    search_fields = ("variety_code", "name", "spec_model")
+    fields = (
+        "variety_code",
+        "name",
+        "spec_model",
+        "status",
+        "site_unit",
+        "base_unit",
+        "default_theoretical_weight",
+    )
+    readonly_fields = ("variety_code", "name", "spec_model", "status")
+
+    @admin.display(description="单位换算（现场→基本）")
+    def unit_pair(self, obj):
+        return f"{obj.site_unit or '—'} → {obj.base_unit or '—'}"
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def get_actions(self, request):
+        actions = super().get_actions(request)
+        actions.pop("delete_selected", None)
+        return actions
 
 
 @admin.register(MaterialVarietyAlias)

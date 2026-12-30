@@ -27,10 +27,14 @@ def test_draft_shows_original_value_in_remark(
     """e2e: 单位不一致导入后，打开草稿编辑页，备注列显示'表格原值：100 米'。"""
     from decimal import Decimal
 
-    from apps.core.models import DictMaterialTexture, MaterialMaster, MaterialUnitConversion, MaterialVariety
+    from apps.core.models import DictMaterialTexture, MaterialMaster, MaterialVariety
 
     variety = MaterialVariety.objects.create(
-        name="无缝钢管", spec_model="Φ159×6", base_unit="kg", default_theoretical_weight=Decimal("22.64")
+        name="无缝钢管",
+        spec_model="Φ159×6",
+        base_unit="kg",
+        site_unit="米",
+        default_theoretical_weight=Decimal("22.64"),
     )
     texture = DictMaterialTexture.objects.create(texture_name="20")
     mat = MaterialMaster(
@@ -40,13 +44,6 @@ def test_draft_shows_original_value_in_remark(
         status="active",
     )
     mat.save()
-    MaterialUnitConversion.objects.create(
-        variety=variety,
-        site_unit="米",
-        base_unit="kg",
-        theoretical_weight_per_site_unit=Decimal("22.64"),
-        is_active=True,
-    )
 
     settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
     login_as_planner(page, live_server)

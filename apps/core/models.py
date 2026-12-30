@@ -294,6 +294,19 @@ def _check_variety_duplicate(name, spec_model, exclude_pk=None):
             raise ValidationError(f"品种规格已存在：{v.variety_code} {v.name} {v.spec_model}")
 
 
+class UnitConversion(MaterialVariety):
+    """单位换算维护入口（代理模型）。
+
+    按 T5d，理论重量只存品种默认值和具体物资覆盖值，本模型不建表，
+    数据即品种规格的换算字段（现场单位、基本单位、默认理论重量）。
+    """
+
+    class Meta:
+        proxy = True
+        verbose_name = "单位换算"
+        verbose_name_plural = "单位换算"
+
+
 class MaterialVarietyAlias(models.Model):
     """现场别名，按品名挂，对该品名下所有品种规格生效。"""
 
@@ -444,27 +457,6 @@ class MaterialAlias(models.Model):
 
     def __str__(self) -> str:
         return self.alias_name
-
-
-class MaterialUnitConversion(models.Model):
-    variety = models.ForeignKey(
-        MaterialVariety,
-        on_delete=models.PROTECT,
-        verbose_name="品种规格",
-        related_name="unit_conversions",
-    )
-    site_unit = models.CharField("现场单位", max_length=20)
-    base_unit = models.CharField("基本单位", max_length=20)
-    theoretical_weight_per_site_unit = models.DecimalField("理论重量", max_digits=12, decimal_places=4)
-    is_active = models.BooleanField("启用", default=True)
-    remark = models.TextField("备注", blank=True, default="")
-
-    class Meta:
-        verbose_name = "单位换算"
-        verbose_name_plural = "单位换算"
-
-    def __str__(self) -> str:
-        return f"{self.variety.variety_code} {self.site_unit}→{self.base_unit}"
 
 
 class Supplier(models.Model):

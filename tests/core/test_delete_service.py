@@ -15,7 +15,6 @@ from apps.core.models import (
     DrawingInfo,
     MaterialAlias,
     MaterialMaster,
-    MaterialUnitConversion,
     Project,
     ProjectStatus,
     StandardReference,
@@ -329,14 +328,6 @@ class TestDeleteSubData:
         pk = alias.pk
         _delete(alias, planner, "多余别名")
         assert not MaterialAlias.objects.filter(pk=pk).exists()
-
-    def test_planner_can_delete_conversion(self, material, planner):
-        conv = MaterialUnitConversion.objects.create(
-            variety=material.variety, site_unit="米", base_unit="kg", theoretical_weight_per_site_unit="0.0239"
-        )
-        pk = conv.pk
-        _delete(conv, planner, "多余换算")
-        assert not MaterialUnitConversion.objects.filter(pk=pk).exists()
 
     def test_planner_can_delete_category(self, planner):
         cat = DictCategory.objects.create(category_code="99", category_name="测试分类")

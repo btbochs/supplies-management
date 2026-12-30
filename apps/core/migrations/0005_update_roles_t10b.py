@@ -40,13 +40,16 @@ def update_roles(apps, schema_editor):
         return [apps.get_model(app_label, name) for name in names]
 
     def get_perms(models, actions):
+        # 模型在后续迁移中被删除时（如 MaterialUnitConversion 于 0010 删除），
+        # 权限行不会由 create_permissions 生成，这里跳过缺失的权限。
         perms = []
         for model in models:
             ct = ContentType.objects.get_for_model(model)
             for action in actions:
                 codename = f"{action}_{model._meta.model_name}"
-                perm = Permission.objects.get(content_type=ct, codename=codename)
-                perms.append(perm)
+                perm = Permission.objects.filter(content_type=ct, codename=codename).first()
+                if perm is not None:
+                    perms.append(perm)
         return perms
 
     basic_models = get_models(basic_model_names)

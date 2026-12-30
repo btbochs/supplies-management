@@ -22,7 +22,6 @@ from apps.core.models import (
     DrawingInfo,
     MaterialMaster,
     MaterialStatus,
-    MaterialUnitConversion,
     MaterialVariety,
     Project,
     ProjectStatus,
@@ -136,13 +135,9 @@ def material_ton(std):
         status=MaterialStatus.ACTIVE,
     )
     m.save()
-    MaterialUnitConversion.objects.create(
-        variety=variety,
-        site_unit="米",
-        base_unit="kg",
-        theoretical_weight_per_site_unit=Decimal("22.64"),
-        is_active=True,
-    )
+    variety.site_unit = "米"
+    variety.default_theoretical_weight = Decimal("22.64")
+    variety.save()
     return m
 
 

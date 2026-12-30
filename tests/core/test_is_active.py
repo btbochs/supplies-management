@@ -12,7 +12,6 @@ from apps.core.models import (
     DrawingInfo,
     MaterialAlias,
     MaterialMaster,
-    MaterialUnitConversion,
     MaterialVariety,
     Project,
     ProjectStatus,
@@ -68,12 +67,6 @@ class TestIsActiveDefault:
         a = MaterialAlias.objects.create(variety=material.variety, alias_name="别名")
         assert a.is_active is True
 
-    def test_unit_conversion_default_active(self, material):
-        u = MaterialUnitConversion.objects.create(
-            variety=material.variety, site_unit="米", base_unit="kg", theoretical_weight_per_site_unit="0.0239"
-        )
-        assert u.is_active is True
-
 
 @pytest.mark.django_db
 class TestIsActiveToggle:
@@ -118,12 +111,3 @@ class TestIsActiveToggle:
         a.save()
         a.refresh_from_db()
         assert a.is_active is False
-
-    def test_deactivate_conversion(self, material):
-        u = MaterialUnitConversion.objects.create(
-            variety=material.variety, site_unit="米", base_unit="kg", theoretical_weight_per_site_unit="0.0239"
-        )
-        u.is_active = False
-        u.save()
-        u.refresh_from_db()
-        assert u.is_active is False

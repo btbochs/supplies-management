@@ -11,7 +11,6 @@ import pytest
 from apps.core.models import (
     DictMaterialTexture,
     MaterialMaster,
-    MaterialUnitConversion,
     MaterialVariety,
     StandardReference,
 )
@@ -44,12 +43,6 @@ def steel_pipe_kg(std_ref):
     texture = DictMaterialTexture.objects.create(texture_name="20")
     m = MaterialMaster(variety=variety, material_texture=texture, standard_reference=std_ref)
     m.save()
-    MaterialUnitConversion.objects.create(
-        variety=variety,
-        site_unit="米",
-        base_unit="千克",
-        theoretical_weight_per_site_unit=Decimal("41.1700"),
-    )
     return m
 
 

@@ -93,21 +93,18 @@ def _upload(page, live_server, file_path):
 
 @pytest.fixture
 def material_with_conversion(e2e_standard):
-    from apps.core.models import DictMaterialTexture, MaterialMaster, MaterialUnitConversion, MaterialVariety
+    from apps.core.models import DictMaterialTexture, MaterialMaster, MaterialVariety
 
     variety = MaterialVariety.objects.create(
-        name="无缝钢管", spec_model="Φ159×6", base_unit="kg", default_theoretical_weight=Decimal("22.64")
+        name="无缝钢管",
+        spec_model="Φ159×6",
+        base_unit="kg",
+        site_unit="米",
+        default_theoretical_weight=Decimal("22.64"),
     )
     texture = DictMaterialTexture.objects.create(texture_name="20")
     mat = MaterialMaster(variety=variety, material_texture=texture, standard_reference=e2e_standard)
     mat.save()
-    MaterialUnitConversion.objects.create(
-        variety=variety,
-        site_unit="米",
-        base_unit="kg",
-        theoretical_weight_per_site_unit=Decimal("22.64"),
-        is_active=True,
-    )
     return mat
 
 
@@ -242,21 +239,18 @@ def test_select_candidate_shows_unit_hint(
     settings,
 ):
     """需选择物资的行选了候选之后出现单位和提示。"""
-    from apps.core.models import DictMaterialTexture, MaterialMaster, MaterialUnitConversion, MaterialVariety
+    from apps.core.models import DictMaterialTexture, MaterialMaster, MaterialVariety
 
     variety = MaterialVariety.objects.create(
-        name="无缝钢管", spec_model="Φ159×6", base_unit="kg", default_theoretical_weight=Decimal("22.64")
+        name="无缝钢管",
+        spec_model="Φ159×6",
+        base_unit="kg",
+        site_unit="米",
+        default_theoretical_weight=Decimal("22.64"),
     )
     texture = DictMaterialTexture.objects.create(texture_name="20")
     mat_old = MaterialMaster(variety=variety, material_texture=texture, standard_reference=e2e_standard)
     mat_old.save()
-    MaterialUnitConversion.objects.create(
-        variety=variety,
-        site_unit="米",
-        base_unit="kg",
-        theoretical_weight_per_site_unit=Decimal("22.64"),
-        is_active=True,
-    )
 
     from apps.core.models import StandardReference
 
@@ -304,21 +298,18 @@ def test_unmatched_search_select_shows_unit_hint(
     settings,
 ):
     """未匹配的行用搜索选了物资之后出现单位和提示。"""
-    from apps.core.models import DictMaterialTexture, MaterialMaster, MaterialUnitConversion, MaterialVariety
+    from apps.core.models import DictMaterialTexture, MaterialMaster, MaterialVariety
 
     variety = MaterialVariety.objects.create(
-        name="特殊钢管", spec_model="Φ219×8", base_unit="kg", default_theoretical_weight=Decimal("30.5")
+        name="特殊钢管",
+        spec_model="Φ219×8",
+        base_unit="kg",
+        site_unit="米",
+        default_theoretical_weight=Decimal("30.5"),
     )
     texture = DictMaterialTexture.objects.create(texture_name="30")
     mat = MaterialMaster(variety=variety, material_texture=texture, standard_reference=e2e_standard)
     mat.save()
-    MaterialUnitConversion.objects.create(
-        variety=variety,
-        site_unit="米",
-        base_unit="kg",
-        theoretical_weight_per_site_unit=Decimal("30.5"),
-        is_active=True,
-    )
 
     settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
     login_as_planner(page, live_server)
@@ -360,22 +351,19 @@ def test_full_flow_qty_confirm(
     settings,
 ):
     """e2e 全流程：单位混合数据 → 填写数量或点"采用折算值"→ 确认 → 查数据库。"""
-    from apps.core.models import DictMaterialTexture, MaterialMaster, MaterialUnitConversion, MaterialVariety
+    from apps.core.models import DictMaterialTexture, MaterialMaster, MaterialVariety
     from apps.planning.models import DemandPlan
 
     variety = MaterialVariety.objects.create(
-        name="无缝钢管", spec_model="Φ159×6", base_unit="kg", default_theoretical_weight=Decimal("22.64")
+        name="无缝钢管",
+        spec_model="Φ159×6",
+        base_unit="kg",
+        site_unit="米",
+        default_theoretical_weight=Decimal("22.64"),
     )
     texture = DictMaterialTexture.objects.create(texture_name="20")
     mat = MaterialMaster(variety=variety, material_texture=texture, standard_reference=e2e_standard)
     mat.save()
-    MaterialUnitConversion.objects.create(
-        variety=variety,
-        site_unit="米",
-        base_unit="kg",
-        theoretical_weight_per_site_unit=Decimal("22.64"),
-        is_active=True,
-    )
 
     settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
     login_as_planner(page, live_server)

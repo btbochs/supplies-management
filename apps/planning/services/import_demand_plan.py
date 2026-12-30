@@ -568,10 +568,7 @@ def _material_to_dict(m: MaterialMaster) -> dict[str, Any]:
         "standard_no": m.standard_reference.standard_no if m.standard_reference else "",
         "base_unit": m.variety.base_unit,
         "registered_unit": m.variety.base_unit,
-        "has_conversion": bool(
-            get_theoretical_weight(m)
-            and ((m.variety.site_unit or "").strip() or m.variety.unit_conversions.filter(is_active=True).exists())
-        ),
+        "has_conversion": bool(get_theoretical_weight(m) and (m.variety.site_unit or "").strip()),
     }
 
 

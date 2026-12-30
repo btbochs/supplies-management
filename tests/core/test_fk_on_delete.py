@@ -10,7 +10,6 @@ from apps.core.models import (
     DictMaterialTexture,
     MaterialAlias,
     MaterialMaster,
-    MaterialUnitConversion,
     MaterialVariety,
     StandardReference,
 )
@@ -50,16 +49,6 @@ class TestVarietyAliasProtect:
 
 @pytest.mark.django_db
 class TestVarietyUnitConversionProtect:
-    def test_cannot_delete_variety_with_conversion(self, variety):
-        MaterialUnitConversion.objects.create(
-            variety=variety,
-            site_unit="米",
-            base_unit="kg",
-            theoretical_weight_per_site_unit="0.0239",
-        )
-        with pytest.raises(ProtectedError):
-            variety.delete()
-
     def test_can_delete_variety_without_conversion(self, variety):
         variety.delete()
         assert not MaterialVariety.objects.filter(pk=variety.pk).exists()

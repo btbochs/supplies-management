@@ -1,4 +1,4 @@
-"""T1: 标准号与物资相关模型测试（StandardReference、MaterialVariety、MaterialMaster、MaterialVarietyAlias、MaterialUnitConversion）。"""
+"""T1: 标准号与物资相关模型测试（StandardReference、MaterialVariety、MaterialMaster、MaterialVarietyAlias）。"""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ from django.db import IntegrityError
 from apps.core.models import (
     DictMaterialTexture,
     MaterialStatus,
-    MaterialUnitConversion,
     MaterialVariety,
     MaterialVarietyAlias,
     StandardReference,
@@ -137,21 +136,3 @@ class TestMaterialVarietyAlias:
             name__in=MaterialVarietyAlias.objects.filter(alias_name="盘丝").values_list("name", flat=True)
         )
         assert variety in found
-
-
-class TestMaterialUnitConversion:
-    def test_create(self):
-        variety = create_variety(
-            name="无缝钢管",
-            spec_model="Φ159×6",
-            base_unit="kg",
-            site_unit="m",
-            default_theoretical_weight=None,
-        )
-        conv = MaterialUnitConversion.objects.create(
-            variety=variety,
-            site_unit="m",
-            base_unit="kg",
-            theoretical_weight_per_site_unit="22.4600",
-        )
-        assert conv.pk

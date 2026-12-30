@@ -17,7 +17,6 @@ from django.test import Client
 from apps.core.models import (
     DrawingInfo,
     MaterialMaster,
-    MaterialUnitConversion,
     Project,
     ProjectStatus,
     StandardReference,
@@ -123,17 +122,16 @@ def f4f_std(db):
 def f4f_material(f4f_std):
     from apps.core.models import DictMaterialTexture, MaterialVariety
 
-    variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="kg")
+    variety = MaterialVariety.objects.create(
+        name="无缝钢管",
+        spec_model="Φ159×6",
+        base_unit="kg",
+        site_unit="米",
+        default_theoretical_weight=Decimal("22.64"),
+    )
     texture = DictMaterialTexture.objects.create(texture_name="20")
     m = MaterialMaster(variety=variety, material_texture=texture, standard_reference=f4f_std)
     m.save()
-    MaterialUnitConversion.objects.create(
-        variety=variety,
-        site_unit="米",
-        base_unit="kg",
-        theoretical_weight_per_site_unit=Decimal("22.64"),
-        is_active=True,
-    )
     return m
 
 

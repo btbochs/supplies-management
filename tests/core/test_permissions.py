@@ -13,7 +13,6 @@ from apps.core.models import (
     DrawingInfo,
     MaterialAlias,
     MaterialMaster,
-    MaterialUnitConversion,
     Project,
     StandardReference,
     Supplier,
@@ -40,7 +39,6 @@ BASIC_DATA_MODELS = [
 MATERIAL_MODELS = [
     MaterialMaster,
     MaterialAlias,
-    MaterialUnitConversion,
 ]
 
 
@@ -95,7 +93,7 @@ class TestInfoAdminPermissions:
 
     def test_cannot_manage_material_related(self):
         group = get_group(INFO_ADMIN_GROUP)
-        for model in [MaterialAlias, MaterialUnitConversion]:
+        for model in [MaterialAlias]:
             assert not has_perm(group, model, "add")
             assert not has_perm(group, model, "change")
 

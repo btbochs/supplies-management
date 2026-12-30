@@ -5,7 +5,6 @@ import pytest
 from apps.core.models import (
     DictMaterialTexture,
     MaterialMaster,
-    MaterialUnitConversion,
     MaterialVariety,
     StandardReference,
 )
@@ -36,12 +35,6 @@ def steel_pipe_kg(std_ref, texture_20):
         base_unit="千克",
         site_unit="米",
         default_theoretical_weight=Decimal("41.1700"),
-    )
-    MaterialUnitConversion.objects.create(
-        variety=variety,
-        site_unit="米",
-        base_unit="千克",
-        theoretical_weight_per_site_unit=Decimal("41.1700"),
     )
     return MaterialMaster.objects.create(variety=variety, material_texture=texture_20, standard_reference=std_ref)
 
@@ -74,12 +67,6 @@ class TestT5cUnitKg:
             base_unit="吨",
             site_unit="米",
             default_theoretical_weight=Decimal("22.6000"),
-        )
-        MaterialUnitConversion.objects.create(
-            variety=variety,
-            site_unit="米",
-            base_unit="吨",
-            theoretical_weight_per_site_unit=Decimal("22.6000"),
         )
         m = MaterialMaster.objects.create(variety=variety, material_texture=texture_20, standard_reference=std_ref)
         result = compute_conversion_hint(Decimal("100"), "米", m)

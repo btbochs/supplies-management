@@ -19,7 +19,6 @@ DELETE_PERMISSIONS: dict[str, list[str]] = {
     "MaterialVariety": [PLANNER],
     "MaterialAlias": [PLANNER],
     "MaterialVarietyAlias": [PLANNER],
-    "MaterialUnitConversion": [PLANNER],
     "DictMaterialTexture": [PLANNER],
     "DictPressureGrade": [PLANNER],
     "Supplier": [PLANNER],
@@ -47,7 +46,6 @@ REFERENCE_CHECKS: dict[str, list[tuple[str, str, str]]] = {
     "MaterialVariety": [
         ("core", "MaterialMaster", "variety"),
         ("core", "MaterialAlias", "variety"),
-        ("core", "MaterialUnitConversion", "variety"),
     ],
     "DictMaterialTexture": [
         ("core", "MaterialMaster", "material_texture"),
@@ -82,7 +80,6 @@ REFERENCE_CHECKS: dict[str, list[tuple[str, str, str]]] = {
         ("planning", "DemandPlanItem", "pressure_pipe_grade"),
     ],
     "MaterialAlias": [],
-    "MaterialUnitConversion": [],
 }
 
 
@@ -202,12 +199,6 @@ def _build_snapshot(obj: Model) -> dict:
         snapshot = {"standard_no": obj.standard_no, "standard_name": obj.standard_name}
     elif model_name == "MaterialAlias":
         snapshot = {"alias_name": obj.alias_name, "variety": str(obj.variety)}
-    elif model_name == "MaterialUnitConversion":
-        snapshot = {
-            "site_unit": obj.site_unit,
-            "base_unit": obj.base_unit,
-            "variety": str(obj.variety),
-        }
     elif model_name == "MaterialVariety":
         snapshot = {
             "variety_code": obj.variety_code,
