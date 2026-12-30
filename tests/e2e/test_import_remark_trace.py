@@ -29,7 +29,9 @@ def test_draft_shows_original_value_in_remark(
 
     from apps.core.models import DictMaterialTexture, MaterialMaster, MaterialUnitConversion, MaterialVariety
 
-    variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="kg")
+    variety = MaterialVariety.objects.create(
+        name="无缝钢管", spec_model="Φ159×6", base_unit="kg", default_theoretical_weight=Decimal("22.64")
+    )
     texture = DictMaterialTexture.objects.create(texture_name="20")
     mat = MaterialMaster(
         variety=variety,
@@ -39,7 +41,7 @@ def test_draft_shows_original_value_in_remark(
     )
     mat.save()
     MaterialUnitConversion.objects.create(
-        material=mat,
+        variety=variety,
         site_unit="米",
         base_unit="kg",
         theoretical_weight_per_site_unit=Decimal("22.64"),

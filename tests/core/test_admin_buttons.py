@@ -8,7 +8,7 @@ from django.test import Client
 
 pytestmark = pytest.mark.django_db
 
-MATERIAL_CHANGE_URL = "/admin/core/materialmaster/"
+MATERIAL_CHANGE_URL = "/admin/core/materialvariety/"
 IMPORT_URL = "/core/material/import/"
 EXPORT_URL = "/core/material/export/"
 
@@ -23,7 +23,6 @@ def _make_user(username: str, group_name: str) -> User:
 
 
 class TestAdminButtonVisibility:
-    @pytest.mark.skip(reason="后台页面按钮结构已变化，需要更新测试")
     def test_planner_sees_both_buttons(self):
         user = _make_user("btn_planner", "计划员")
         client = Client()
@@ -34,7 +33,6 @@ class TestAdminButtonVisibility:
         assert "导入物资编码" in content
         assert "导出物资编码" in content
 
-    @pytest.mark.skip(reason="后台页面按钮结构已变化，需要更新测试")
     def test_info_admin_sees_export_only(self):
         user = _make_user("btn_info", "信息管理员")
         client = Client()

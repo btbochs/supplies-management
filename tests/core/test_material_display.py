@@ -311,7 +311,6 @@ class TestDemandPlanCancelPage:
 class TestDemandPlanImportPreviewPage:
     """测试需求计划导入预览页显示物资完整信息。"""
 
-    @pytest.mark.skip(reason="import_demand_plan 服务需要更新以支持新模型结构")
     def test_import_preview_shows_material_fields(self, planner_user, project, drawing, material):
         import io
 
@@ -412,7 +411,6 @@ class TestProcurementPlanListPage:
 class TestProcurementPlanDetailPage:
     """测试采购计划详情页显示物资完整信息。"""
 
-    @pytest.mark.skip(reason="采购计划详情页模板需要更新以支持新模型结构")
     def test_plan_detail_shows_all_material_fields(
         self,
         planner_user,

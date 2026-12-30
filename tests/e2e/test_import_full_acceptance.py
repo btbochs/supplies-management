@@ -109,7 +109,9 @@ def _build_test_data(e2e_standard, e2e_project):
         StandardReference,
     )
 
-    v_main = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="kg")
+    v_main = MaterialVariety.objects.create(
+        name="无缝钢管", spec_model="Φ159×6", base_unit="kg", default_theoretical_weight=Decimal("22.64")
+    )
     t_main = DictMaterialTexture.objects.create(texture_name="20")
     mat_main = MaterialMaster(variety=v_main, material_texture=t_main, standard_reference=e2e_standard)
     mat_main.save()

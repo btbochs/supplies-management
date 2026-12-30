@@ -54,6 +54,15 @@ def _create_uploaded_file(content: bytes, name: str = "test.xlsx") -> SimpleUplo
     )
 
 
+def _format_errors(result: dict) -> str:
+    msgs = []
+    for sheet_name, sheet_data in result.get("sheets", {}).items():
+        for row in sheet_data.get("rows", []):
+            if row.get("status") == "error":
+                msgs.append(f"{sheet_name} 行{row.get('row_num')}: {row.get('errors')}")
+    return "种子数据验证失败：\n" + "\n".join(msgs)
+
+
 def _empty_sheets():
     return {
         "分类": [("category_code", "parent_code", "分类名称")],
@@ -114,8 +123,7 @@ class TestImportCategories:
         content = SEED_FILE.read_bytes()
         uploaded = _create_uploaded_file(content)
         result = validate_import_file(uploaded)
-        if result.get("has_errors"):
-            pytest.skip("种子数据文件存在验证错误，需要更新")
+        assert not result.get("has_errors"), _format_errors(result)
         confirm_import(result)
         assert DictCategory.objects.count() >= 1
         assert DictCategory.objects.filter(category_code="01").exists()
@@ -142,8 +150,7 @@ class TestImportStandards:
         content = SEED_FILE.read_bytes()
         uploaded = _create_uploaded_file(content)
         result = validate_import_file(uploaded)
-        if result.get("has_errors"):
-            pytest.skip("种子数据文件存在验证错误，需要更新")
+        assert not result.get("has_errors"), _format_errors(result)
         confirm_import(result)
         assert StandardReference.objects.count() >= 1
         assert (
@@ -172,8 +179,7 @@ class TestImportTextures:
         content = SEED_FILE.read_bytes()
         uploaded = _create_uploaded_file(content)
         result = validate_import_file(uploaded)
-        if result.get("has_errors"):
-            pytest.skip("种子数据文件存在验证错误，需要更新")
+        assert not result.get("has_errors"), _format_errors(result)
         confirm_import(result)
         assert DictMaterialTexture.objects.count() >= 1
 
@@ -195,8 +201,7 @@ class TestImportPressureGrades:
         content = SEED_FILE.read_bytes()
         uploaded = _create_uploaded_file(content)
         result = validate_import_file(uploaded)
-        if result.get("has_errors"):
-            pytest.skip("种子数据文件存在验证错误，需要更新")
+        assert not result.get("has_errors"), _format_errors(result)
         confirm_import(result)
 
     def test_pressure_grade_empty_system_rejected(self):
@@ -217,8 +222,7 @@ class TestImportVarieties:
         content = SEED_FILE.read_bytes()
         uploaded = _create_uploaded_file(content)
         result = validate_import_file(uploaded)
-        if result.get("has_errors"):
-            pytest.skip("种子数据文件存在验证错误，需要更新")
+        assert not result.get("has_errors"), _format_errors(result)
         confirm_import(result)
         assert MaterialVariety.objects.count() >= 1
         assert MaterialVariety.objects.filter(name="热轧带肋钢筋").exists()
@@ -229,8 +233,7 @@ class TestImportVarieties:
         content = SEED_FILE.read_bytes()
         uploaded = _create_uploaded_file(content)
         result = validate_import_file(uploaded)
-        if result.get("has_errors"):
-            pytest.skip("种子数据文件存在验证错误，需要更新")
+        assert not result.get("has_errors"), _format_errors(result)
         confirm_import(result)
         v = MaterialVariety.objects.filter(name="热轧带肋钢筋").first()
         assert v is not None
@@ -310,8 +313,7 @@ class TestImportConcreteMaterials:
         content = SEED_FILE.read_bytes()
         uploaded = _create_uploaded_file(content)
         result = validate_import_file(uploaded)
-        if result.get("has_errors"):
-            pytest.skip("种子数据文件存在验证错误，需要更新")
+        assert not result.get("has_errors"), _format_errors(result)
         confirm_import(result)
         assert MaterialMaster.objects.count() >= 1
 
@@ -441,8 +443,7 @@ class TestImportAliases:
         content = SEED_FILE.read_bytes()
         uploaded = _create_uploaded_file(content)
         result = validate_import_file(uploaded)
-        if result.get("has_errors"):
-            pytest.skip("种子数据文件存在验证错误，需要更新")
+        assert not result.get("has_errors"), _format_errors(result)
         confirm_import(result)
         assert MaterialVarietyAlias.objects.count() >= 1
 
@@ -464,8 +465,7 @@ class TestReimportSameFile:
         content = SEED_FILE.read_bytes()
         uploaded = _create_uploaded_file(content)
         result1 = validate_import_file(uploaded)
-        if result1.get("has_errors"):
-            pytest.skip("种子数据文件存在验证错误，需要更新")
+        assert not result1.get("has_errors"), _format_errors(result1)
         confirm_import(result1)
         count_before = MaterialMaster.objects.count()
         variety_count_before = MaterialVariety.objects.count()

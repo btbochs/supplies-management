@@ -95,7 +95,9 @@ def _upload(page, live_server, file_path):
 def material_with_conversion(e2e_standard):
     from apps.core.models import DictMaterialTexture, MaterialMaster, MaterialUnitConversion, MaterialVariety
 
-    variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="kg")
+    variety = MaterialVariety.objects.create(
+        name="无缝钢管", spec_model="Φ159×6", base_unit="kg", default_theoretical_weight=Decimal("22.64")
+    )
     texture = DictMaterialTexture.objects.create(texture_name="20")
     mat = MaterialMaster(variety=variety, material_texture=texture, standard_reference=e2e_standard)
     mat.save()
@@ -242,8 +244,10 @@ def test_select_candidate_shows_unit_hint(
     """需选择物资的行选了候选之后出现单位和提示。"""
     from apps.core.models import DictMaterialTexture, MaterialMaster, MaterialUnitConversion, MaterialVariety
 
-    variety = MaterialVariety.objects.get(name="无缝钢管", spec_model="Φ159×6")
-    texture = DictMaterialTexture.objects.get(texture_name="20")
+    variety = MaterialVariety.objects.create(
+        name="无缝钢管", spec_model="Φ159×6", base_unit="kg", default_theoretical_weight=Decimal("22.64")
+    )
+    texture = DictMaterialTexture.objects.create(texture_name="20")
     mat_old = MaterialMaster(variety=variety, material_texture=texture, standard_reference=e2e_standard)
     mat_old.save()
     MaterialUnitConversion.objects.create(
@@ -302,7 +306,9 @@ def test_unmatched_search_select_shows_unit_hint(
     """未匹配的行用搜索选了物资之后出现单位和提示。"""
     from apps.core.models import DictMaterialTexture, MaterialMaster, MaterialUnitConversion, MaterialVariety
 
-    variety = MaterialVariety.objects.create(name="特殊钢管", spec_model="Φ219×8", base_unit="kg")
+    variety = MaterialVariety.objects.create(
+        name="特殊钢管", spec_model="Φ219×8", base_unit="kg", default_theoretical_weight=Decimal("30.5")
+    )
     texture = DictMaterialTexture.objects.create(texture_name="30")
     mat = MaterialMaster(variety=variety, material_texture=texture, standard_reference=e2e_standard)
     mat.save()
@@ -357,8 +363,10 @@ def test_full_flow_qty_confirm(
     from apps.core.models import DictMaterialTexture, MaterialMaster, MaterialUnitConversion, MaterialVariety
     from apps.planning.models import DemandPlan
 
-    variety = MaterialVariety.objects.get(name="无缝钢管", spec_model="Φ159×6")
-    texture = DictMaterialTexture.objects.get(texture_name="20")
+    variety = MaterialVariety.objects.create(
+        name="无缝钢管", spec_model="Φ159×6", base_unit="kg", default_theoretical_weight=Decimal("22.64")
+    )
+    texture = DictMaterialTexture.objects.create(texture_name="20")
     mat = MaterialMaster(variety=variety, material_texture=texture, standard_reference=e2e_standard)
     mat.save()
     MaterialUnitConversion.objects.create(

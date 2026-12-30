@@ -84,7 +84,6 @@ def _export_varieties(wb: openpyxl.Workbook) -> None:
     ws = wb.create_sheet("品种规格")
     ws.append(
         [
-            "variety_code",
             "品名",
             "规格型号",
             "分类编码",
@@ -92,7 +91,6 @@ def _export_varieties(wb: openpyxl.Workbook) -> None:
             "现场单位",
             "理论重量(kg/现场单位)",
             "默认压力管道材料",
-            "状态",
             "备注",
         ]
     )
@@ -101,10 +99,8 @@ def _export_varieties(wb: openpyxl.Workbook) -> None:
         cat_code = v.category.category_code if v.category else None
         weight = float(v.default_theoretical_weight) if v.default_theoretical_weight is not None else None
         pressure_str = "是" if v.default_is_pressure_pipe else "否"
-        status_str = "启用" if v.status == MaterialStatus.ACTIVE else "停用"
         ws.append(
             [
-                v.variety_code,
                 v.name,
                 v.spec_model,
                 cat_code,
@@ -112,7 +108,6 @@ def _export_varieties(wb: openpyxl.Workbook) -> None:
                 v.site_unit,
                 weight,
                 pressure_str,
-                status_str,
                 v.remark or None,
             ]
         )
@@ -122,7 +117,6 @@ def _export_materials(wb: openpyxl.Workbook) -> None:
     ws = wb.create_sheet("具体物资")
     ws.append(
         [
-            "material_code",
             "品名",
             "规格型号",
             "材质",
@@ -131,6 +125,7 @@ def _export_materials(wb: openpyxl.Workbook) -> None:
             "理论重量覆盖",
             "状态",
             "备注",
+            "核对状态",
         ]
     )
 
@@ -149,7 +144,6 @@ def _export_materials(wb: openpyxl.Workbook) -> None:
         status_str = "启用" if m.status == MaterialStatus.ACTIVE else "停用"
         ws.append(
             [
-                m.material_code,
                 m.variety.name,
                 m.variety.spec_model,
                 texture,
@@ -158,6 +152,7 @@ def _export_materials(wb: openpyxl.Workbook) -> None:
                 weight,
                 status_str,
                 m.remark or None,
+                None,
             ]
         )
 

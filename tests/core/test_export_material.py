@@ -13,6 +13,7 @@ from apps.core.models import (
     DictCategory,
     DictMaterialTexture,
     MaterialMaster,
+    MaterialVariety,
     MaterialVarietyAlias,
     StandardReference,
 )
@@ -22,6 +23,15 @@ from apps.core.services.material import create_concrete_material, create_variety
 pytestmark = pytest.mark.django_db
 
 SEED_FILE = Path("docs/seed/物资编码种子数据.xlsx")
+
+
+def _format_errors(result: dict) -> str:
+    msgs = []
+    for sheet_name, sheet_data in result.get("sheets", {}).items():
+        for row in sheet_data.get("rows", []):
+            if row.get("status") == "error":
+                msgs.append(f"{sheet_name} 行{row.get('row_num')}: {row.get('errors')}")
+    return "种子数据验证失败：\n" + "\n".join(msgs)
 
 
 class TestExportMaterials:
@@ -35,7 +45,10 @@ class TestExportMaterials:
         )
         DictMaterialTexture.objects.create(texture_name="Q235")
         variety = create_variety(
-            name="测试物资", spec_model="Φ10", category=DictCategory.objects.get(category_code="01"), base_unit="kg"
+            name="测试物资",
+            spec_model="Φ10",
+            category=DictCategory.objects.get(category_code="01"),
+            base_unit="kg",
         )
         create_concrete_material(
             variety=variety,
@@ -52,7 +65,7 @@ class TestExportMaterials:
         assert "具体物资" in wb.sheetnames
         assert "现场别名" in wb.sheetnames
 
-    def test_export_material_code_column(self):
+    def test_export_concrete_material_columns(self):
         cat = DictCategory.objects.create(category_code="01", category_name="钢材")
         std = StandardReference.objects.create(
             standard_family_code="GB 9999",
@@ -62,30 +75,36 @@ class TestExportMaterials:
         )
         texture = DictMaterialTexture.objects.create(texture_name="Q235")
         variety = create_variety(name="测试物资", spec_model="Φ10", category=cat, base_unit="kg")
-        m = create_concrete_material(variety=variety, material_texture=texture, standard_reference=std)
+        create_concrete_material(variety=variety, material_texture=texture, standard_reference=std)
         excel_bytes = export_materials_to_excel()
         wb = openpyxl.load_workbook(BytesIO(excel_bytes), data_only=True)
         ws = wb["具体物资"]
         header = [cell.value for cell in ws[1]]
-        assert header[0] == "material_code"
-        assert header[1] == "品名"
+        assert header[0] == "品名"
+        assert header[1] == "规格型号"
         data_row = [cell.value for cell in ws[2]]
-        assert data_row[0] == m.material_code
+        assert data_row[0] == "测试物资"
 
     def test_export_variety_sheet(self):
-        cat = DictCategory.objects.create(category_code="01", category_name="钢材")
-        variety = create_variety(name="测试物资", spec_model="Φ10", category=cat, base_unit="kg", site_unit="米")
+        DictCategory.objects.create(category_code="01", category_name="钢材")
+        MaterialVariety.objects.create(
+            name="测试物资",
+            spec_model="Φ10",
+            category=DictCategory.objects.get(category_code="01"),
+            base_unit="kg",
+            site_unit="米",
+        )
         excel_bytes = export_materials_to_excel()
         wb = openpyxl.load_workbook(BytesIO(excel_bytes), data_only=True)
         ws = wb["品种规格"]
         header = [cell.value for cell in ws[1]]
-        assert "variety_code" in header
         assert "品名" in header
+        assert "规格型号" in header
         data_row = [cell.value for cell in ws[2]]
-        code_idx = header.index("variety_code")
         name_idx = header.index("品名")
-        assert data_row[code_idx] == variety.variety_code
+        spec_idx = header.index("规格型号")
         assert data_row[name_idx] == "测试物资"
+        assert data_row[spec_idx] == "Φ10"
 
     def test_export_texture_sheet(self):
         DictMaterialTexture.objects.create(texture_name="Q235")
@@ -121,8 +140,7 @@ class TestExportAndReimport:
         content = SEED_FILE.read_bytes()
         uploaded = SimpleUploadedFile("test.xlsx", content)
         result = validate_import_file(uploaded)
-        if result.get("has_errors"):
-            pytest.skip("种子数据文件存在验证错误，需要更新")
+        assert not result.get("has_errors"), _format_errors(result)
         confirm_import(result)
         count_before = MaterialMaster.objects.count()
         excel_bytes = export_materials_to_excel()
