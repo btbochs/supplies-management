@@ -60,18 +60,23 @@ def compute_conversion_hint(
         return {"suggested_qty": suggested, "hint": hint}
     from apps.core.services.material import get_theoretical_weight
 
-    if get_theoretical_weight(material) is None:
+    tw = get_theoretical_weight(material)
+    if tw is None:
         return None
     if norm_registered not in _WEIGHT_BASE_UNITS:
         return None
-    conv = material.variety.unit_conversions.filter(is_active=True).first()
-    if not conv:
+    site_unit = (material.variety.site_unit or "").strip()
+    conv = None
+    if not site_unit:
+        conv = material.variety.unit_conversions.filter(is_active=True).first()
+        if conv:
+            site_unit = conv.site_unit
+            tw = conv.theoretical_weight_per_site_unit
+    if not site_unit or normalize_unit(excel_unit) != normalize_unit(site_unit):
         return None
-    if normalize_unit(excel_unit) != normalize_unit(conv.site_unit):
-        return None
-    weight_kg = qty * conv.theoretical_weight_per_site_unit
+    weight_kg = qty * tw
     suggested = weight_kg.quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
-    hint = f"{qty} {excel_unit} × {conv.theoretical_weight_per_site_unit} 千克/{conv.site_unit}"
+    hint = f"{qty} {excel_unit} × {tw} 千克/{site_unit}"
     hint += f" ≈ {suggested} {registered}"
     return {"suggested_qty": suggested, "hint": hint}
 

@@ -601,29 +601,61 @@ def contract_material_search_api(request: HttpRequest) -> HttpResponse:
 
     from django.db.models import Q  # noqa: PLC0415
 
+    from apps.core.services.material import normalize_for_lineage
+
     keywords = q.split()
+    normalized_keywords = [normalize_for_lineage(kw) for kw in keywords]
     query = Q()
-    for kw in keywords:
-        query &= Q(variety__name__icontains=kw) | Q(variety__spec_model__icontains=kw) | Q(material_code__icontains=kw)
+    alias_matched_names: dict[int, str] = {}
+    for norm_kw in normalized_keywords:
+        keyword_filter = (
+            Q(variety__name__icontains=norm_kw)
+            | Q(variety__spec_model__icontains=norm_kw)
+            | Q(material_code__icontains=norm_kw)
+        )
+
+        from apps.core.models import MaterialVarietyAlias
+
+        for alias in MaterialVarietyAlias.objects.filter(is_active=True):
+            if norm_kw in normalize_for_lineage(alias.alias_name):
+                norm_alias_name = normalize_for_lineage(alias.name)
+                from apps.core.models import MaterialVariety
+
+                for v in MaterialVariety.objects.all():
+                    if normalize_for_lineage(v.name) == norm_alias_name:
+                        keyword_filter |= Q(variety_id=v.pk)
+                        alias_matched_names[v.pk] = alias.alias_name
+
+        query &= keyword_filter
 
     materials = (
         MaterialMaster.objects.filter(query, status="active")
-        .select_related("standard_reference", "variety", "material_texture")
+        .select_related("standard_reference", "variety", "material_texture", "pressure_grade")
+        .distinct()
         .order_by("material_code")[:50]
     )
 
     results = []
     for m in materials:
-        std_text = f" {m.standard_reference.standard_no}" if m.standard_reference else ""
+        std_text = m.standard_reference.standard_no if m.standard_reference else ""
+        alias_hint = ""
+        if m.variety_id in alias_matched_names:
+            alias_hint = f"别名：{alias_matched_names[m.variety_id]}"
         results.append(
             {
                 "id": m.pk,
+                "code": m.material_code,
                 "material_code": m.material_code,
                 "name": m.variety.name,
+                "spec": m.variety.spec_model,
                 "spec_model": m.variety.spec_model,
+                "texture": m.material_texture.texture_name if m.material_texture else "",
                 "material_texture": m.material_texture.texture_name if m.material_texture else "",
+                "pressure": m.pressure_grade.grade_name if m.pressure_grade else "",
+                "standard": std_text,
                 "standard_no": std_text,
                 "unit": m.variety.base_unit,
+                "alias_hint": alias_hint,
             }
         )
     return JsonResponse({"results": results})

@@ -569,7 +569,8 @@ def _material_to_dict(m: MaterialMaster) -> dict[str, Any]:
         "base_unit": m.variety.base_unit,
         "registered_unit": m.variety.base_unit,
         "has_conversion": bool(
-            get_theoretical_weight(m) and m.variety.unit_conversions.filter(is_active=True).exists()
+            get_theoretical_weight(m)
+            and ((m.variety.site_unit or "").strip() or m.variety.unit_conversions.filter(is_active=True).exists())
         ),
     }
 

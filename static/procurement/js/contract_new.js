@@ -558,9 +558,9 @@
             data.results.forEach(function (m) {
               var div = document.createElement("div");
               div.className = "search-item";
-              div.textContent = formatMaterialDisplay({ code: m.material_code, name: m.name, spec: m.spec_model, texture: m.material_texture, standard: m.standard_no });
+              div.textContent = formatMaterialDisplay({ code: m.material_code, name: m.name, spec: m.spec_model, texture: m.material_texture, pressure: m.pressure, standard: m.standard_no });
               div.addEventListener("click", function () {
-                item.materialText = formatMaterialDisplay({ code: m.material_code, name: m.name, spec: m.spec_model, texture: m.material_texture, standard: m.standard_no });
+                item.materialText = formatMaterialDisplay({ code: m.material_code, name: m.name, spec: m.spec_model, texture: m.material_texture, pressure: m.pressure, standard: m.standard_no });
                 item.materialId = String(m.id);
                 item.unit = m.unit;
                 searchInput.value = item.materialText;

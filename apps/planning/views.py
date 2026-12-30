@@ -707,7 +707,8 @@ def material_search_api(request):
 
     支持多关键词（空格分隔，AND 逻辑）。
     支持 Φ/φ/Ø、×/x/* 等价匹配。
-    只返回启用状态的物资，最多 20 条。
+    只返回启用状态的物资，最多 50 条。
+    匹配到别名时在结果中增加 alias_hint 字段。
     """
     query = request.GET.get("q", "").strip()
     if not query:
@@ -721,6 +722,7 @@ def material_search_api(request):
     )
 
     q_filter = Q()
+    alias_matched_names: dict[int, str] = {}
     for norm_kw in normalized_keywords:
         keyword_filter = (
             Q(variety__name__icontains=norm_kw)
@@ -730,6 +732,27 @@ def material_search_api(request):
             | Q(standard_reference__standard_no__icontains=norm_kw)
         )
 
+        from apps.core.models import MaterialVarietyAlias
+
+        alias_qs = MaterialVarietyAlias.objects.filter(is_active=True)
+        matched_aliases = []
+        for alias in alias_qs:
+            if norm_kw in normalize_for_lineage(alias.alias_name):
+                matched_aliases.append(alias)
+        if matched_aliases:
+            alias_variety_names = {normalize_for_lineage(a.name) for a in matched_aliases}
+            variety_ids = []
+            from apps.core.models import MaterialVariety
+
+            for v in MaterialVariety.objects.all():
+                norm_v_name = normalize_for_lineage(v.name)
+                if norm_v_name in alias_variety_names:
+                    variety_ids.append(v.pk)
+                    for a in matched_aliases:
+                        if normalize_for_lineage(a.name) == norm_v_name:
+                            alias_matched_names[v.pk] = a.alias_name
+            keyword_filter |= Q(variety_id__in=variety_ids)
+
         alias_material_ids = MaterialAlias.objects.filter(alias_name__icontains=norm_kw).values_list(
             "variety_id", flat=True
         )
@@ -737,10 +760,13 @@ def material_search_api(request):
 
         q_filter &= keyword_filter
 
-    materials = materials.filter(q_filter)[:50]
+    materials = materials.filter(q_filter).distinct()[:50]
 
     results = []
     for m in materials:
+        alias_hint = ""
+        if m.variety_id in alias_matched_names:
+            alias_hint = f"别名：{alias_matched_names[m.variety_id]}"
         results.append(
             {
                 "id": m.id,
@@ -752,6 +778,7 @@ def material_search_api(request):
                 "standard": m.standard_reference.standard_no if m.standard_reference else "",
                 "unit": m.variety.base_unit,
                 "siteUnit": m.variety.site_unit or "",
+                "alias_hint": alias_hint,
             }
         )
 
