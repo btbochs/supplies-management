@@ -145,10 +145,17 @@ class MaterialVarietyAdmin(DeleteWithReasonMixin, DeactivateMixin, admin.ModelAd
 
     def changelist_view(self, request, extra_context=None):
         extra_context = extra_context or {}
-        groups = request.user.groups.values_list("name", flat=True)
-        extra_context["show_import_button"] = "计划员" in groups
-        extra_context["show_export_button"] = "计划员" in groups or "信息管理员" in groups
+        extra_context.update(_material_changelist_context(request))
         return super().changelist_view(request, extra_context=extra_context)
+
+
+def _material_changelist_context(request):
+    groups = request.user.groups.values_list("name", flat=True)
+    is_superuser = request.user.is_superuser
+    return {
+        "show_import_button": is_superuser or "计划员" in groups,
+        "show_export_button": is_superuser or "计划员" in groups or "信息管理员" in groups,
+    }
 
 
 @admin.register(MaterialMaster)
@@ -163,11 +170,17 @@ class MaterialMasterAdmin(DeleteWithReasonMixin, admin.ModelAdmin):
         "variety__aliases__alias_name",
     )
     readonly_fields = ("material_code", "lineage_group_id")
+    change_list_template = "admin/core/materialmaster/change_list.html"
     actions = ["delete_with_reason_action"]
 
     def get_search_results(self, request, queryset, search_term):
         queryset, use_distinct = super().get_search_results(request, queryset, search_term)
         return queryset.distinct(), use_distinct
+
+    def changelist_view(self, request, extra_context=None):
+        extra_context = extra_context or {}
+        extra_context.update(_material_changelist_context(request))
+        return super().changelist_view(request, extra_context=extra_context)
 
 
 @admin.register(MaterialAlias)
@@ -199,12 +212,29 @@ class SupplierAdmin(DeleteWithReasonMixin, admin.ModelAdmin):
     list_display = ("supplier_name", "status", "contact_person", "contact_phone")
     list_filter = ("status",)
     search_fields = ("supplier_name", "credit_code", "contact_person")
+    change_list_template = "admin/core/supplier/change_list.html"
     actions = ["deactivate_selected", "delete_with_reason_action"]
 
     @admin.action(description="停用所选", permissions=["change"])
     def deactivate_selected(self, request, queryset):
         updated = queryset.update(status="disabled")
         self.message_user(request, f"已停用 {updated} 个供应商。", messages.SUCCESS)
+
+    def changelist_view(self, request, extra_context=None):
+        extra_context = extra_context or {}
+        extra_context.update(_supplier_changelist_context(request))
+        return super().changelist_view(request, extra_context=extra_context)
+
+
+def _supplier_changelist_context(request):
+    groups = request.user.groups.values_list("name", flat=True)
+    is_superuser = request.user.is_superuser
+    can_import = is_superuser or "计划员" in groups or "信息管理员" in groups
+    can_export = is_superuser or "计划员" in groups or "信息管理员" in groups or "部门主管" in groups
+    return {
+        "show_supplier_import_button": can_import,
+        "show_supplier_export_button": can_export,
+    }
 
 
 @admin.register(DrawingInfo)

@@ -1,0 +1,27 @@
+{% extends "core/base.html" %}
+
+{% block title %}供应商导入结果{% endblock %}
+
+{% block content %}
+<h1>供应商导入结果</h1>
+
+{% if error %}
+<div class="error-list">
+    <p><strong>导入失败：</strong>{{ error }}</p>
+</div>
+<a href="{% url 'supplier_import_upload' %}" class="btn btn-secondary">重新上传</a>
+{% elif success %}
+<div class="summary">
+    <h2>导入成功！</h2>
+    <div class="sheet-section">
+        <span class="summary-item status-new">新增: {{ stats.new }}</span>
+        <span class="summary-item status-existing">已存在（跳过）: {{ skipped_count }}</span>
+        {% if update_count %}
+        <span class="summary-item status-diff">已更新: {{ update_count }}</span>
+        {% endif %}
+    </div>
+</div>
+<a href="{% url 'admin:core_supplier_changelist' %}" class="btn btn-success">查看供应商列表</a>
+<a href="{% url 'supplier_import_upload' %}" class="btn btn-secondary">继续导入</a>
+{% endif %}
+{% endblock %}

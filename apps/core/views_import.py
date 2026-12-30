@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
@@ -15,11 +16,19 @@ from apps.core.services.import_material import (
     confirm_import,
     validate_import_file,
 )
+from apps.core.services.import_supplier import (
+    SupplierImportValidationError,
+    compute_supplier_stats,
+    confirm_supplier_import,
+    deserialize_supplier_result,
+    serialize_supplier_result,
+    validate_supplier_file,
+)
 
 
 class PlannerRequiredMixin(UserPassesTestMixin):
     def test_func(self):
-        return self.request.user.groups.filter(name="计划员").exists()
+        return self.request.user.is_superuser or self.request.user.groups.filter(name="计划员").exists()
 
     def handle_no_permission(self):
         return render(self.request, "core/permission_denied.html", {"required_role": "计划员"})
@@ -43,7 +52,8 @@ class MaterialImportUploadView(LoginRequiredMixin, PlannerRequiredMixin, View):
             return render(request, "core/material_import_upload.html", {"form": form})
 
         request.session["import_validation"] = json.dumps(_serialize_result(result))
-        return render(request, "core/material_import_preview.html", {"result": result})
+        stats = _compute_stats(result)
+        return render(request, "core/material_import_preview.html", {"result": result, "stats": stats})
 
 
 class MaterialImportConfirmView(LoginRequiredMixin, PlannerRequiredMixin, View):
@@ -133,3 +143,88 @@ def _compute_stats(result: dict) -> dict:
                 counts[status] += 1
         stats[sheet_name] = counts
     return stats
+
+
+class SupplierImportAllowedMixin(UserPassesTestMixin):
+    def test_func(self):
+        return (
+            self.request.user.is_superuser
+            or self.request.user.groups.filter(name__in=["计划员", "信息管理员"]).exists()
+        )
+
+    def handle_no_permission(self):
+        from django.shortcuts import render
+
+        return render(self.request, "core/permission_denied.html", {"required_role": "计划员或信息管理员"})
+
+
+class SupplierImportUploadView(LoginRequiredMixin, SupplierImportAllowedMixin, View):
+    def get(self, request: HttpRequest) -> HttpResponse:
+        form = ImportUploadForm()
+        return render(request, "core/supplier_import_upload.html", {"form": form})
+
+    def post(self, request: HttpRequest) -> HttpResponse:
+        form = ImportUploadForm(request.POST, request.FILES)
+        if not form.is_valid():
+            return render(request, "core/supplier_import_upload.html", {"form": form})
+
+        uploaded = request.FILES["file"]
+        try:
+            result = validate_supplier_file(uploaded)
+        except SupplierImportValidationError as e:
+            form.add_error("file", str(e))
+            return render(request, "core/supplier_import_upload.html", {"form": form})
+
+        serialized = serialize_supplier_result(result)
+        request.session["supplier_import_validation"] = json.dumps(serialized)
+        stats = compute_supplier_stats(result)
+        new_rows = [r for r in result["rows"] if r["status"] == "new"]
+        existing_rows = [r for r in result["rows"] if r["status"] == "existing"]
+        error_rows = [r for r in result["rows"] if r["status"] == "error"]
+        return render(
+            request,
+            "core/supplier_import_preview.html",
+            {
+                "result": result,
+                "stats": stats,
+                "new_rows": new_rows,
+                "existing_rows": existing_rows,
+                "error_rows": error_rows,
+            },
+        )
+
+
+class SupplierImportConfirmView(LoginRequiredMixin, SupplierImportAllowedMixin, View):
+    def post(self, request: HttpRequest) -> HttpResponse:
+        validation_json = request.session.get("supplier_import_validation")
+        if not validation_json:
+            return redirect("supplier_import_upload")
+
+        result = json.loads(validation_json)
+        result = deserialize_supplier_result(result)
+
+        update_pks = set()
+        for key in request.POST:
+            if key.startswith("update_"):
+                with contextlib.suppress(ValueError, IndexError):
+                    update_pks.add(int(key.split("_", 1)[1]))
+
+        try:
+            confirm_supplier_import(result, update_pks)
+        except SupplierImportValidationError as e:
+            return render(request, "core/supplier_import_result.html", {"error": str(e)})
+        finally:
+            del request.session["supplier_import_validation"]
+
+        stats = compute_supplier_stats(result)
+        skipped_count = stats["existing"] - len(update_pks)
+        return render(
+            request,
+            "core/supplier_import_result.html",
+            {
+                "success": True,
+                "stats": stats,
+                "update_count": len(update_pks),
+                "skipped_count": skipped_count,
+            },
+        )

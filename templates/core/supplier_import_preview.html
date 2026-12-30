@@ -1,0 +1,144 @@
+{% extends "core/base.html" %}
+
+{% block title %}供应商导入预览{% endblock %}
+
+{% block content %}
+<h1>供应商导入预览</h1>
+
+<div class="summary">
+    <h2>校验结果汇总</h2>
+    <div class="sheet-section">
+        <span class="summary-item status-new">新增: {{ stats.new }}</span>
+        <span class="summary-item status-existing">已存在: {{ stats.existing }}</span>
+        <span class="summary-item status-error">错误: {{ stats.error }}</span>
+    </div>
+</div>
+
+{% if result.has_errors %}
+<div class="error-list">
+    <p><strong>存在错误，无法导入。</strong>请修正以下问题后重新上传：</p>
+</div>
+{% endif %}
+
+<form method="post" action="{% url 'supplier_import_confirm' %}">
+    {% csrf_token %}
+
+    {% if new_rows %}
+    <div class="sheet-section">
+        <h2>新增（{{ new_rows|length }} 条）</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>行号</th>
+                    <th>供应商名称</th>
+                    <th>统一社会信用代码</th>
+                    <th>联系人</th>
+                    <th>联系电话</th>
+                    <th>状态</th>
+                    <th>备注</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in new_rows %}
+                <tr class="status-new">
+                    <td>{{ row.row_num }}</td>
+                    <td>{{ row.data.supplier_name }}</td>
+                    <td>{{ row.data.credit_code }}</td>
+                    <td>{{ row.data.contact_person }}</td>
+                    <td>{{ row.data.contact_phone }}</td>
+                    <td>{{ row.data.status }}</td>
+                    <td>{{ row.data.remark }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+
+    {% if existing_rows %}
+    <div class="sheet-section">
+        <h2>已存在（{{ existing_rows|length }} 条）</h2>
+        <p>默认跳过。勾选后将用文件中的非空字段覆盖数据库原值。</p>
+        <table>
+            <thead>
+                <tr>
+                    <th>勾选更新</th>
+                    <th>行号</th>
+                    <th>供应商名称</th>
+                    <th>字段</th>
+                    <th>数据库原值</th>
+                    <th>文件值</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in existing_rows %}
+                <tr class="status-existing">
+                    <td><input type="checkbox" name="update_{{ row.existing_supplier_pk }}" value="1"></td>
+                    <td>{{ row.row_num }}</td>
+                    <td>{{ row.data.supplier_name }}</td>
+                    <td>
+                        {% for field, file_val in row.data.items %}
+                            {% if field != "supplier_name" and field != "status_value" and file_val %}
+                            <div>{{ field }}</div>
+                            {% endif %}
+                        {% endfor %}
+                    </td>
+                    <td>
+                        {% if row.existing_data %}
+                            {% for field, db_val in row.existing_data.items %}
+                                {% if field != "supplier_name" and db_val %}
+                                <div>{{ db_val }}</div>
+                                {% endif %}
+                            {% endfor %}
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% for field, file_val in row.data.items %}
+                            {% if field != "supplier_name" and field != "status_value" and file_val %}
+                            <div>{{ file_val }}</div>
+                            {% endif %}
+                        {% endfor %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+
+    {% if error_rows %}
+    <div class="sheet-section">
+        <h2>错误（{{ error_rows|length }} 条）</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>行号</th>
+                    <th>供应商名称</th>
+                    <th>错误</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in error_rows %}
+                <tr class="status-error">
+                    <td>{{ row.row_num }}</td>
+                    <td>{{ row.data.supplier_name }}</td>
+                    <td>
+                        {% for error in row.errors %}
+                        <div>{{ error }}</div>
+                        {% endfor %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+
+    {% if not result.has_errors %}
+    <button type="submit" class="btn btn-success">确认导入</button>
+    <a href="{% url 'supplier_import_upload' %}" class="btn btn-secondary">重新上传</a>
+    {% else %}
+    <a href="{% url 'supplier_import_upload' %}" class="btn btn-secondary">重新上传</a>
+    {% endif %}
+</form>
+{% endblock %}
