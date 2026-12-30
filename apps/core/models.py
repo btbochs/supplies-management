@@ -403,6 +403,26 @@ class MaterialMaster(models.Model):
             or old.standard_reference_id != self.standard_reference_id
         )
 
+    @property
+    def name(self) -> str:
+        return self.variety.name if self.variety_id else ""
+
+    @property
+    def spec_model(self) -> str:
+        return self.variety.spec_model if self.variety_id else ""
+
+    @property
+    def category(self):
+        return self.variety.category if self.variety_id else None
+
+    @property
+    def base_unit(self) -> str:
+        return self.variety.base_unit if self.variety_id else ""
+
+    @property
+    def site_unit(self) -> str:
+        return self.variety.site_unit if self.variety_id else ""
+
 
 class MaterialAlias(models.Model):
     variety = models.ForeignKey(

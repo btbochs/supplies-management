@@ -607,7 +607,7 @@ def contract_material_search_api(request: HttpRequest) -> HttpResponse:
         query &= Q(variety__name__icontains=kw) | Q(variety__spec_model__icontains=kw) | Q(material_code__icontains=kw)
 
     materials = (
-        MaterialMaster.objects.filter(query, is_active=True)
+        MaterialMaster.objects.filter(query, status="active")
         .select_related("standard_reference", "variety", "material_texture")
         .order_by("material_code")[:50]
     )

@@ -1060,13 +1060,15 @@ def import_preview(request, staging_id):
             if sel_pk:
                 unmatched_pks.append(sel_pk)
     if unmatched_pks:
-        for m in MaterialMaster.objects.filter(pk__in=unmatched_pks).select_related("standard_reference"):
+        for m in MaterialMaster.objects.filter(pk__in=unmatched_pks).select_related(
+            "variety", "material_texture", "standard_reference"
+        ):
             saved_materials[m.pk] = {
                 "pk": m.pk,
                 "material_code": m.material_code,
-                "name": m.name,
-                "spec_model": m.spec_model,
-                "material_texture": m.material_texture,
+                "name": m.variety.name,
+                "spec_model": m.variety.spec_model,
+                "material_texture": m.material_texture.texture_name if m.material_texture else "",
                 "standard_no": m.standard_reference.standard_no if m.standard_reference else "",
             }
 
