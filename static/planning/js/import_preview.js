@@ -22,6 +22,9 @@ function computeRowStatus(rd) {
     if (rd.matchStatus === 'unmatched') {
         if (!rd.hasSelection) return 'unmatched';
     }
+    if (rd.matchStatus === 'will_generate') {
+        if (!rd.hasSelection && !rd.genConfirmed) return 'will_generate';
+    }
     if (rd.needsQtyConfirm && !rd.qtyFilled) return 'needs_qty_confirm';
     if (rd.needsQtyFix && !rd.qtyFixFilled) return 'needs_qty_fix';
     if (rd.needsDateFix && !rd.dateFilled) return 'needs_date_fix';
@@ -30,12 +33,13 @@ function computeRowStatus(rd) {
 }
 
 function computeSummary(rowStatuses, rowWarningFlags) {
-    var r = { total: rowStatuses.length, matched: 0, needsSelection: 0, unmatched: 0, errors: 0, warnings: 0, excluded: 0, needsQtyConfirm: 0, needsFix: 0 };
+    var r = { total: rowStatuses.length, matched: 0, needsSelection: 0, unmatched: 0, willGenerate: 0, errors: 0, warnings: 0, excluded: 0, needsQtyConfirm: 0, needsFix: 0 };
     for (var i = 0; i < rowStatuses.length; i++) {
         var s = rowStatuses[i];
         if (s === 'processed') r.matched++;
         else if (s === 'needs_selection') r.needsSelection++;
         else if (s === 'unmatched') r.unmatched++;
+        else if (s === 'will_generate') r.willGenerate++;
         else if (s === 'error') r.errors++;
         else if (s === 'excluded') r.excluded++;
         else if (s === 'needs_qty_confirm') r.needsQtyConfirm++;
@@ -59,6 +63,9 @@ function canConfirm(summary, opts) {
     }
     if (summary.unmatched > 0) {
         return { ok: false, message: '还有 ' + summary.unmatched + ' 行未匹配物资，请选择或排除' };
+    }
+    if (summary.willGenerate > 0) {
+        return { ok: false, message: '还有 ' + summary.willGenerate + ' 行将生成新物资，请勾选"确认生成"或排除' };
     }
     if (summary.errors > 0) {
         return { ok: false, message: '有 ' + summary.errors + ' 行错误，请排除后再确认' };
@@ -131,7 +138,9 @@ function getRowData(tr) {
             if (gradeSelect && gradeSelect.value !== '') ppFixFilled = true;
         }
     }
-    return { matchStatus: ms, hasErrors: he, hasWarnings: hw, isExcluded: ex, hasSelection: hs, hasUnitSelection: hus, needsQtyConfirm: needsQtyConfirm, qtyFilled: qtyFilled, needsDateFix: needsDateFix, dateFilled: dateFilled, needsQtyFix: needsQtyFix, qtyFixFilled: qtyFixFilled, needsPpFix: needsPpFix, ppFixFilled: ppFixFilled, excelRow: er };
+    var genCb = tr.querySelector('.gen-confirm-checkbox');
+    var genConfirmed = genCb ? genCb.checked : false;
+    return { matchStatus: ms, hasErrors: he, hasWarnings: hw, isExcluded: ex, hasSelection: hs, hasUnitSelection: hus, needsQtyConfirm: needsQtyConfirm, qtyFilled: qtyFilled, needsDateFix: needsDateFix, dateFilled: dateFilled, needsQtyFix: needsQtyFix, qtyFixFilled: qtyFixFilled, needsPpFix: needsPpFix, ppFixFilled: ppFixFilled, genConfirmed: genConfirmed, excelRow: er };
 }
 
 function refreshRowVisuals(tr) {
@@ -144,6 +153,7 @@ function refreshRowVisuals(tr) {
         if (status === 'processed') { badge.classList.add('bg-success'); badge.textContent = '已处理'; }
         else if (status === 'needs_selection') { badge.classList.add('bg-warning', 'text-dark'); badge.textContent = '需选择'; }
         else if (status === 'unmatched') { badge.classList.add('bg-danger'); badge.textContent = '未匹配'; }
+        else if (status === 'will_generate') { badge.classList.add('bg-info', 'text-dark'); badge.textContent = '将生成'; }
         else if (status === 'error') { badge.classList.add('bg-danger'); badge.textContent = '错误'; }
         else if (status === 'excluded') { badge.classList.add('bg-dark'); badge.textContent = '已排除'; }
         else if (status === 'needs_qty_confirm') { badge.classList.add('bg-warning', 'text-dark'); badge.textContent = '需确认数量'; }
@@ -152,7 +162,7 @@ function refreshRowVisuals(tr) {
     tr.classList.remove('row-needs-action', 'row-error', 'row-excluded', 'table-warning', 'table-danger');
     tr.style.removeProperty('opacity');
     if (status === 'error' || status === 'unmatched') tr.classList.add('row-error');
-    else if (status === 'needs_selection' || status === 'needs_qty_confirm' || status === 'needs_date_fix' || status === 'needs_qty_fix' || status === 'needs_pp_fix') tr.classList.add('row-needs-action');
+    else if (status === 'needs_selection' || status === 'will_generate' || status === 'needs_qty_confirm' || status === 'needs_date_fix' || status === 'needs_qty_fix' || status === 'needs_pp_fix') tr.classList.add('row-needs-action');
     else if (status === 'excluded') tr.classList.add('row-excluded');
 }
 
@@ -161,6 +171,7 @@ function updateSummary(summary, doc) {
     var pairs = [
         ['cnt-total', summary.total], ['cnt-matched', summary.matched],
         ['cnt-needs-selection', summary.needsSelection], ['cnt-unmatched', summary.unmatched],
+        ['cnt-will-generate', summary.willGenerate],
         ['cnt-errors', summary.errors], ['cnt-warnings', summary.warnings],
         ['cnt-excluded', summary.excluded], ['cnt-needs-qty-confirm', summary.needsQtyConfirm],
         ['cnt-needs-fix', summary.needsFix],
@@ -300,6 +311,59 @@ function clearUnmatchedSelection(row, doc) {
     if (rtEl) rtEl.innerHTML = '';
     var tr = doc.getElementById('row-' + row);
     if (tr) { refreshRowVisuals(tr); updateConfirmButton(doc); }
+}
+
+function applyGeneratedToRow(row, material, doc) {
+    doc = doc || document;
+    var tr = doc.getElementById('row-' + row);
+    if (!tr) return;
+    var ms = tr.getAttribute('data-match-status');
+    if (ms === 'unmatched') {
+        applyUnmatchedSelection(row, material, doc);
+        return;
+    }
+    if (ms === 'needs_selection') {
+        var sel = tr.querySelector('.needs-selection');
+        if (sel) {
+            var opt = doc.createElement('option');
+            opt.value = material.id;
+            opt.textContent = material.display || formatMaterialDisplay(material);
+            opt.selected = true;
+            sel.appendChild(opt);
+            sel.value = String(material.id);
+        }
+        refreshRowVisuals(tr);
+        updateConfirmButton(doc);
+        onMaterialSelected(tr, material.id, doc);
+        return;
+    }
+    if (ms === 'will_generate') {
+        var container = tr.querySelector('.will-generate-container');
+        var hidden = tr.querySelector('.gen-selection-input');
+        if (hidden) hidden.value = material.id;
+        var cb = tr.querySelector('.gen-confirm-checkbox');
+        if (cb) cb.checked = false;
+        var confirmArea = container ? container.querySelector('.gen-confirm-area') : null;
+        var selectedArea = container ? container.querySelector('.gen-selected-area') : null;
+        var display = container ? container.querySelector('.gen-selected-display') : null;
+        if (confirmArea) confirmArea.style.display = 'none';
+        if (selectedArea) selectedArea.style.display = '';
+        if (display) display.textContent = (material.display || formatMaterialDisplay(material)) + '（已生成并选中）';
+        refreshRowVisuals(tr);
+        updateConfirmButton(doc);
+        onMaterialSelected(tr, material.id, doc);
+    }
+}
+
+function openGenerateForRow(row, doc) {
+    doc = doc || document;
+    if (typeof window.MaterialGenerate === 'undefined' || !window.MaterialGenerate.open) {
+        showError('生成弹窗不可用，请刷新页面或联系管理员', doc);
+        return;
+    }
+    window.MaterialGenerate.open({
+        onSelected: function (material) { applyGeneratedToRow(row, material, doc); }
+    });
 }
 
 function fetchSearchResults(query, callback) {
@@ -559,6 +623,33 @@ function initImportPreview(doc) {
         btn.addEventListener('click', function () { clearUnmatchedSelection(btn.getAttribute('data-row'), doc); });
     });
 
+    // T5d 第 7 条：将生成新物资的行——确认生成勾选、全部确认生成、从品种生成弹窗
+    doc.querySelectorAll('.gen-confirm-checkbox').forEach(function (cb) {
+        cb.addEventListener('change', function () {
+            var tr = cb.closest('.import-row');
+            if (tr) { refreshRowVisuals(tr); updateConfirmButton(doc); }
+        });
+    });
+
+    var confirmAllGenBtn = doc.getElementById('confirm-all-generate-btn');
+    if (confirmAllGenBtn) {
+        confirmAllGenBtn.addEventListener('click', function () {
+            doc.querySelectorAll('.gen-confirm-checkbox').forEach(function (cb) {
+                var tr = cb.closest('.import-row');
+                var excluded = tr && tr.querySelector('.exclude-checkbox');
+                if (excluded && excluded.checked) return;
+                cb.checked = true;
+            });
+            refreshAll(doc);
+        });
+    }
+
+    doc.querySelectorAll('.open-generate-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            openGenerateForRow(btn.getAttribute('data-row'), doc);
+        });
+    });
+
     doc.querySelectorAll('.unmatched-search-input').forEach(function (input) {
         var debouncedSearch = ipDebounce(function (query) {
             if (!query || query.trim().length === 0) { hideSearchDropdown(); return; }
@@ -650,6 +741,8 @@ if (typeof module !== 'undefined' && module.exports) {
         refreshAll: refreshAll,
         applyUnmatchedSelection: applyUnmatchedSelection,
         clearUnmatchedSelection: clearUnmatchedSelection,
+        applyGeneratedToRow: applyGeneratedToRow,
+        openGenerateForRow: openGenerateForRow,
         showSearchDropdown: showSearchDropdown,
         hideSearchDropdown: hideSearchDropdown,
         showError: showError,
@@ -670,6 +763,8 @@ if (typeof window !== 'undefined') {
         initImportPreview: initImportPreview,
         applyUnmatchedSelection: applyUnmatchedSelection,
         clearUnmatchedSelection: clearUnmatchedSelection,
+        applyGeneratedToRow: applyGeneratedToRow,
+        openGenerateForRow: openGenerateForRow,
         showSearchDropdown: showSearchDropdown,
         hideSearchDropdown: hideSearchDropdown,
         showError: showError,

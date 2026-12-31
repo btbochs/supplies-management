@@ -18,6 +18,14 @@ DEPARTMENT_MANAGER = "部门主管"
 
 ROLE_NAMES = [PLANNER, INFO_ADMIN, KEEPER, DEPARTMENT_MANAGER]
 
+
+def can_generate_material(user) -> bool:
+    """T5d 第 6 条：只有计划员、信息管理员、超级用户可以从品种生成具体物资。"""
+    if getattr(user, "is_superuser", False):
+        return True
+    return user.groups.filter(name__in=[PLANNER, INFO_ADMIN]).exists()
+
+
 BASIC_MODEL_NAMES = [
     "Project",
     "Team",

@@ -500,6 +500,38 @@
     recalcAll();
   }
 
+  function canGenerateMaterial() {
+    return !!(window.MATERIAL_GENERATE_CONFIG && window.MATERIAL_GENERATE_CONFIG.canGenerate);
+  }
+
+  function appendGenerateEntry(resultsDiv, onGenerate) {
+    if (!canGenerateMaterial()) return;
+    var gen = document.createElement("div");
+    gen.className = "search-item search-generate-entry";
+    gen.textContent = "＋ 从品种生成新物资…";
+    gen.style.color = "#1a5490";
+    gen.style.borderTop = "1px solid #ddd";
+    gen.style.background = "#f8fbff";
+    gen.addEventListener("click", function () { onGenerate(); });
+    resultsDiv.appendChild(gen);
+  }
+
+  function openGenerateForNoPlanRow(item, tr, searchInput, resultsDiv) {
+    if (typeof window.MaterialGenerate === "undefined") return;
+    resultsDiv.style.display = "none";
+    window.MaterialGenerate.open({
+      onSelected: function (m) {
+        item.materialText = m.display;
+        item.materialId = String(m.id);
+        item.unit = m.unit;
+        searchInput.value = m.display;
+        var unitCell = tr.querySelector(".unit-cell");
+        if (unitCell) unitCell.textContent = m.unit;
+        resultsDiv.style.display = "none";
+      }
+    });
+  }
+
   function renderNoPlanItemRow(item) {
     var tbody = document.getElementById("contractItemsBody");
     if (!tbody) return;
@@ -559,6 +591,9 @@
               emptyDiv.className = "search-empty-msg";
               emptyDiv.textContent = "没有找到匹配的物资";
               resultsDiv.appendChild(emptyDiv);
+              appendGenerateEntry(resultsDiv, function () {
+                openGenerateForNoPlanRow(item, tr, searchInput, resultsDiv);
+              });
               // 必须显式设为 block：.material-search-results 在 CSS 里是 display:none，
               // 只清行内样式（= ""）在浏览器里仍然是隐藏的
               resultsDiv.style.display = "block";
@@ -577,6 +612,9 @@
                 resultsDiv.style.display = "none";
               });
               resultsDiv.appendChild(div);
+            });
+            appendGenerateEntry(resultsDiv, function () {
+              openGenerateForNoPlanRow(item, tr, searchInput, resultsDiv);
             });
             resultsDiv.style.display = "block";
           })

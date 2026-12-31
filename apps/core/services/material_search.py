@@ -130,6 +130,46 @@ def search_material_ids(query: str, *, include_disabled: bool = False) -> list[i
     return [match.material_id for match in search_materials(query, limit=None, include_disabled=include_disabled)]
 
 
+def search_varieties(query: str, *, limit: int = DEFAULT_LIMIT) -> list:
+    """T5d 第 6 条："从品种生成"弹窗的品种搜索。
+
+    匹配品种编码、品名、规格型号、现场别名（MaterialVarietyAlias 按规范化品名挂）。
+    只返回启用品种，按品种编码升序。
+    """
+    from apps.core.models import MaterialVariety
+
+    keywords = [kw for kw in (_normalize_cached(part) for part in str(query or "").split()) if kw]
+    if not keywords:
+        return []
+
+    alias_by_name: dict[str, list[str]] = {}
+    for name, alias_name in MaterialVarietyAlias.objects.filter(is_active=True).values_list("name", "alias_name"):
+        alias_by_name.setdefault(_normalize_cached(name), []).append(alias_name)
+
+    matches = []
+    for variety in MaterialVariety.objects.filter(status=MaterialStatus.ACTIVE).order_by("variety_code").iterator():
+        aliases = alias_by_name.get(_normalize_cached(variety.name), [])
+        texts = [_normalize_cached(t) for t in (variety.variety_code, variety.name, variety.spec_model, *aliases) if t]
+        if not all(any(keyword in text for text in texts) for keyword in keywords):
+            continue
+        matches.append(variety)
+        if len(matches) >= limit:
+            break
+    return matches
+
+
+def variety_search_result_dict(variety) -> dict:
+    """品种搜索结果的 JSON 结构。"""
+    return {
+        "id": variety.pk,
+        "variety_code": variety.variety_code,
+        "name": variety.name,
+        "spec_model": variety.spec_model,
+        "unit": variety.base_unit,
+        "display": f"{variety.variety_code} {variety.name} {variety.spec_model}".strip(),
+    }
+
+
 def material_search_result_dict(match: MaterialSearchMatch) -> dict:
     """搜索结果的 JSON 结构，需求计划和合同两个接口共用。
 

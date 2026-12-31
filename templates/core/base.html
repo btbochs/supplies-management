@@ -68,5 +68,16 @@
     </div>
 
     {% block extra_js %}{% endblock %}
+
+    <!-- T5d 第 6 条：从品种生成具体物资（三处入口共用的弹窗） -->
+    <script>
+        window.MATERIAL_GENERATE_CONFIG = {
+            canGenerate: {% if can_generate_material %}true{% else %}false{% endif %},
+            varietySearchUrl: "{% url 'variety_search_api' %}",
+            optionsUrl: "{% url 'generate_options_api' %}",
+            generateUrl: "{% url 'generate_from_variety_api' %}"
+        };
+    </script>
+    <script src="{% static_versioned 'js/material_generate.js' %}"></script>
 </body>
 </html>

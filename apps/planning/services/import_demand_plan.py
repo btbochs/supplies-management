@@ -21,11 +21,16 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 
 from apps.core.models import (
+    DictMaterialTexture,
+    DictPressureGrade,
     DictPressurePipeGrade,
     DrawingInfo,
     MaterialMaster,
     MaterialStatus,
+    MaterialVariety,
     Project,
+    StandardReference,
+    StandardStatus,
     Team,
 )
 from apps.core.services.material import (
@@ -36,7 +41,18 @@ from apps.core.services.material import (
 from apps.core.services.units import judge_import_row_unit
 
 REQUIRED_COLUMNS = ["物资名称", "规格型号", "数量", "需用日期"]
-OPTIONAL_COLUMNS = ["图号", "用途", "材质", "标准号", "计量单位", "压力管道", "压力管道等级", "备注", "使用部位"]
+OPTIONAL_COLUMNS = [
+    "图号",
+    "用途",
+    "材质",
+    "压力等级",
+    "标准号",
+    "计量单位",
+    "压力管道",
+    "压力管道等级",
+    "备注",
+    "使用部位",
+]
 ALL_COLUMNS = REQUIRED_COLUMNS + OPTIONAL_COLUMNS
 
 TEMPLATE_HEADERS = [
@@ -46,6 +62,7 @@ TEMPLATE_HEADERS = [
     "物资名称",
     "规格型号",
     "材质",
+    "压力等级",
     "标准号",
     "计量单位",
     "数量",
@@ -62,6 +79,7 @@ TEMPLATE_EXAMPLE = [
     "无缝钢管",
     "Φ159×6",
     "20",
+    "PN16",
     "GB/T 8163-2018",
     "米",
     "100",
@@ -79,6 +97,7 @@ TEMPLATE_INSTRUCTIONS = [
     ["物资名称", "是", "物资编码的名称"],
     ["规格型号", "是", "物资编码的规格型号"],
     ["材质", "否（强烈建议填）", "不填容易匹配到多个物资"],
+    ["压力等级", "否", "与压力等级字典对应（如 PN16、Class150）；不填表示不限定压力等级"],
     ["标准号", "否", "可写完整标准号（如 GB/T 8163-2018），不写则不限定标准版本"],
     ["计量单位", "否", "只用来核对，单位以物资编码为准"],
     ["数量", "是", "大于 0，最多 4 位小数"],
@@ -88,6 +107,7 @@ TEMPLATE_INSTRUCTIONS = [
     ["备注", "否", "品牌、颜色、特殊要求等"],
     ["", "", ""],
     ["注意", "", "一份文件只能对应一个图号（或无图号），出现多个图号整个文件会被拒绝"],
+    ["注意", "", "材质、压力等级、标准号能对上已有具体物资时直接匹配；对不上但品种存在时，预览里可确认生成新物资"],
 ]
 
 MAX_CELL_LENGTH = 500
@@ -214,6 +234,7 @@ class MaterialIndex:
         spec_model: str,
         texture: str = "",
         std_no: str = "",
+        pressure: str = "",
     ) -> list[MaterialMaster]:
         key = (normalize_for_lineage(name), normalize_for_lineage(spec_model))
         candidates = self._index.get(key, [])
@@ -222,6 +243,7 @@ class MaterialIndex:
 
         norm_texture = normalize_for_lineage(texture) if texture else ""
         norm_std = normalize_for_lineage(std_no) if std_no else ""
+        norm_pressure = normalize_for_lineage(pressure) if pressure else ""
         has_year = bool(re.search(r"-\d{4}\s*$", std_no)) if std_no else False
 
         result = []
@@ -231,6 +253,10 @@ class MaterialIndex:
                 and normalize_for_lineage(m.material_texture.texture_name if m.material_texture else "") != norm_texture
             ):
                 continue
+            if norm_pressure:
+                m_pressure = normalize_for_lineage(str(m.pressure_grade) if m.pressure_grade else "")
+                if m_pressure != norm_pressure:
+                    continue
             if norm_std:
                 m_std_ref = m.standard_reference
                 if has_year:
@@ -246,6 +272,56 @@ class MaterialIndex:
         return result
 
 
+class VarietyIndex:
+    """T5d 第 7 条：按规范化（品名、规格型号）查启用中的品种规格。"""
+
+    def __init__(self, varieties: list[MaterialVariety]):
+        self._index: dict[tuple[str, str], MaterialVariety] = {}
+        for v in varieties:
+            key = (normalize_for_lineage(v.name), normalize_for_lineage(v.spec_model))
+            self._index.setdefault(key, v)
+
+    def find(self, name: str, spec_model: str) -> MaterialVariety | None:
+        return self._index.get((normalize_for_lineage(name), normalize_for_lineage(spec_model)))
+
+
+class GenerationDicts:
+    """生成新物资时把表格文本解析成字典对象（材质、压力等级、标准号）。
+
+    只有解析成功（或该项留空）才算"表格信息足以确定"该组合。
+    """
+
+    def __init__(self):
+        self.textures: dict[str, DictMaterialTexture] = {}
+        for t in DictMaterialTexture.objects.filter(is_active=True):
+            self.textures[normalize_for_lineage(t.texture_name)] = t
+        self.grades: dict[str, DictPressureGrade] = {}
+        for g in DictPressureGrade.objects.filter(is_active=True):
+            self.grades[normalize_for_lineage(str(g))] = g
+            self.grades[normalize_for_lineage(g.grade)] = g
+        self.standards: dict[str, StandardReference] = {}
+        for s in StandardReference.objects.filter(status=StandardStatus.ACTIVE):
+            self.standards[normalize_for_lineage(s.standard_no)] = s
+
+    def resolve_texture(self, text: str):
+        if not text.strip():
+            return None, True
+        obj = self.textures.get(normalize_for_lineage(text))
+        return obj, obj is not None
+
+    def resolve_grade(self, text: str):
+        if not text.strip():
+            return None, True
+        obj = self.grades.get(normalize_for_lineage(text))
+        return obj, obj is not None
+
+    def resolve_standard(self, text: str):
+        if not text.strip():
+            return None, True
+        obj = self.standards.get(normalize_for_lineage(text))
+        return obj, obj is not None
+
+
 def build_material_index() -> MaterialIndex:
     materials = list(
         MaterialMaster.objects.filter(status=MaterialStatus.ACTIVE).select_related(
@@ -253,6 +329,11 @@ def build_material_index() -> MaterialIndex:
         )
     )
     return MaterialIndex(materials)
+
+
+def build_variety_index() -> VarietyIndex:
+    varieties = list(MaterialVariety.objects.filter(status=MaterialStatus.ACTIVE))
+    return VarietyIndex(varieties)
 
 
 def _find_drawings(project: Project) -> dict[str, DrawingInfo]:
@@ -268,6 +349,135 @@ def _find_grades() -> dict[str, DictPressurePipeGrade]:
     for g in DictPressurePipeGrade.objects.filter(is_active=True):
         result[normalize_for_lineage(g.grade_code)] = g
     return result
+
+
+def _apply_unit_and_purpose(
+    row_data: dict[str, Any],
+    material: MaterialMaster,
+    qty,
+    qty_text: str,
+    unit_text: str,
+    purpose_text: str,
+    drawing_text: str,
+    drawings_map: dict[str, DrawingInfo],
+    norm_drawing: str,
+) -> None:
+    """为 matched / will_generate 行计算单位折算建议、数量确认、备注追溯和用途警告。
+
+    material 可以是已存在的具体物资，也可以是内存里未保存的临时物资（will_generate 用），
+    judge_import_row_unit 只读 material.variety 和理论重量，临时实例同样适用。
+    """
+    from apps.core.services.units import normalize_unit as _norm_unit
+
+    variety = material.variety
+    row_data["registered_unit"] = variety.base_unit
+    unit_judge = judge_import_row_unit(qty, unit_text, material)
+    row_data["needs_qty_confirm"] = unit_judge["needs_qty_confirm"]
+    row_data["suggested_qty"] = str(unit_judge["suggested_qty"]) if unit_judge["suggested_qty"] else None
+    row_data["hint"] = unit_judge["hint"]
+
+    norm_excel = _norm_unit(unit_text)
+    norm_registered = _norm_unit(variety.base_unit)
+    if norm_excel and norm_excel != norm_registered:
+        qty_display = str(qty) if qty else qty_text
+        row_data["remark_trace"] = f"表格原值：{qty_display} {unit_text}"
+    else:
+        row_data["remark_trace"] = ""
+
+    if purpose_text and drawing_text:
+        drawing_obj = drawings_map.get(norm_drawing)
+        if (
+            drawing_obj
+            and drawing_obj.purpose
+            and normalize_for_lineage(purpose_text) != normalize_for_lineage(drawing_obj.purpose)
+        ):
+            row_data["warnings"].append(
+                {
+                    "column": "用途",
+                    "warning": f"用途与登记不一致：文件 {purpose_text} / 登记 {drawing_obj.purpose}",
+                }
+            )
+
+
+def _build_gen_display(variety, texture_obj, grade_obj, std_obj) -> str:
+    """预览里"将生成新物资"的显示文本，不含预计编码（编码在确认导入时才分配）。"""
+    parts = [
+        variety.name,
+        variety.spec_model,
+        texture_obj.texture_name if texture_obj else "",
+        str(grade_obj) if grade_obj else "",
+        std_obj.standard_no if std_obj else "",
+    ]
+    return " ".join(p for p in parts if p)
+
+
+def _apply_no_candidate(
+    row_data: dict[str, Any],
+    variety_index: VarietyIndex,
+    gen_dicts: GenerationDicts,
+    name_text: str,
+    spec_text: str,
+    texture_text: str,
+    pressure_text: str,
+    std_text: str,
+    qty,
+    qty_text: str,
+    unit_text: str,
+    purpose_text: str,
+    drawing_text: str,
+    drawings_map: dict[str, DrawingInfo],
+    norm_drawing: str,
+) -> None:
+    """没有匹配到具体物资时：判断能否"将生成新物资"，否则标未匹配。
+
+    T5d 第 7 条 + 调整：
+    - 匹配不到品种 → unmatched（不自动新建）；
+    - 匹配到品种，但材质/压力等级/标准号里有填了却对不上字典的 → 信息不足以确定组合 → unmatched；
+    - 匹配到品种且填的项都能解析（留空视为该项为 NULL）→ will_generate（由使用者在预览确认）。
+    """
+    variety = variety_index.find(name_text, spec_text)
+    if variety is None:
+        row_data["match_status"] = "unmatched"
+        row_data["remark_trace"] = ""
+        return
+
+    texture_obj, texture_ok = gen_dicts.resolve_texture(texture_text)
+    grade_obj, grade_ok = gen_dicts.resolve_grade(pressure_text)
+    std_obj, std_ok = gen_dicts.resolve_standard(std_text)
+    if not (texture_ok and grade_ok and std_ok):
+        row_data["match_status"] = "unmatched"
+        row_data["remark_trace"] = ""
+        row_data["gen_insufficient"] = True
+        return
+
+    # 调整 5：组合已存在但已停用时，不得自动选中或重复新建，提示"该物资已停用"
+    from apps.core.services.material import find_concrete_combination
+
+    existing = find_concrete_combination(variety, texture_obj, grade_obj, std_obj)
+    if existing is not None and existing.status != MaterialStatus.ACTIVE:
+        row_data["match_status"] = "unmatched"
+        row_data["remark_trace"] = ""
+        row_data["gen_disabled_combo"] = True
+        row_data["gen_disabled_code"] = existing.material_code
+        return
+
+    row_data["match_status"] = "will_generate"
+    row_data["remark_trace"] = ""
+    row_data["gen_variety_id"] = variety.pk
+    row_data["gen_texture_id"] = texture_obj.pk if texture_obj else None
+    row_data["gen_pressure_id"] = grade_obj.pk if grade_obj else None
+    row_data["gen_std_id"] = std_obj.pk if std_obj else None
+    row_data["gen_display"] = _build_gen_display(variety, texture_obj, grade_obj, std_obj)
+
+    temp = MaterialMaster(
+        variety=variety,
+        material_texture=texture_obj,
+        pressure_grade=grade_obj,
+        standard_reference=std_obj,
+    )
+    _apply_unit_and_purpose(
+        row_data, temp, qty, qty_text, unit_text, purpose_text, drawing_text, drawings_map, norm_drawing
+    )
 
 
 def parse_import_excel(
@@ -328,6 +538,8 @@ def parse_import_excel(
     drawings_map = _find_drawings(project)
     grades_map = _find_grades()
     mat_index = build_material_index()
+    variety_index = build_variety_index()
+    gen_dicts = GenerationDicts()
 
     rows: list[dict[str, Any]] = []
     drawing_rows: dict[str, list[int]] = {}
@@ -368,6 +580,9 @@ def parse_import_excel(
             vals[col_map["规格型号"]].strip() if "规格型号" in col_map and col_map["规格型号"] < len(vals) else ""
         )
         texture_text = vals[col_map["材质"]].strip() if "材质" in col_map and col_map["材质"] < len(vals) else ""
+        pressure_text = (
+            vals[col_map["压力等级"]].strip() if "压力等级" in col_map and col_map["压力等级"] < len(vals) else ""
+        )
         std_text = vals[col_map["标准号"]].strip() if "标准号" in col_map and col_map["标准号"] < len(vals) else ""
         unit_text = (
             vals[col_map["计量单位"]].strip() if "计量单位" in col_map and col_map["计量单位"] < len(vals) else ""
@@ -390,6 +605,7 @@ def parse_import_excel(
         row_data["material_name"] = name_text
         row_data["spec_model"] = spec_text
         row_data["texture"] = texture_text
+        row_data["pressure"] = pressure_text
         row_data["std_no"] = std_text
         row_data["unit_text"] = unit_text
         row_data["qty_text"] = qty_text
@@ -466,51 +682,40 @@ def parse_import_excel(
         row_data["excel_qty"] = str(qty) if qty else ""
 
         if name_text and spec_text and not row_data["errors"]:
-            candidates = mat_index.find_candidates(name_text, spec_text, texture_text, std_text)
+            candidates = mat_index.find_candidates(name_text, spec_text, texture_text, std_text, pressure_text)
             if len(candidates) == 1:
                 m = candidates[0]
                 row_data["match_status"] = "matched"
                 row_data["material_id"] = m.pk
                 row_data["candidates"] = [_material_to_dict(m)]
-                row_data["registered_unit"] = m.variety.base_unit
-                unit_judge = judge_import_row_unit(qty, unit_text, m)
-                row_data["needs_qty_confirm"] = unit_judge["needs_qty_confirm"]
-                row_data["suggested_qty"] = str(unit_judge["suggested_qty"]) if unit_judge["suggested_qty"] else None
-                row_data["hint"] = unit_judge["hint"]
-                from apps.core.services.units import normalize_unit as _norm_unit
-
-                norm_excel = _norm_unit(unit_text)
-                norm_registered = _norm_unit(m.variety.base_unit)
-                if norm_excel and norm_excel != norm_registered:
-                    qty_display = str(qty) if qty else qty_text
-                    row_data["remark_trace"] = f"表格原值：{qty_display} {unit_text}"
-                else:
-                    row_data["remark_trace"] = ""
-                if purpose_text and drawing_text:
-                    drawing_obj = drawings_map.get(norm_drawing)
-                    if (
-                        drawing_obj
-                        and drawing_obj.purpose
-                        and normalize_for_lineage(purpose_text) != normalize_for_lineage(drawing_obj.purpose)
-                    ):
-                        row_data["warnings"].append(
-                            {
-                                "column": "用途",
-                                "warning": f"用途与登记不一致：文件 {purpose_text} / 登记 {drawing_obj.purpose}",
-                            }
-                        )
+                _apply_unit_and_purpose(
+                    row_data, m, qty, qty_text, unit_text, purpose_text, drawing_text, drawings_map, norm_drawing
+                )
             elif len(candidates) > 1:
                 row_data["match_status"] = "needs_selection"
                 row_data["candidates"] = [_material_to_dict(c) for c in candidates]
                 row_data["remark_trace"] = ""
             else:
-                row_data["match_status"] = "unmatched"
-                row_data["remark_trace"] = ""
+                _apply_no_candidate(
+                    row_data,
+                    variety_index,
+                    gen_dicts,
+                    name_text,
+                    spec_text,
+                    texture_text,
+                    pressure_text,
+                    std_text,
+                    qty,
+                    qty_text,
+                    unit_text,
+                    purpose_text,
+                    drawing_text,
+                    drawings_map,
+                    norm_drawing,
+                )
         elif not row_data["errors"]:
             row_data["match_status"] = "unmatched"
             row_data["remark_trace"] = ""
-        elif not row_data["errors"]:
-            row_data["match_status"] = "unmatched"
 
         if drawing_text and norm_drawing not in drawings_map:
             row_data["errors"].append(
@@ -726,6 +931,7 @@ def confirm_import(
     date_confirmed: dict[int, str] | None = None,
     pp_confirmed: dict[int, str] | None = None,
     grade_confirmed: dict[int, str] | None = None,
+    generations: list[int] | None = None,
 ) -> dict[str, Any]:
     """确认导入：创建批次、草稿、明细，挂原始文件附件。
 
@@ -733,6 +939,7 @@ def confirm_import(
     selections: 用户选择的物资 {excel_row: material_pk}
     qty_confirmed: 用户确认的数量 {excel_row: qty_str}，用于 needs_qty_confirm 行
     date_confirmed: 用户修正的日期 {excel_row: date_str}，用于 needs_date_fix 行
+    generations: 使用者勾选"确认生成"的 will_generate 行号列表；这些行在导入事务里生成新物资
 
     返回 {"batch": DemandPlanImportBatch, "plan": DemandPlan, "excluded_count": int}
     """
@@ -742,6 +949,7 @@ def confirm_import(
     date_confirmed = date_confirmed or {}
     pp_confirmed = pp_confirmed or {}
     grade_confirmed = grade_confirmed or {}
+    generations = set(generations or [])
 
     from apps.attachments.models import AttachmentType
     from apps.attachments.services.attachment import upload_attachment
@@ -818,12 +1026,9 @@ def confirm_import(
         elif match_status == "needs_selection":
             if excel_row not in selections:
                 raise ValidationError(f"{row_label}：需要选择物资")
-            orig_candidates = [c["pk"] for c in row.get("candidates", [])]
-            if selections[excel_row] not in orig_candidates:
-                raise ValidationError(f"{row_label}：选择的物资不在候选列表中")
             material = MaterialMaster.objects.filter(pk=selections[excel_row], status=MaterialStatus.ACTIVE).first()
             if not material:
-                raise ValidationError(f"{row_label}：选择的物资无效")
+                raise ValidationError(f"{row_label}：选择的物资不在候选列表中")
 
         elif match_status == "unmatched":
             if excel_row not in selections:
@@ -831,6 +1036,39 @@ def confirm_import(
             material = MaterialMaster.objects.filter(pk=selections[excel_row], status=MaterialStatus.ACTIVE).first()
             if not material:
                 raise ValidationError(f"{row_label}：选择的物资无效或已停用")
+
+        elif match_status == "will_generate":
+            if excel_row in selections:
+                # 使用者已在预览里用"从品种生成"弹窗立即生成并选中了具体物资
+                material = MaterialMaster.objects.filter(pk=selections[excel_row], status=MaterialStatus.ACTIVE).first()
+                if not material:
+                    raise ValidationError(f"{row_label}：选择的物资无效或已停用")
+            elif excel_row in generations:
+                # 延迟生成：先建临时物资用于单位/数量校验，正式生成放在导入事务里
+                variety = MaterialVariety.objects.filter(pk=row.get("gen_variety_id")).first()
+                if variety is None:
+                    raise ValidationError(f"{row_label}：品种不存在，无法生成物资")
+                texture = (
+                    DictMaterialTexture.objects.filter(pk=row.get("gen_texture_id")).first()
+                    if row.get("gen_texture_id")
+                    else None
+                )
+                grade = (
+                    DictPressureGrade.objects.filter(pk=row.get("gen_pressure_id")).first()
+                    if row.get("gen_pressure_id")
+                    else None
+                )
+                std = (
+                    StandardReference.objects.filter(pk=row.get("gen_std_id")).first()
+                    if row.get("gen_std_id")
+                    else None
+                )
+                row["_gen_args"] = (variety, texture, grade, std)
+                material = MaterialMaster(
+                    variety=variety, material_texture=texture, pressure_grade=grade, standard_reference=std
+                )
+            else:
+                raise ValidationError(f"{row_label}：将生成新物资，请勾选'确认生成'或排除该行")
 
         if material is None:
             raise ValidationError(f"{row_label}：无法确定物资")
@@ -1002,6 +1240,13 @@ def confirm_import(
 
         for line_no, row in enumerate(valid_rows, 1):
             excel_row = row["excel_row"]
+            if row.get("_gen_args"):
+                # T5d 第 7 条：生成与导入同一事务；相同组合只生成一个；导入失败整体回滚
+                from apps.core.services.material import get_or_create_concrete_material
+
+                variety, texture, grade, std = row["_gen_args"]
+                material, _created = get_or_create_concrete_material(variety, texture, grade, std)
+                row["_material"] = material
             material = row["_material"]
             if row.get("needs_pp_fix"):
                 pp_val_str = pp_confirmed.get(excel_row, "").strip()

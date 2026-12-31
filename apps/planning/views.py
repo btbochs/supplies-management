@@ -1146,6 +1146,13 @@ def import_confirm(request, staging_id):
                 if grade_val:
                     grade_confirmed[row_num] = grade_val
 
+    generations = []
+    for key in request.POST:
+        if key.startswith("gen_"):
+            with contextlib.suppress(ValueError, IndexError):
+                row_num = int(key.rsplit("_", 1)[-1])
+                generations.append(row_num)
+
     try:
         result = confirm_import(
             staging_id,
@@ -1157,6 +1164,7 @@ def import_confirm(request, staging_id):
             date_confirmed,
             pp_confirmed,
             grade_confirmed,
+            generations,
         )
         plan = result["plan"]
         if is_ajax:

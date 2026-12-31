@@ -8,7 +8,7 @@ import uuid
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from django.db import connection, transaction
+from django.db import IntegrityError, connection, transaction
 
 if TYPE_CHECKING:
     from apps.core.models import (
@@ -156,6 +156,71 @@ def create_concrete_material(
     )
     m.save()
     return m
+
+
+def find_concrete_combination(
+    variety: MaterialVariety,
+    material_texture: DictMaterialTexture | None = None,
+    pressure_grade: DictPressureGrade | None = None,
+    standard_reference: StandardReference | None = None,
+) -> MaterialMaster | None:
+    """按组合精确查找具体物资（含停用），没有则返回 None。"""
+    from apps.core.models import MaterialMaster
+
+    return (
+        MaterialMaster.objects.filter(
+            variety=variety,
+            material_texture=material_texture,
+            pressure_grade=pressure_grade,
+            standard_reference=standard_reference,
+        )
+        .select_related("variety", "material_texture", "pressure_grade", "standard_reference")
+        .first()
+    )
+
+
+@transaction.atomic
+def get_or_create_concrete_material(
+    variety: MaterialVariety,
+    material_texture: DictMaterialTexture | None = None,
+    pressure_grade: DictPressureGrade | None = None,
+    standard_reference: StandardReference | None = None,
+) -> tuple[MaterialMaster, bool]:
+    """T5d 第 2、6 条：组合已存在则直接返回已有物资，不重复新建。
+
+    返回 (物资, 是否新建)。以下情况抛 django ValidationError：
+    - 品种已停用；
+    - 组合已存在但已停用（不得自动选中，也不得重复新建，提示"该物资已停用"）。
+    并发生成撞唯一约束时重新读取已有记录。
+    """
+    from django.core.exceptions import ValidationError as DjangoValidationError
+
+    from apps.core.models import MaterialStatus
+
+    if variety.status != MaterialStatus.ACTIVE:
+        raise DjangoValidationError(f"品种已停用，不能生成具体物资：{variety}")
+
+    existing = find_concrete_combination(variety, material_texture, pressure_grade, standard_reference)
+    if existing is not None:
+        if existing.status != MaterialStatus.ACTIVE:
+            raise DjangoValidationError(f"该物资已停用：{existing}")
+        return existing, False
+
+    try:
+        material = create_concrete_material(
+            variety=variety,
+            material_texture=material_texture,
+            pressure_grade=pressure_grade,
+            standard_reference=standard_reference,
+        )
+    except IntegrityError:
+        existing = find_concrete_combination(variety, material_texture, pressure_grade, standard_reference)
+        if existing is None:
+            raise
+        if existing.status != MaterialStatus.ACTIVE:
+            raise DjangoValidationError(f"该物资已停用：{existing}") from None
+        return existing, False
+    return material, True
 
 
 def get_theoretical_weight(material: MaterialMaster) -> Decimal | None:
