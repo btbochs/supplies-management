@@ -37,6 +37,8 @@ def format_material_display(material: Any) -> str:
         texture = _get(material, "material_texture")
 
     pressure_ref = getattr(material, "pressure_grade", None)
+    if pressure_ref is None and isinstance(material, dict):
+        pressure_ref = material.get("pressure") or material.get("pressure_grade")
     pressure = str(pressure_ref) if pressure_ref else ""
 
     std_ref = getattr(material, "standard_reference", None)

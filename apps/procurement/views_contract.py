@@ -651,7 +651,7 @@ def contract_material_search_api(request: HttpRequest) -> HttpResponse:
                 "spec_model": m.variety.spec_model,
                 "texture": m.material_texture.texture_name if m.material_texture else "",
                 "material_texture": m.material_texture.texture_name if m.material_texture else "",
-                "pressure": m.pressure_grade.grade_name if m.pressure_grade else "",
+                "pressure": str(m.pressure_grade) if m.pressure_grade else "",
                 "standard": std_text,
                 "standard_no": std_text,
                 "unit": m.variety.base_unit,

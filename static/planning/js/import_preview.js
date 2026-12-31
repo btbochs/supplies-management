@@ -207,14 +207,19 @@ var _si = -1;
 var _sd = null;
 var _sinp = null;
 
-function showSearchDropdown(inputEl, results, doc) {
+function showSearchDropdown(inputEl, results, doc, error) {
     doc = doc || document;
     var row = inputEl.getAttribute('data-row');
     var dd = doc.querySelector('.unmatched-dropdown[data-row="' + row + '"]');
     if (!dd) return;
     _sd = dd; _sinp = inputEl; _sr = results; _si = -1;
+    if (error) {
+        dd.innerHTML = '<div class="search-error-msg" style="padding:6px 10px;color:#c0392b;background:white;">搜索请求失败，请稍后重试</div>';
+        dd.style.display = 'block';
+        return;
+    }
     if (!results || results.length === 0) {
-        dd.innerHTML = '<div style="padding:6px 10px;color:#999;background:white;">无匹配结果</div>';
+        dd.innerHTML = '<div style="padding:6px 10px;color:#999;background:white;">没有找到匹配的物资</div>';
         dd.style.display = 'block';
         return;
     }
@@ -558,7 +563,7 @@ function initImportPreview(doc) {
         var debouncedSearch = ipDebounce(function (query) {
             if (!query || query.trim().length === 0) { hideSearchDropdown(); return; }
             fetchSearchResults(query, function (err, results) {
-                if (err) { showSearchDropdown(input, [], doc); return; }
+                if (err) { showSearchDropdown(input, [], doc, err); return; }
                 showSearchDropdown(input, results, doc);
             });
         }, 200);

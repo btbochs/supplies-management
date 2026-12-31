@@ -548,11 +548,18 @@
       if (!q) { resultsDiv.style.display = "none"; return; }
       debounceTimer = setTimeout(function () {
         fetch("/procurement/api/contract/material-search/?q=" + encodeURIComponent(q))
-          .then(function (r) { return r.json(); })
+          .then(function (r) {
+            if (!r.ok) throw new Error("HTTP " + r.status);
+            return r.json();
+          })
           .then(function (data) {
             resultsDiv.innerHTML = "";
             if (!data.results || data.results.length === 0) {
-              resultsDiv.style.display = "none";
+              var emptyDiv = document.createElement("div");
+              emptyDiv.className = "search-empty-msg";
+              emptyDiv.textContent = "没有找到匹配的物资";
+              resultsDiv.appendChild(emptyDiv);
+              resultsDiv.style.display = "";
               return;
             }
             data.results.forEach(function (m) {
@@ -569,6 +576,14 @@
               });
               resultsDiv.appendChild(div);
             });
+            resultsDiv.style.display = "";
+          })
+          .catch(function () {
+            resultsDiv.innerHTML = "";
+            var errDiv = document.createElement("div");
+            errDiv.className = "search-error-msg";
+            errDiv.textContent = "搜索请求失败，请稍后重试";
+            resultsDiv.appendChild(errDiv);
             resultsDiv.style.display = "";
           });
       }, 300);

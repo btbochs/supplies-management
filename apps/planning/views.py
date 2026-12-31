@@ -774,7 +774,7 @@ def material_search_api(request):
                 "name": m.variety.name,
                 "spec": m.variety.spec_model,
                 "texture": m.material_texture.texture_name if m.material_texture else "",
-                "pressure": m.pressure_grade.grade_name if m.pressure_grade else "",
+                "pressure": str(m.pressure_grade) if m.pressure_grade else "",
                 "standard": m.standard_reference.standard_no if m.standard_reference else "",
                 "unit": m.variety.base_unit,
                 "siteUnit": m.variety.site_unit or "",
@@ -1088,7 +1088,7 @@ def import_preview(request, staging_id):
                 unmatched_pks.append(sel_pk)
     if unmatched_pks:
         for m in MaterialMaster.objects.filter(pk__in=unmatched_pks).select_related(
-            "variety", "material_texture", "standard_reference"
+            "variety", "material_texture", "standard_reference", "pressure_grade"
         ):
             saved_materials[m.pk] = {
                 "pk": m.pk,
@@ -1096,6 +1096,7 @@ def import_preview(request, staging_id):
                 "name": m.variety.name,
                 "spec_model": m.variety.spec_model,
                 "material_texture": m.material_texture.texture_name if m.material_texture else "",
+                "pressure": str(m.pressure_grade) if m.pressure_grade else "",
                 "standard_no": m.standard_reference.standard_no if m.standard_reference else "",
             }
 
@@ -1492,7 +1493,9 @@ def _extract_demand_filter_values(qs, column, project):
             MaterialMaster.objects.filter(demand_plan_items__demand_plan__in=qs).values_list("id", flat=True).distinct()
         )
         materials = (
-            MaterialMaster.objects.filter(id__in=mat_ids).select_related("standard_reference").order_by("material_code")
+            MaterialMaster.objects.filter(id__in=mat_ids)
+            .select_related("standard_reference", "variety", "material_texture", "pressure_grade")
+            .order_by("material_code")
         )
         result = []
         for m in materials:

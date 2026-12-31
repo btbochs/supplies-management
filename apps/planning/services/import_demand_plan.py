@@ -249,7 +249,7 @@ class MaterialIndex:
 def build_material_index() -> MaterialIndex:
     materials = list(
         MaterialMaster.objects.filter(status=MaterialStatus.ACTIVE).select_related(
-            "variety", "standard_reference", "material_texture"
+            "variety", "standard_reference", "material_texture", "pressure_grade"
         )
     )
     return MaterialIndex(materials)
@@ -565,6 +565,7 @@ def _material_to_dict(m: MaterialMaster) -> dict[str, Any]:
         "name": m.variety.name,
         "spec_model": m.variety.spec_model,
         "material_texture": m.material_texture.texture_name if m.material_texture else "",
+        "pressure": str(m.pressure_grade) if m.pressure_grade else "",
         "standard_no": m.standard_reference.standard_no if m.standard_reference else "",
         "base_unit": m.variety.base_unit,
         "registered_unit": m.variety.base_unit,
