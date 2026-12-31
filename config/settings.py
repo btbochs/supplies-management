@@ -54,6 +54,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "config.context_processors.current_project",
+                "config.context_processors.material_generate_perms",
             ],
         },
     },

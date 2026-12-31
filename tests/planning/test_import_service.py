@@ -226,7 +226,7 @@ class TestTemplateGeneration:
 
         wb = load_workbook(io.BytesIO(content))
         ws = wb.active
-        headers = [ws.cell(row=1, column=i).value for i in range(1, 14)]
+        headers = [ws.cell(row=1, column=i).value for i in range(1, 15)]
         assert headers == [
             "图号",
             "使用部位",
@@ -234,6 +234,7 @@ class TestTemplateGeneration:
             "物资名称",
             "规格型号",
             "材质",
+            "压力等级",
             "标准号",
             "计量单位",
             "数量",

@@ -124,10 +124,10 @@ th {
     <span class="active-filter-tag">专业: {% for val, label in discipline_choices %}{% if val == disc %}{{ label }}{% endif %}{% endfor %} <span class="remove" onclick="removeFilter('discipline', '{{ disc }}')">×</span></span>
     {% endfor %}
     {% for pn in active_filters.plan_nos %}
-    <span class="active-filter-tag">采购计划编号: {{ pn }} <span class="remove" onclick="removeFilter('plan_no', '{{ pn }}')">×</span></span>
+    <span class="active-filter-tag">采购计划编号: {{ pn.label }} <span class="remove" onclick="removeFilter('plan_no', '{{ pn.value }}')">×</span></span>
     {% endfor %}
     {% for gn in active_filters.group_nos %}
-    <span class="active-filter-tag">集团编号: {{ gn }} <span class="remove" onclick="removeFilter('group_system_no', '{{ gn }}')">×</span></span>
+    <span class="active-filter-tag">集团编号: {{ gn.label }} <span class="remove" onclick="removeFilter('group_system_no', '{{ gn.value }}')">×</span></span>
     {% endfor %}
     <button class="clear-all-filters" onclick="clearAllFilters()">清除所有筛选</button>
 </div>
@@ -312,8 +312,8 @@ th {
                     <div class="filter-checkbox-list">
                         {% for pn in options.plan_nos %}
                         <div class="filter-option">
-                            <input type="checkbox" name="plan_no" value="{{ pn }}" id="fp_pn_{{ forloop.counter }}" {% if pn in active_filters.plan_nos %}checked{% endif %}>
-                            <label for="fp_pn_{{ forloop.counter }}">{{ pn }}</label>
+                            <input type="checkbox" name="plan_no" value="{{ pn.value }}" id="fp_pn_{{ forloop.counter }}" {% if pn.value in filters.plan_nos %}checked{% endif %}>
+                            <label for="fp_pn_{{ forloop.counter }}">{{ pn.label }}</label>
                         </div>
                         {% endfor %}
                     </div>
@@ -338,8 +338,8 @@ th {
                     <div class="filter-checkbox-list">
                         {% for gn in options.group_nos %}
                         <div class="filter-option">
-                            <input type="checkbox" name="group_system_no" value="{{ gn }}" id="fp_gn_{{ forloop.counter }}" {% if gn in active_filters.group_nos %}checked{% endif %}>
-                            <label for="fp_gn_{{ forloop.counter }}">{{ gn }}</label>
+                            <input type="checkbox" name="group_system_no" value="{{ gn.value }}" id="fp_gn_{{ forloop.counter }}" {% if gn.value in filters.group_nos %}checked{% endif %}>
+                            <label for="fp_gn_{{ forloop.counter }}">{{ gn.label }}</label>
                         </div>
                         {% endfor %}
                     </div>

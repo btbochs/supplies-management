@@ -47,14 +47,16 @@
                 <span class="badge bg-success summary-badge" data-filter="processed" style="cursor:pointer;">已匹配: <span id="cnt-matched">0</span></span>
                 <span class="badge bg-warning text-dark summary-badge" data-filter="needs_selection" style="cursor:pointer;">需选择: <span id="cnt-needs-selection">0</span></span>
                 <span class="badge bg-danger summary-badge" data-filter="unmatched" style="cursor:pointer;">未匹配: <span id="cnt-unmatched">0</span></span>
+                <span class="badge bg-info text-dark summary-badge" data-filter="will_generate" style="cursor:pointer;">将生成: <span id="cnt-will-generate">0</span></span>
                 <span class="badge bg-secondary summary-badge" data-filter="error" style="cursor:pointer;">错误: <span id="cnt-errors">0</span></span>
                 <span class="badge bg-info summary-badge" data-filter="warning" style="cursor:pointer;">警告: <span id="cnt-warnings">0</span></span>
                 <span class="badge bg-dark summary-badge" data-filter="excluded" style="cursor:pointer;">排除: <span id="cnt-excluded">0</span></span>
                 <span class="badge bg-warning text-dark summary-badge" data-filter="needs_qty_confirm" style="cursor:pointer;">需确认数量: <span id="cnt-needs-qty-confirm">0</span></span>
                 <span class="badge bg-warning text-dark summary-badge" data-filter="needs_fix" style="cursor:pointer;">需修正: <span id="cnt-needs-fix">0</span></span>
             </div>
-            <div class="mt-2">
+            <div class="mt-2 d-flex gap-2">
                 <button type="button" class="btn btn-sm btn-outline-primary" id="apply-all-suggested-btn">全部采用折算值</button>
+                <button type="button" class="btn btn-sm btn-outline-info" id="confirm-all-generate-btn">全部确认生成</button>
             </div>
         </div>
 
@@ -74,7 +76,7 @@
                 </thead>
                 <tbody>
                     {% for row in rows %}
-                    <tr class="{% if row.errors %}row-error{% elif row.match_status == 'unmatched' and not row.saved_selection %}row-error{% elif row.match_status == 'needs_selection' and not row.saved_selection %}row-needs-action{% elif row.needs_qty_confirm %}row-needs-action{% elif row.needs_date_fix %}row-needs-action{% elif row.needs_qty_fix %}row-needs-action{% elif row.needs_pp_fix %}row-needs-action{% endif %} import-row"
+                    <tr class="{% if row.errors %}row-error{% elif row.match_status == 'unmatched' and not row.saved_selection %}row-error{% elif row.match_status == 'needs_selection' and not row.saved_selection %}row-needs-action{% elif row.match_status == 'will_generate' %}row-needs-action{% elif row.needs_qty_confirm %}row-needs-action{% elif row.needs_date_fix %}row-needs-action{% elif row.needs_qty_fix %}row-needs-action{% elif row.needs_pp_fix %}row-needs-action{% endif %} import-row"
                         data-match-status="{{ row.match_status }}"
                         data-excel-row="{{ row.excel_row }}"
                         data-has-errors="{% if row.errors %}1{% else %}0{% endif %}"
@@ -108,16 +110,44 @@
                                         <option value="{{ c.pk }}" {% if row.saved_selection == c.pk %}selected{% endif %}>{{ c|material_display }}</option>
                                         {% endfor %}
                                     </select>
+                                    {% if can_generate_material %}
+                                    <button type="button" class="btn btn-sm btn-outline-primary mt-1 open-generate-btn" data-row="{{ row.excel_row }}">从品种生成…</button>
+                                    {% endif %}
+                                </div>
+                            {% elif row.match_status == 'will_generate' %}
+                                <div class="will-generate-container" data-row="{{ row.excel_row }}">
+                                    <span class="badge bg-info text-dark">将生成新物资</span>
+                                    <div class="mt-1"><small>{{ row.gen_display }}</small></div>
+                                    <div><small class="text-muted">编码：确认后编号</small></div>
+                                    <div class="gen-confirm-area mt-1">
+                                        <div class="form-check">
+                                            <input type="checkbox" name="gen_{{ row.excel_row }}" value="1"
+                                                   class="form-check-input gen-confirm-checkbox" data-row="{{ row.excel_row }}">
+                                            <label class="form-check-label"><small>确认生成</small></label>
+                                        </div>
+                                        {% if can_generate_material %}
+                                        <button type="button" class="btn btn-sm btn-outline-primary mt-1 open-generate-btn" data-row="{{ row.excel_row }}">改用弹窗生成…</button>
+                                        {% endif %}
+                                    </div>
+                                    <div class="gen-selected-area" style="display:none;">
+                                        <span class="text-success gen-selected-display" data-row="{{ row.excel_row }}"></span>
+                                    </div>
+                                    <input type="hidden" name="select_{{ row.excel_row }}" value="" class="selection-input gen-selection-input" data-row="{{ row.excel_row }}">
                                 </div>
                             {% elif row.match_status == 'unmatched' %}
                                 <div class="unmatched-container" data-row="{{ row.excel_row }}">
                                     <em class="text-danger unmatched-hint">未匹配到物资</em>
-                                    <br><small>{{ row.material_name }} {{ row.spec_model }} {{ row.texture }} {{ row.std_no }}</small>
+                                    <br><small>{{ row.material_name }} {{ row.spec_model }} {{ row.texture }} {{ row.pressure }} {{ row.std_no }}</small>
+                                    {% if row.gen_disabled_combo %}<br><small class="text-warning">该物资已停用：{{ row.gen_disabled_code }}，不能自动选中或重复新建，请手动选择其它物资或排除</small>{% endif %}
+                                    {% if row.gen_insufficient %}<br><small class="text-warning">材质/压力等级/标准号有填了但对不上字典，无法自动生成，请手动选择或用弹窗生成</small>{% endif %}
                                     <div class="unmatched-search-area" {% if row.saved_selection %}style="display:none;"{% endif %}>
                                         <input type="text" class="form-control form-control-sm unmatched-search-input"
                                                placeholder="搜索物资..." data-row="{{ row.excel_row }}"
                                                autocomplete="off">
                                         <div class="unmatched-dropdown" data-row="{{ row.excel_row }}" style="display:none;"></div>
+                                        {% if can_generate_material %}
+                                        <button type="button" class="btn btn-sm btn-outline-primary mt-1 open-generate-btn" data-row="{{ row.excel_row }}">从品种生成…</button>
+                                        {% endif %}
                                     </div>
                                     <div class="unmatched-selected-area" {% if not row.saved_selection %}style="display:none;"{% endif %}>
                                         <span class="text-success unmatched-selected-display" data-row="{{ row.excel_row }}">
@@ -198,10 +228,10 @@
                             {% endif %}
                         </td>
                         <td>
-                            <span class="badge status-badge {% if row.errors %}bg-danger{% elif row.match_status == 'matched' and not row.needs_qty_confirm and not row.needs_qty_fix and not row.needs_date_fix and not row.needs_pp_fix or row.saved_selection and not row.needs_qty_confirm and not row.needs_qty_fix and not row.needs_date_fix and not row.needs_pp_fix %}bg-success{% elif row.needs_qty_confirm or row.needs_qty_fix or row.needs_date_fix or row.needs_pp_fix %}bg-warning text-dark{% elif row.match_status == 'needs_selection' %}bg-warning text-dark{% elif row.match_status == 'unmatched' %}bg-danger{% endif %}"
+                            <span class="badge status-badge {% if row.errors %}bg-danger{% elif row.match_status == 'will_generate' %}bg-info text-dark{% elif row.match_status == 'matched' and not row.needs_qty_confirm and not row.needs_qty_fix and not row.needs_date_fix and not row.needs_pp_fix or row.saved_selection and not row.needs_qty_confirm and not row.needs_qty_fix and not row.needs_date_fix and not row.needs_pp_fix %}bg-success{% elif row.needs_qty_confirm or row.needs_qty_fix or row.needs_date_fix or row.needs_pp_fix %}bg-warning text-dark{% elif row.match_status == 'needs_selection' %}bg-warning text-dark{% elif row.match_status == 'unmatched' %}bg-danger{% endif %}"
                                   id="status-{{ row.excel_row }}"
                                   data-row="{{ row.excel_row }}">
-                                {% if row.errors %}错误{% elif row.needs_qty_confirm %}需确认数量{% elif row.needs_qty_fix %}需修正{% elif row.needs_date_fix %}需修正{% elif row.needs_pp_fix %}需修正{% elif row.match_status == 'matched' or row.saved_selection %}已处理{% elif row.match_status == 'needs_selection' %}需选择{% elif row.match_status == 'unmatched' %}未匹配{% endif %}
+                                {% if row.errors %}错误{% elif row.needs_qty_confirm %}需确认数量{% elif row.needs_qty_fix %}需修正{% elif row.needs_date_fix %}需修正{% elif row.needs_pp_fix %}需修正{% elif row.match_status == 'will_generate' %}将生成{% elif row.match_status == 'matched' or row.saved_selection %}已处理{% elif row.match_status == 'needs_selection' %}需选择{% elif row.match_status == 'unmatched' %}未匹配{% endif %}
                             </span>
                             {% if row.warnings %}
                                 <br><small class="text-warning">

@@ -23,6 +23,13 @@ from apps.procurement.models import (
     ProcurementPlanStatus,
     ProcurementSource,
 )
+from apps.procurement.services.column_filters import (
+    EMPTY_CONTRACT_NO_LABEL,
+    EMPTY_GROUP_NO_LABEL,
+    empty_aware_options,
+    empty_aware_q,
+    option_label,
+)
 from apps.procurement.services.contract import (
     ContractError,
     create_contract,
@@ -120,7 +127,7 @@ def contract_list(request: HttpRequest) -> HttpResponse:
     if filter_system_nos:
         qs = qs.filter(system_no__in=filter_system_nos)
     if filter_contract_nos:
-        qs = qs.filter(contract_no__in=filter_contract_nos)
+        qs = qs.filter(empty_aware_q("contract_no", filter_contract_nos))
     if filter_suppliers:
         qs = qs.filter(supplier_id__in=filter_suppliers)
     if filter_sources:
@@ -132,7 +139,7 @@ def contract_list(request: HttpRequest) -> HttpResponse:
     if filter_statuses:
         qs = qs.filter(status__in=filter_statuses)
     if filter_group_nos:
-        qs = qs.filter(group_system_purchase_no__in=filter_group_nos)
+        qs = qs.filter(empty_aware_q("group_system_purchase_no", filter_group_nos))
     if filter_materials:
         qs = qs.filter(items__material_id__in=filter_materials).distinct()
     if filter_sign_date_from:
@@ -148,23 +155,11 @@ def contract_list(request: HttpRequest) -> HttpResponse:
     page_obj = paginator.get_page(request.GET.get("page"))
 
     system_no_options = list(base_qs.values_list("system_no", flat=True).distinct().order_by("-system_no"))
-    contract_no_options = list(
-        base_qs.exclude(contract_no__isnull=True)
-        .exclude(contract_no="")
-        .values_list("contract_no", flat=True)
-        .distinct()
-        .order_by("contract_no")
-    )
+    contract_no_options = empty_aware_options(base_qs, "contract_no", EMPTY_CONTRACT_NO_LABEL)
     supplier_options = list(
         Supplier.objects.filter(procurement_contracts__project=project).distinct().order_by("supplier_name")
     )
-    group_no_options = list(
-        base_qs.exclude(group_system_purchase_no__isnull=True)
-        .exclude(group_system_purchase_no="")
-        .values_list("group_system_purchase_no", flat=True)
-        .distinct()
-        .order_by("group_system_purchase_no")
-    )
+    group_no_options = empty_aware_options(base_qs, "group_system_purchase_no", EMPTY_GROUP_NO_LABEL)
     mat_ids = base_qs.values_list("items__material_id", flat=True).distinct()
     material_options = list(
         MaterialMaster.objects.filter(pk__in=mat_ids)
@@ -208,6 +203,8 @@ def contract_list(request: HttpRequest) -> HttpResponse:
             "created_date_from": filter_created_date_from,
             "created_date_to": filter_created_date_to,
         },
+        "active_contract_nos": [option_label(v, EMPTY_CONTRACT_NO_LABEL) for v in filter_contract_nos],
+        "active_group_nos": [option_label(v, EMPTY_GROUP_NO_LABEL) for v in filter_group_nos],
     }
     return render(request, "procurement/contract_list.html", context)
 
@@ -594,71 +591,15 @@ def contract_plan_items_api(request: HttpRequest) -> HttpResponse:
 @login_required
 @require_GET
 def contract_material_search_api(request: HttpRequest) -> HttpResponse:
-    """物资搜索 API（用于无采购计划的物资行）。"""
-    q = request.GET.get("q", "").strip()
-    if not q:
-        return JsonResponse({"results": []})
+    """物资搜索 API（用于无采购计划的物资行）。
 
-    from django.db.models import Q  # noqa: PLC0415
+    与需求计划的搜索接口共用 apps.core.services.material_search.search_materials：
+    匹配编码、名称、别名、规格、材质、压力等级、标准号，最多 50 条。
+    """
+    from apps.core.services.material_search import material_search_result_dict, search_materials
 
-    from apps.core.services.material import normalize_for_lineage
-
-    keywords = q.split()
-    normalized_keywords = [normalize_for_lineage(kw) for kw in keywords]
-    query = Q()
-    alias_matched_names: dict[int, str] = {}
-    for norm_kw in normalized_keywords:
-        keyword_filter = (
-            Q(variety__name__icontains=norm_kw)
-            | Q(variety__spec_model__icontains=norm_kw)
-            | Q(material_code__icontains=norm_kw)
-        )
-
-        from apps.core.models import MaterialVarietyAlias
-
-        for alias in MaterialVarietyAlias.objects.filter(is_active=True):
-            if norm_kw in normalize_for_lineage(alias.alias_name):
-                norm_alias_name = normalize_for_lineage(alias.name)
-                from apps.core.models import MaterialVariety
-
-                for v in MaterialVariety.objects.all():
-                    if normalize_for_lineage(v.name) == norm_alias_name:
-                        keyword_filter |= Q(variety_id=v.pk)
-                        alias_matched_names[v.pk] = alias.alias_name
-
-        query &= keyword_filter
-
-    materials = (
-        MaterialMaster.objects.filter(query, status="active")
-        .select_related("standard_reference", "variety", "material_texture", "pressure_grade")
-        .distinct()
-        .order_by("material_code")[:50]
-    )
-
-    results = []
-    for m in materials:
-        std_text = m.standard_reference.standard_no if m.standard_reference else ""
-        alias_hint = ""
-        if m.variety_id in alias_matched_names:
-            alias_hint = f"别名：{alias_matched_names[m.variety_id]}"
-        results.append(
-            {
-                "id": m.pk,
-                "code": m.material_code,
-                "material_code": m.material_code,
-                "name": m.variety.name,
-                "spec": m.variety.spec_model,
-                "spec_model": m.variety.spec_model,
-                "texture": m.material_texture.texture_name if m.material_texture else "",
-                "material_texture": m.material_texture.texture_name if m.material_texture else "",
-                "pressure": str(m.pressure_grade) if m.pressure_grade else "",
-                "standard": std_text,
-                "standard_no": std_text,
-                "unit": m.variety.base_unit,
-                "alias_hint": alias_hint,
-            }
-        )
-    return JsonResponse({"results": results})
+    matches = search_materials(request.GET.get("q", ""))
+    return JsonResponse({"results": [material_search_result_dict(match) for match in matches]})
 
 
 @login_required
@@ -948,7 +889,7 @@ def contract_filter_options_api(request: HttpRequest) -> HttpResponse:
     if filter_system_nos and column != "system_no":
         qs = qs.filter(system_no__in=filter_system_nos)
     if filter_contract_nos and column != "contract_no":
-        qs = qs.filter(contract_no__in=filter_contract_nos)
+        qs = qs.filter(empty_aware_q("contract_no", filter_contract_nos))
     if filter_suppliers and column != "supplier":
         qs = qs.filter(supplier_id__in=filter_suppliers)
     if filter_sources and column != "procurement_source":
@@ -960,7 +901,7 @@ def contract_filter_options_api(request: HttpRequest) -> HttpResponse:
     if filter_statuses and column != "status":
         qs = qs.filter(status__in=filter_statuses)
     if filter_group_nos and column != "group_system_purchase_no":
-        qs = qs.filter(group_system_purchase_no__in=filter_group_nos)
+        qs = qs.filter(empty_aware_q("group_system_purchase_no", filter_group_nos))
     if filter_materials and column != "material":
         qs = qs.filter(items__material_id__in=filter_materials).distinct()
     if sign_date_from and column != "sign_date":
@@ -978,14 +919,7 @@ def contract_filter_options_api(request: HttpRequest) -> HttpResponse:
             {"value": v, "label": v} for v in qs.values_list("system_no", flat=True).distinct().order_by("-system_no")
         ]
     elif column == "contract_no":
-        values = [
-            {"value": v, "label": v}
-            for v in qs.exclude(contract_no__isnull=True)
-            .exclude(contract_no="")
-            .values_list("contract_no", flat=True)
-            .distinct()
-            .order_by("contract_no")
-        ]
+        values = empty_aware_options(qs, "contract_no", EMPTY_CONTRACT_NO_LABEL)
     elif column == "supplier":
         ids = qs.values_list("supplier_id", flat=True).distinct()
         values = [
@@ -1001,14 +935,7 @@ def contract_filter_options_api(request: HttpRequest) -> HttpResponse:
     elif column == "status":
         values = [{"value": val, "label": label} for val, label in ContractStatus.choices]
     elif column == "group_system_purchase_no":
-        values = [
-            {"value": v, "label": v}
-            for v in qs.exclude(group_system_purchase_no__isnull=True)
-            .exclude(group_system_purchase_no="")
-            .values_list("group_system_purchase_no", flat=True)
-            .distinct()
-            .order_by("group_system_purchase_no")
-        ]
+        values = empty_aware_options(qs, "group_system_purchase_no", EMPTY_GROUP_NO_LABEL)
     elif column == "material":
         from apps.core.utils import format_material_display
 

@@ -20,7 +20,6 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
-from django.db.models import Q
 from django.http import HttpResponse, HttpResponseForbidden, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -29,14 +28,12 @@ from django.views.decorators.http import require_http_methods
 from apps.core.models import (
     DictPressurePipeGrade,
     DrawingInfo,
-    MaterialAlias,
     MaterialMaster,
     MaterialStatus,
     Project,
     ProjectStatus,
     Team,
 )
-from apps.core.services.material import normalize_for_lineage
 from apps.core.services.roles import DEPARTMENT_MANAGER, INFO_ADMIN, KEEPER, PLANNER
 from apps.core.utils.project import get_current_project, set_current_project
 from apps.planning.models import ApprovalStatus, DemandPlan, DemandPlanItem, DemandPlanStatus
@@ -701,88 +698,19 @@ def demand_plan_update_group_no(request, pk):
 
 @login_required
 def material_search_api(request):
-    """物资搜索 API。
+    """物资搜索 API（需求计划录入页、导入预览共用）。
 
     GET /planning/api/material-search/?q=关键词
 
-    支持多关键词（空格分隔，AND 逻辑）。
-    支持 Φ/φ/Ø、×/x/* 等价匹配。
-    只返回启用状态的物资，最多 50 条。
-    匹配到别名时在结果中增加 alias_hint 字段。
+    搜索逻辑统一在 apps.core.services.material_search.search_materials：
+    匹配编码、名称、别名、规格、材质、压力等级、标准号，
+    多关键词（空格分隔）AND，支持全角/半角、Φ/φ/Ø、×/x/* 和 "PN16"/"PN 16" 等价。
+    只返回启用状态的物资，最多 50 条；匹配到别名时带 alias_hint。
     """
-    query = request.GET.get("q", "").strip()
-    if not query:
-        return JsonResponse([], safe=False)
+    from apps.core.services.material_search import material_search_result_dict, search_materials
 
-    keywords = query.split()
-    normalized_keywords = [normalize_for_lineage(kw) for kw in keywords]
-
-    materials = MaterialMaster.objects.filter(status=MaterialStatus.ACTIVE).select_related(
-        "standard_reference", "variety", "material_texture", "pressure_grade"
-    )
-
-    q_filter = Q()
-    alias_matched_names: dict[int, str] = {}
-    for norm_kw in normalized_keywords:
-        keyword_filter = (
-            Q(variety__name__icontains=norm_kw)
-            | Q(variety__spec_model__icontains=norm_kw)
-            | Q(material_texture__texture_name__icontains=norm_kw)
-            | Q(material_code__icontains=norm_kw)
-            | Q(standard_reference__standard_no__icontains=norm_kw)
-        )
-
-        from apps.core.models import MaterialVarietyAlias
-
-        alias_qs = MaterialVarietyAlias.objects.filter(is_active=True)
-        matched_aliases = []
-        for alias in alias_qs:
-            if norm_kw in normalize_for_lineage(alias.alias_name):
-                matched_aliases.append(alias)
-        if matched_aliases:
-            alias_variety_names = {normalize_for_lineage(a.name) for a in matched_aliases}
-            variety_ids = []
-            from apps.core.models import MaterialVariety
-
-            for v in MaterialVariety.objects.all():
-                norm_v_name = normalize_for_lineage(v.name)
-                if norm_v_name in alias_variety_names:
-                    variety_ids.append(v.pk)
-                    for a in matched_aliases:
-                        if normalize_for_lineage(a.name) == norm_v_name:
-                            alias_matched_names[v.pk] = a.alias_name
-            keyword_filter |= Q(variety_id__in=variety_ids)
-
-        alias_material_ids = MaterialAlias.objects.filter(alias_name__icontains=norm_kw).values_list(
-            "variety_id", flat=True
-        )
-        keyword_filter |= Q(variety_id__in=alias_material_ids)
-
-        q_filter &= keyword_filter
-
-    materials = materials.filter(q_filter).distinct()[:50]
-
-    results = []
-    for m in materials:
-        alias_hint = ""
-        if m.variety_id in alias_matched_names:
-            alias_hint = f"别名：{alias_matched_names[m.variety_id]}"
-        results.append(
-            {
-                "id": m.id,
-                "code": m.material_code,
-                "name": m.variety.name,
-                "spec": m.variety.spec_model,
-                "texture": m.material_texture.texture_name if m.material_texture else "",
-                "pressure": str(m.pressure_grade) if m.pressure_grade else "",
-                "standard": m.standard_reference.standard_no if m.standard_reference else "",
-                "unit": m.variety.base_unit,
-                "siteUnit": m.variety.site_unit or "",
-                "alias_hint": alias_hint,
-            }
-        )
-
-    return JsonResponse(results, safe=False)
+    matches = search_materials(request.GET.get("q", ""))
+    return JsonResponse([material_search_result_dict(match) for match in matches], safe=False)
 
 
 @require_http_methods(["GET", "POST"])
@@ -1218,6 +1146,13 @@ def import_confirm(request, staging_id):
                 if grade_val:
                     grade_confirmed[row_num] = grade_val
 
+    generations = []
+    for key in request.POST:
+        if key.startswith("gen_"):
+            with contextlib.suppress(ValueError, IndexError):
+                row_num = int(key.rsplit("_", 1)[-1])
+                generations.append(row_num)
+
     try:
         result = confirm_import(
             staging_id,
@@ -1229,6 +1164,7 @@ def import_confirm(request, staging_id):
             date_confirmed,
             pp_confirmed,
             grade_confirmed,
+            generations,
         )
         plan = result["plan"]
         if is_ajax:

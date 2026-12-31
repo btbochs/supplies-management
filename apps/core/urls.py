@@ -2,6 +2,11 @@
 
 from django.urls import path
 
+from apps.core.views_api import (
+    generate_from_variety_api,
+    generate_options_api,
+    variety_search_api,
+)
 from apps.core.views_export import (
     MaterialExportView,
     MaterialTemplateDownloadView,
@@ -16,6 +21,13 @@ from apps.core.views_import import (
 )
 
 urlpatterns = [
+    path("api/variety-search/", variety_search_api, name="variety_search_api"),
+    path("api/generate-options/", generate_options_api, name="generate_options_api"),
+    path(
+        "api/materials/generate-from-variety/",
+        generate_from_variety_api,
+        name="generate_from_variety_api",
+    ),
     path("material/import/", MaterialImportUploadView.as_view(), name="material_import_upload"),
     path("material/import/confirm/", MaterialImportConfirmView.as_view(), name="material_import_confirm"),
     path("material/export/", MaterialExportView.as_view(), name="material_export"),

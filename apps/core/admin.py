@@ -178,6 +178,8 @@ class MaterialMasterAdmin(DeleteWithReasonMixin, admin.ModelAdmin):
         "variety__name",
         "variety__spec_model",
         "material_texture__texture_name",
+        "pressure_grade__grade",
+        "standard_reference__standard_no",
         "variety__aliases__alias_name",
     )
     readonly_fields = ("material_code", "lineage_group_id", "effective_theoretical_weight")
@@ -192,8 +194,16 @@ class MaterialMasterAdmin(DeleteWithReasonMixin, admin.ModelAdmin):
         return w if w is not None else "—"
 
     def get_search_results(self, request, queryset, search_term):
-        queryset, use_distinct = super().get_search_results(request, queryset, search_term)
-        return queryset.distinct(), use_distinct
+        """后台搜索与页面搜索共用同一个函数（T5d 第 6 条）。
+
+        停用的物资在后台也要能搜到，所以 include_disabled=True。
+        """
+        if not search_term or not search_term.strip():
+            return queryset, False
+
+        from apps.core.services.material_search import search_material_ids
+
+        return queryset.filter(pk__in=search_material_ids(search_term, include_disabled=True)), False
 
     def changelist_view(self, request, extra_context=None):
         extra_context = extra_context or {}

@@ -233,3 +233,21 @@ def test_contract_list_filter_stays_open_on_internal_scroll(page: Page, live_ser
     page.wait_for_timeout(300)
 
     expect(panel).to_be_visible()
+
+
+@pytest.mark.e2e
+def test_filter_panel_not_closed_by_click_scroll(page: Page, live_server, contract_test_data):
+    """汇总页很宽，点最右侧列的筛选图标时页面会横向滚动，
+    而浏览器在这次点击之后才派发 scroll 事件，面板不能被它关掉。"""
+    login_planner(page, live_server)
+    page.goto(f"{live_server.url}/procurement/summary/")
+    page.wait_for_load_state("networkidle")
+
+    icon = page.locator('.filter-icon[data-field="group_system_no"]')
+    expect(icon).to_be_visible()
+    icon.click()
+
+    panel = page.locator('.filter-panel[data-filter-panel="group_system_no"]')
+    expect(panel).to_be_visible(timeout=5000)
+    page.wait_for_timeout(600)
+    expect(panel).to_be_visible()

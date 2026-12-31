@@ -128,6 +128,47 @@ function createDropdown() {
 }
 
 /**
+ * 是否可以"从品种生成具体物资"（T5d 第 6 条）。
+ */
+function canGenerateMaterial() {
+    return !!(typeof window !== 'undefined' && window.MATERIAL_GENERATE_CONFIG && window.MATERIAL_GENERATE_CONFIG.canGenerate);
+}
+
+/**
+ * 生成入口那一行的 HTML（下拉底部固定项）。
+ */
+function generateEntryHtml() {
+    return '<div class="search-generate-entry" style="padding:8px 12px;cursor:pointer;color:#1a5490;border-top:1px solid #ddd;background:#f8fbff;">＋ 从品种生成新物资…</div>';
+}
+
+/**
+ * 把"从品种生成"得到的物资应用到当前行（与选中搜索结果一致）。
+ */
+function applyGeneratedMaterial(material) {
+    if (!currentInputElement || !currentRowElement || !material) return;
+    const displayText = material.display || formatMaterialDisplay({ code: material.code, name: material.name, spec: material.spec, texture: material.texture, pressure: material.pressure, standard: material.standard });
+    currentInputElement.value = displayText;
+    const hiddenInput = currentRowElement.querySelector('input[name="material_id"]');
+    if (hiddenInput) hiddenInput.value = material.id;
+    const unitInput = currentRowElement.querySelector('input[name="item_unit"]');
+    if (unitInput && material.unit) unitInput.value = material.unit;
+    if (typeof updateMaterialIcons === 'function') {
+        var container = document.getElementById('demand-plan-edit');
+        var canEdit = container && container.dataset.canEdit === 'true';
+        updateMaterialIcons(currentRowElement, canEdit);
+    }
+}
+
+/**
+ * 打开"从品种生成"弹窗，生成后应用到当前行。
+ */
+function openGenerateModal() {
+    if (typeof window.MaterialGenerate === 'undefined') return;
+    hideDropdown();
+    window.MaterialGenerate.open({ onSelected: applyGeneratedMaterial });
+}
+
+/**
  * 渲染搜索结果
  * @param {Array} results - 搜索结果
  * @param {string[]} keywords - 关键词数组（用于高亮）
@@ -136,8 +177,10 @@ function renderResults(results, keywords) {
     if (!dropdownElement) return;
 
     if (results.length === 0) {
-        dropdownElement.innerHTML = '<div style="padding: 8px 12px; color: #999;">没有找到匹配的物资</div>';
+        dropdownElement.innerHTML = '<div style="padding: 8px 12px; color: #999;">没有找到匹配的物资</div>'
+            + (canGenerateMaterial() ? generateEntryHtml() : '');
         dropdownElement.style.display = 'block';
+        bindGenerateEntry();
         return;
     }
 
@@ -161,7 +204,7 @@ function renderResults(results, keywords) {
         `;
     }).join('');
 
-    dropdownElement.innerHTML = html;
+    dropdownElement.innerHTML = html + (canGenerateMaterial() ? generateEntryHtml() : '');
     dropdownElement.style.display = 'block';
 
     // 绑定点击事件
@@ -173,6 +216,16 @@ function renderResults(results, keywords) {
             updateSelection();
         });
     });
+    bindGenerateEntry();
+}
+
+/**
+ * 给下拉底部的"从品种生成"入口绑定点击。
+ */
+function bindGenerateEntry() {
+    if (!dropdownElement) return;
+    const entry = dropdownElement.querySelector('.search-generate-entry');
+    if (entry) entry.addEventListener('click', () => openGenerateModal());
 }
 
 /**
@@ -413,5 +466,9 @@ if (typeof module !== 'undefined' && module.exports) {
         normalizeKeyword,
         parseKeywords,
         highlightMatches,
+        canGenerateMaterial,
+        generateEntryHtml,
+        applyGeneratedMaterial,
+        renderResults,
     };
 }
