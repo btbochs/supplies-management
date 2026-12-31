@@ -7,6 +7,7 @@ from decimal import Decimal
 from django.db.models import Q
 
 from apps.core.money import round2, round6
+from apps.core.services.material_search import search_material_ids
 from apps.core.utils import format_material_display
 from apps.procurement.models import (
     ContractStatus,
@@ -111,9 +112,7 @@ def build_summary(
         qs = qs.filter(contract__supplier_id__in=suppliers)
     if material_keyword:
         qs = qs.filter(
-            Q(material__variety__name__icontains=material_keyword)
-            | Q(material__variety__spec_model__icontains=material_keyword)
-            | Q(material__material_code__icontains=material_keyword)
+            material_id__in=search_material_ids(material_keyword, include_disabled=True),
         )
     if materials:
         qs = qs.filter(material_id__in=materials)

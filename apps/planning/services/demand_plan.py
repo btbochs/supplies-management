@@ -39,12 +39,20 @@ def submit_plan(plan: DemandPlan, user) -> None:
     - 班组和图号必须属于当前项目
 
     提交时：
-    - 自动生成每条明细的 spec_text_snapshot
+    - 自动生成每条明细的 spec_text_snapshot（用共用显示函数 format_material_display，
+      含编码、名称、规格型号、材质、压力等级、标准号，为空的项省略）
     """
     if plan.status != DemandPlanStatus.DRAFT:
         raise ValidationError("只有草稿状态的需求计划才能提交")
 
-    items = list(plan.items.all())
+    items = list(
+        plan.items.select_related(
+            "material__variety",
+            "material__material_texture",
+            "material__pressure_grade",
+            "material__standard_reference",
+        ).all()
+    )
     if not items:
         raise ValidationError("需求计划至少需要一条明细")
 
@@ -68,13 +76,10 @@ def submit_plan(plan: DemandPlan, user) -> None:
         raise ValidationError(errors)
 
     with transaction.atomic():
+        from apps.core.utils import format_material_display
+
         for item in items:
-            material = item.material
-            texture_name = material.material_texture.texture_name if material.material_texture else ""
-            spec_text = f"{material.variety.name} {material.variety.spec_model} {texture_name}"
-            if material.standard_reference:
-                spec_text += f" {material.standard_reference.standard_no}"
-            item.spec_text_snapshot = spec_text
+            item.spec_text_snapshot = format_material_display(item.material)
             item.save(update_fields=["spec_text_snapshot"])
 
         if plan.origin_plan_id and plan.origin_plan.status == DemandPlanStatus.SUBMITTED:
