@@ -16,13 +16,11 @@ from apps.procurement.models import (
     ProcurementSource,
     TeamDiscipline,
 )
+from apps.procurement.services.column_filters import option_label
 from apps.procurement.services.summary import (
     NO_GROUP_FILTER_LABEL,
-    NO_GROUP_FILTER_VALUE,
     NO_PLAN_FILTER_LABEL,
-    NO_PLAN_FILTER_VALUE,
     build_summary,
-    filter_option_label,
     group_no_filter_q,
     group_no_options,
     plan_no_filter_q,
@@ -176,10 +174,8 @@ def procurement_summary_view(request: HttpRequest) -> HttpResponse:
         "suppliers": filters["suppliers"],
         "materials": filters["materials"],
         "disciplines": filters["disciplines"],
-        "plan_nos": [filter_option_label(v, NO_PLAN_FILTER_VALUE, NO_PLAN_FILTER_LABEL) for v in filters["plan_nos"]],
-        "group_nos": [
-            filter_option_label(v, NO_GROUP_FILTER_VALUE, NO_GROUP_FILTER_LABEL) for v in filters["group_nos"]
-        ],
+        "plan_nos": [option_label(v, NO_PLAN_FILTER_LABEL) for v in filters["plan_nos"]],
+        "group_nos": [option_label(v, NO_GROUP_FILTER_LABEL) for v in filters["group_nos"]],
         "sign_date_from": str(filters["sign_date_from"]) if filters["sign_date_from"] else "",
         "sign_date_to": str(filters["sign_date_to"]) if filters["sign_date_to"] else "",
         "created_date_from": str(filters["created_date_from"]) if filters["created_date_from"] else "",

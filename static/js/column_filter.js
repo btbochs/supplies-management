@@ -2,6 +2,7 @@ var ColumnFilter = (function () {
     let activeFilterPanel = null;
     let originalParent = null;
     let scrollHandler = null;
+    let scrollHandlerRafId = null;
     let resizeHandler = null;
     let keydownHandler = null;
 
@@ -104,13 +105,26 @@ var ColumnFilter = (function () {
                     closeAllPanels();
                 }
             };
-            window.addEventListener('scroll', scrollHandler, true);
+            // 表格很宽时，点筛选图标会先把图标滚进视口，浏览器在这次点击之后才派发
+            // scroll 事件；立刻监听会把刚打开的面板关掉（现象是"面板一闪就没了"）。
+            // 滚动事件在动画帧回调之前派发，所以延到下一帧再挂监听就能跳过这次滚动，
+            // 面板打开之后用户真的滚动页面仍然会关闭。
+            scrollHandlerRafId = window.requestAnimationFrame(function () {
+                scrollHandlerRafId = null;
+                if (activeFilterPanel === panel && scrollHandler) {
+                    window.addEventListener('scroll', scrollHandler, true);
+                }
+            });
             window.addEventListener('resize', resizeHandler);
             document.addEventListener('keydown', keydownHandler);
         }
     }
 
     function closeAllPanels() {
+        if (scrollHandlerRafId !== null) {
+            window.cancelAnimationFrame(scrollHandlerRafId);
+            scrollHandlerRafId = null;
+        }
         if (scrollHandler) {
             window.removeEventListener('scroll', scrollHandler, true);
             scrollHandler = null;

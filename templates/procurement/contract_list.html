@@ -65,8 +65,8 @@
     {% for sn in filters.system_nos %}
     <span class="active-filter-tag">系统编号: {{ sn }} <span class="remove" onclick="removeFilter('system_no')">×</span></span>
     {% endfor %}
-    {% for cn in filters.contract_nos %}
-    <span class="active-filter-tag">合同号: {{ cn }} <span class="remove" onclick="removeFilter('contract_no')">×</span></span>
+    {% for cn in active_contract_nos %}
+    <span class="active-filter-tag">合同号: {{ cn.label }} <span class="remove" onclick="removeFilter('contract_no')">×</span></span>
     {% endfor %}
     {% for s in filters.suppliers %}
     <span class="active-filter-tag">供方: {% for sup in options.suppliers %}{% if sup.id|stringformat:"s" == s %}{{ sup.supplier_name }}{% endif %}{% endfor %} <span class="remove" onclick="removeFilter('supplier')">×</span></span>
@@ -80,8 +80,8 @@
     {% for pm in filters.pricing_methods %}
     <span class="active-filter-tag">计价方式: {% for val, label in pricing_method_choices %}{% if val == pm %}{{ label }}{% endif %}{% endfor %} <span class="remove" onclick="removeFilter('pricing_method')">×</span></span>
     {% endfor %}
-    {% for gn in filters.group_nos %}
-    <span class="active-filter-tag">集团编号: {{ gn }} <span class="remove" onclick="removeFilter('group_system_purchase_no')">×</span></span>
+    {% for gn in active_group_nos %}
+    <span class="active-filter-tag">集团编号: {{ gn.label }} <span class="remove" onclick="removeFilter('group_system_purchase_no')">×</span></span>
     {% endfor %}
     {% for m in filters.materials %}
     <span class="active-filter-tag">物资: {% for mat in options.materials %}{% if mat.id|stringformat:"s" == m %}{{ mat|material_display }}{% endif %}{% endfor %} <span class="remove" onclick="removeFilter('material')">×</span></span>
@@ -149,8 +149,8 @@
                     <div class="filter-checkbox-list">
                         {% for cn in options.contract_nos %}
                         <div class="filter-option">
-                            <input type="checkbox" name="contract_no" value="{{ cn }}" id="fp_cn_{{ forloop.counter }}" {% if cn in filters.contract_nos %}checked{% endif %}>
-                            <label for="fp_cn_{{ forloop.counter }}">{{ cn }}</label>
+                            <input type="checkbox" name="contract_no" value="{{ cn.value }}" id="fp_cn_{{ forloop.counter }}" {% if cn.value in filters.contract_nos %}checked{% endif %}>
+                            <label for="fp_cn_{{ forloop.counter }}">{{ cn.label }}</label>
                         </div>
                         {% endfor %}
                     </div>
@@ -265,8 +265,8 @@
                     <div class="filter-checkbox-list">
                         {% for gn in options.group_nos %}
                         <div class="filter-option">
-                            <input type="checkbox" name="group_system_purchase_no" value="{{ gn }}" id="fp_gn_{{ forloop.counter }}" {% if gn in filters.group_nos %}checked{% endif %}>
-                            <label for="fp_gn_{{ forloop.counter }}">{{ gn }}</label>
+                            <input type="checkbox" name="group_system_purchase_no" value="{{ gn.value }}" id="fp_gn_{{ forloop.counter }}" {% if gn.value in filters.group_nos %}checked{% endif %}>
+                            <label for="fp_gn_{{ forloop.counter }}">{{ gn.label }}</label>
                         </div>
                         {% endfor %}
                     </div>

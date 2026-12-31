@@ -16,6 +16,7 @@ from apps.procurement.models import (
     ProcurementContractItem,
     ProcurementSource,
 )
+from apps.procurement.services.column_filters import EMPTY_FILTER_VALUE
 
 
 def _calc_item_amounts(item: ProcurementContractItem) -> dict:
@@ -73,9 +74,11 @@ def _split_fixed_total(contract: ProcurementContract, items: list) -> list[dict]
     return result
 
 
-NO_PLAN_FILTER_VALUE = "__no_plan__"
+# 空值筛选用同一个哨兵值（见 apps/procurement/services/column_filters.py），
+# 各列的中文标签和判定条件不同，所以标签和 Q 条件在本模块里定义。
+NO_PLAN_FILTER_VALUE = EMPTY_FILTER_VALUE
 NO_PLAN_FILTER_LABEL = "无采购计划"
-NO_GROUP_FILTER_VALUE = "__no_group__"
+NO_GROUP_FILTER_VALUE = EMPTY_FILTER_VALUE
 NO_GROUP_FILTER_LABEL = "无集团编号"
 
 
@@ -134,11 +137,6 @@ def group_no_options(items_qs) -> list[dict]:
     if items_qs.filter(group_no_filter_q([NO_GROUP_FILTER_VALUE])).exists():
         options.append({"value": NO_GROUP_FILTER_VALUE, "label": NO_GROUP_FILTER_LABEL})
     return options
-
-
-def filter_option_label(value: str, sentinel: str, sentinel_label: str) -> dict:
-    """已选筛选值的显示：哨兵值显示中文，其余显示原值。"""
-    return {"value": value, "label": sentinel_label if value == sentinel else value}
 
 
 def build_summary(

@@ -24,6 +24,7 @@ from apps.procurement.models import (
     ProcurementSource,
     TeamDiscipline,
 )
+from apps.procurement.services.summary import NO_GROUP_FILTER_VALUE, NO_PLAN_FILTER_VALUE
 from tests.e2e.conftest import login, select_project
 
 pytestmark = [pytest.mark.e2e, pytest.mark.django_db(transaction=True)]
@@ -91,15 +92,8 @@ def summary_rows(e2e_project, e2e_planner):
 
 
 def _open_panel(page: Page, field: str):
-    """打开列筛选面板。
-
-    先把筛选图标滚进视口再点：页面滚动会触发 ColumnFilter 的 scroll 处理
-    （滚动就关闭面板），如果让 click 自己去滚动，面板会在打开后立刻被关掉。
-    """
-    icon = page.locator(f'.filter-icon[data-field="{field}"]')
-    icon.scroll_into_view_if_needed()
-    page.wait_for_timeout(300)
-    icon.click()
+    """打开列筛选面板（直接点图标，不预先滚动：点击引起的滚动不该关掉面板）。"""
+    page.locator(f'.filter-icon[data-field="{field}"]').click()
     panel = page.locator(f'.filter-panel[data-filter-panel="{field}"]')
     panel.wait_for(state="visible", timeout=10000)
     page.wait_for_load_state("networkidle", timeout=15000)
@@ -140,7 +134,7 @@ def test_plan_no_panel_has_no_plan_option(page: Page, live_server, e2e_project, 
     assert "无采购计划" in labels, f"下拉里应该有『无采购计划』，实际：{labels}"
     assert summary_rows["plan"].plan_no in labels
 
-    panel.locator('.filter-checkbox-list input[value="__no_plan__"]').check()
+    panel.locator(f'.filter-checkbox-list input[value="{NO_PLAN_FILTER_VALUE}"]').check()
     panel.locator(".filter-apply").click()
     page.wait_for_load_state("networkidle", timeout=15000)
 
@@ -162,7 +156,7 @@ def test_group_no_panel_has_no_group_option(page: Page, live_server, e2e_project
     assert "无集团编号" in labels, f"下拉里应该有『无集团编号』，实际：{labels}"
     assert "JT-E2E-001" in labels
 
-    panel.locator('.filter-checkbox-list input[value="__no_group__"]').check()
+    panel.locator(f'.filter-checkbox-list input[value="{NO_GROUP_FILTER_VALUE}"]').check()
     panel.locator(".filter-apply").click()
     page.wait_for_load_state("networkidle", timeout=15000)
 
