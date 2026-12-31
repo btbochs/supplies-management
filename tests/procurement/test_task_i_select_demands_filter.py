@@ -6,7 +6,16 @@ from decimal import Decimal
 import pytest
 from django.urls import reverse
 
-from apps.core.models import DrawingInfo, MaterialMaster, Project, ProjectStatus, StandardReference, Team
+from apps.core.models import (
+    DictMaterialTexture,
+    DrawingInfo,
+    MaterialMaster,
+    MaterialVariety,
+    Project,
+    ProjectStatus,
+    StandardReference,
+    Team,
+)
 from apps.planning.models import DemandPlan, DemandPlanItem
 from apps.planning.services.demand_plan import submit_plan
 
@@ -35,13 +44,10 @@ def two_plans_with_submitters(project_for_i, planner):
         standard_no="GB/T 8163-2018",
         standard_name="输送流体用无缝钢管",
     )
-    mat = MaterialMaster.objects.create(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="20",
-        standard_reference=std,
-        base_unit="米",
-    )
+
+    variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="米")
+    texture = DictMaterialTexture.objects.create(texture_name="20")
+    mat = MaterialMaster.objects.create(variety=variety, material_texture=texture, standard_reference=std)
     team_a = Team.objects.create(project=project_for_i, team_name="土建班组A", leader="张三", discipline="civil")
     team_b = Team.objects.create(project=project_for_i, team_name="安装班组B", leader="李四", discipline="installation")
     drawing = DrawingInfo.objects.create(project=project_for_i, drawing_no="DWG-I-001", purpose="基础")

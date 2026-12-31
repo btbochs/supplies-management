@@ -64,7 +64,7 @@ th{position:sticky;top:0;z-index:10;background:#f5f5f5;}
         </tr>
       </thead>
       <tbody>
-        <tr><td>CG000001</td><td>螺纹钢</td><td>吨</td></tr>
+        <tr><td>CG000001</td><td>螺纹钢</td><td>千克</td></tr>
       </tbody>
     </table>
   </div>

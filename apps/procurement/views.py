@@ -30,13 +30,19 @@ def _user_can_edit(user) -> bool:
 
 
 def _user_can_view(user) -> bool:
-    from apps.core.services.roles import INFO_ADMIN, KEEPER, PLANNER
+    from apps.core.services.roles import DEPARTMENT_MANAGER, INFO_ADMIN, KEEPER, PLANNER
 
-    return user.groups.filter(name__in=[PLANNER, INFO_ADMIN, KEEPER]).exists() or user.is_superuser
+    return user.groups.filter(name__in=[PLANNER, INFO_ADMIN, KEEPER, DEPARTMENT_MANAGER]).exists() or user.is_superuser
 
 
 def _is_keeper(user) -> bool:
     return user.groups.filter(name=KEEPER).exists()
+
+
+def _is_manager(user) -> bool:
+    from apps.core.services.roles import DEPARTMENT_MANAGER
+
+    return user.groups.filter(name=DEPARTMENT_MANAGER).exists()
 
 
 def _parse_date(value: str):
@@ -72,8 +78,8 @@ def _filter_pending_items(pending_items: list[dict], request: HttpRequest) -> li
         pending_items = [
             item
             for item in pending_items
-            if material_filter in item["demand_item"].material.name
-            or material_filter in item["demand_item"].material.spec_model
+            if material_filter in item["demand_item"].material.variety.name
+            or material_filter in item["demand_item"].material.variety.spec_model
             or material_filter in item["demand_item"].material.material_code
         ]
 
@@ -125,7 +131,9 @@ def _build_items_with_allocations(plan, include_max: bool = False) -> list[dict]
     """构建编辑页/详情页的明细+来源数据结构。"""
     from apps.procurement.services.procurement_plan import get_allocated_qty_for_demand_item
 
-    plan_items = plan.items.select_related("material", "material__standard_reference").order_by("line_no")
+    plan_items = plan.items.select_related(
+        "material", "material__variety", "material__material_texture", "material__standard_reference"
+    ).order_by("line_no")
     result = []
     for item in plan_items:
         allocations = ProcurementPlanItemDemandLink.objects.filter(procurement_plan_item=item).select_related(
@@ -217,8 +225,9 @@ def procurement_plan_list(request: HttpRequest) -> HttpResponse:
     if not _user_can_view(request.user):
         return HttpResponseForbidden("无权访问采购计划")
 
+    is_manager = _is_manager(request.user)
     project = get_current_project(request)
-    if not project:
+    if not project and not is_manager:
         return render(
             request,
             "procurement/plan_list.html",
@@ -228,13 +237,17 @@ def procurement_plan_list(request: HttpRequest) -> HttpResponse:
                 "statuses": ProcurementPlanStatus.choices,
                 "can_edit": _user_can_edit(request.user),
                 "is_keeper": _is_keeper(request.user),
+                "is_manager": is_manager,
             },
         )
 
     is_keeper = _is_keeper(request.user)
-    base_qs = ProcurementPlan.objects.filter(project=project).select_related("created_by").order_by("-plan_no")
-    if is_keeper:
-        base_qs = base_qs.exclude(status=ProcurementPlanStatus.DRAFT)
+    if is_manager:
+        base_qs = ProcurementPlan.objects.all().select_related("created_by", "project").order_by("-plan_no")
+    else:
+        base_qs = ProcurementPlan.objects.filter(project=project).select_related("created_by").order_by("-plan_no")
+        if is_keeper:
+            base_qs = base_qs.exclude(status=ProcurementPlanStatus.DRAFT)
 
     filter_plan_nos = [v for v in request.GET.getlist("plan_no") if v]
     filter_statuses = [v for v in request.GET.getlist("status") if v]
@@ -397,7 +410,7 @@ def procurement_plan_list(request: HttpRequest) -> HttpResponse:
 
     material_options = list(
         MaterialMaster.objects.filter(procurement_plan_items__procurement_plan__in=base_qs)
-        .select_related("standard_reference")
+        .select_related("standard_reference", "variety", "material_texture")
         .distinct()
         .order_by("material_code")
     )
@@ -406,6 +419,7 @@ def procurement_plan_list(request: HttpRequest) -> HttpResponse:
         "plans": page_obj,
         "page_obj": page_obj,
         "statuses": ProcurementPlanStatus.choices,
+        "is_manager": is_manager,
         "can_edit": _user_can_edit(request.user),
         "is_keeper": is_keeper,
         "summary": summary,
@@ -467,7 +481,7 @@ def _build_plan_summary(plan_ids: list[int], all_sp=None, plan_items_map=None) -
 
     items = (
         ProcurementPlanItem.objects.filter(procurement_plan_id__in=plan_ids)
-        .select_related("material", "material__standard_reference")
+        .select_related("material", "material__variety", "material__material_texture", "material__standard_reference")
         .order_by("procurement_plan_id", "line_no")
     )
     page_item_ids_by_plan: dict[int, list[int]] = {}
@@ -554,6 +568,8 @@ def _build_plan_summary(plan_ids: list[int], all_sp=None, plan_items_map=None) -
             s["teams"].append(dp.team.team_name)
         if dp.drawing:
             s["drawings"].append(dp.drawing.drawing_no)
+        elif dp.usage_location:
+            s["drawings"].append(f"无图号({dp.usage_location})")
 
     return result
 
@@ -618,8 +634,12 @@ def procurement_plan_detail(request: HttpRequest, pk: int) -> HttpResponse:
     if not _user_can_view(request.user):
         return HttpResponseForbidden("无权查看采购计划")
 
+    is_manager = _is_manager(request.user)
     project = get_current_project(request)
-    plan = get_object_or_404(ProcurementPlan, id=pk, project=project)
+    if is_manager:
+        plan = get_object_or_404(ProcurementPlan, id=pk)
+    else:
+        plan = get_object_or_404(ProcurementPlan, id=pk, project=project)
 
     keeper = _is_keeper(request.user)
     if keeper and plan.status == ProcurementPlanStatus.DRAFT:
@@ -650,6 +670,7 @@ def procurement_plan_detail(request: HttpRequest, pk: int) -> HttpResponse:
         "items_with_allocations": items_with_allocations,
         "can_edit": _user_can_edit(request.user),
         "is_keeper": keeper,
+        "is_manager": is_manager,
         "content_type_id": ct.id,
         "can_upload_attachment": can_upload,
     }
@@ -1148,8 +1169,12 @@ def procurement_plan_export(request: HttpRequest, pk: int) -> HttpResponse:
     if not _user_can_view(request.user):
         return HttpResponseForbidden("无权查看采购计划")
 
+    is_manager = _is_manager(request.user)
     project = get_current_project(request)
-    plan = get_object_or_404(ProcurementPlan, id=pk, project=project)
+    if is_manager:
+        plan = get_object_or_404(ProcurementPlan, id=pk)
+    else:
+        plan = get_object_or_404(ProcurementPlan, id=pk, project=project)
 
     if _is_keeper(request.user) and plan.status == ProcurementPlanStatus.DRAFT:
         raise Http404("草稿状态的采购计划不可导出")
@@ -1348,14 +1373,18 @@ def procurement_plan_filter_options_api(request):
     if not column or column not in valid_columns:
         return JsonResponse({"error": "invalid column"}, status=400)
 
+    is_manager = _is_manager(request.user)
     project = get_current_project(request)
-    if not project:
+    if not project and not is_manager:
         return JsonResponse({"values": []})
 
     is_keeper = _is_keeper(request.user)
-    base_qs = ProcurementPlan.objects.filter(project=project)
-    if is_keeper:
-        base_qs = base_qs.exclude(status=ProcurementPlanStatus.DRAFT)
+    if is_manager:
+        base_qs = ProcurementPlan.objects.all()
+    else:
+        base_qs = ProcurementPlan.objects.filter(project=project)
+        if is_keeper:
+            base_qs = base_qs.exclude(status=ProcurementPlanStatus.DRAFT)
 
     filter_plan_nos = [v for v in request.GET.getlist("plan_no") if v]
     filter_statuses = [v for v in request.GET.getlist("status") if v]

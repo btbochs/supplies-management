@@ -7,8 +7,8 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.management import call_command
 
-from apps.core.models import StandardReference, StandardStatus
-from apps.core.services.material import create_material
+from apps.core.models import DictMaterialTexture, StandardReference, StandardStatus
+from apps.core.services.material import create_concrete_material, create_variety
 
 pytestmark = pytest.mark.django_db
 
@@ -87,12 +87,10 @@ class TestRebuildLineageGroupsCommand:
             standard_name="test",
             status=StandardStatus.ACTIVE,
         )
-        m1 = create_material(
-            name="无缝钢管", spec_model="Φ159×6", material_texture="20号", standard_reference=std1, base_unit="kg"
-        )
-        m2 = create_material(
-            name="无缝钢管", spec_model="Φ159×6", material_texture="20号", standard_reference=std2, base_unit="kg"
-        )
+        texture = DictMaterialTexture.objects.create(texture_name="20号")
+        variety = create_variety(name="无缝钢管", spec_model="Φ159×6", base_unit="kg")
+        m1 = create_concrete_material(variety, material_texture=texture, standard_reference=std1)
+        m2 = create_concrete_material(variety, material_texture=texture, standard_reference=std2)
         old_lineage = m1.lineage_group_id
         assert m1.lineage_group_id == m2.lineage_group_id
         call_command("rebuild_lineage_groups")
@@ -102,7 +100,9 @@ class TestRebuildLineageGroupsCommand:
         assert m1.lineage_group_id == old_lineage
 
     def test_idempotent(self):
-        m = create_material(name="辅材", spec_model="杂项", material_texture="混合", base_unit="个")
+        texture = DictMaterialTexture.objects.create(texture_name="混合")
+        variety = create_variety(name="辅材", spec_model="杂项", base_unit="个")
+        m = create_concrete_material(variety, material_texture=texture)
         lineage_before = m.lineage_group_id
         call_command("rebuild_lineage_groups")
         call_command("rebuild_lineage_groups")

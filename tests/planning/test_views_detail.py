@@ -77,7 +77,7 @@ class TestDemandPlanDetailView:
         session.save()
         response = client.get(reverse("planning:demand_plan_detail", args=[submitted_plan.pk]))
         content = response.content.decode()
-        assert material.name in content
+        assert material.variety.name in content
 
     def test_detail_page_shows_cancel_resubmit_buttons(self, planner_user, project, submitted_plan):
         """已提交计划显示作废和重报按钮。"""

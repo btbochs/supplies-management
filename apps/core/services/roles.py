@@ -14,8 +14,9 @@ from django.contrib.contenttypes.models import ContentType
 PLANNER = "计划员"
 INFO_ADMIN = "信息管理员"
 KEEPER = "仓库管理员"
+DEPARTMENT_MANAGER = "部门主管"
 
-ROLE_NAMES = [PLANNER, INFO_ADMIN, KEEPER]
+ROLE_NAMES = [PLANNER, INFO_ADMIN, KEEPER, DEPARTMENT_MANAGER]
 
 BASIC_MODEL_NAMES = [
     "Project",
@@ -26,12 +27,19 @@ BASIC_MODEL_NAMES = [
     "Supplier",
     "DrawingInfo",
     "DictPressurePipeGrade",
+    "DictMaterialTexture",
+    "DictPressureGrade",
 ]
 
 MATERIAL_MODEL_NAMES = [
+    "MaterialVariety",
     "MaterialMaster",
     "MaterialAlias",
-    "MaterialUnitConversion",
+    "MaterialVarietyAlias",
+]
+
+UNIT_CONVERSION_MODEL_NAMES = [
+    "UnitConversion",
 ]
 
 PLANNING_MODEL_NAMES = [
@@ -60,7 +68,7 @@ def _get_models(model_names: list[str], app_label: str = "core") -> list:
 def _get_perms(models: list, actions: list[str]) -> list[Permission]:
     perms = []
     for model in models:
-        ct = ContentType.objects.get_for_model(model)
+        ct = ContentType.objects.get_for_model(model, for_concrete_model=False)
         for action in actions:
             codename = f"{action}_{model._meta.model_name}"
             perm = Permission.objects.get(content_type=ct, codename=codename)
@@ -70,11 +78,12 @@ def _get_perms(models: list, actions: list[str]) -> list[Permission]:
 
 def ensure_roles(sender=None, **kwargs) -> None:
     """
-    创建三个用户组（计划员、信息管理员、仓库管理员）并分配权限。
+    创建四个用户组（计划员、信息管理员、仓库管理员、部门主管）并分配权限。
     幂等：可重复执行，已存在的组会被更新权限。
     """
     basic_models = _get_models(BASIC_MODEL_NAMES)
     material_models = _get_models(MATERIAL_MODEL_NAMES)
+    unit_conversion_models = _get_models(UNIT_CONVERSION_MODEL_NAMES)
     planning_models = _get_models(PLANNING_MODEL_NAMES, "planning")
     procurement_models = _get_models(PROCUREMENT_MODEL_NAMES, "procurement")
 
@@ -82,6 +91,8 @@ def ensure_roles(sender=None, **kwargs) -> None:
     material_add_change_view = _get_perms(material_models, ["add", "change", "view"])
     basic_view_only = _get_perms(basic_models, ["view"])
     material_view_only = _get_perms(material_models, ["view"])
+    unit_conversion_change_view = _get_perms(unit_conversion_models, ["change", "view"])
+    unit_conversion_view_only = _get_perms(unit_conversion_models, ["view"])
     planning_add_change_view = _get_perms(planning_models, ["add", "change", "view"])
     planning_view_only = _get_perms(planning_models, ["view"])
     procurement_add_change_view = _get_perms(procurement_models, ["add", "change", "view"])
@@ -98,6 +109,7 @@ def ensure_roles(sender=None, **kwargs) -> None:
     planner.permissions.set(
         basic_add_change_view
         + material_add_change_view
+        + unit_conversion_change_view
         + planning_add_change_view
         + procurement_add_change_view
         + basic_delete
@@ -110,6 +122,7 @@ def ensure_roles(sender=None, **kwargs) -> None:
     info_admin.permissions.set(
         basic_add_change_view
         + material_view_only
+        + unit_conversion_view_only
         + planning_add_change_view
         + procurement_add_change_view
         + demand_plan_delete
@@ -117,7 +130,14 @@ def ensure_roles(sender=None, **kwargs) -> None:
     )
 
     keeper, _ = Group.objects.get_or_create(name=KEEPER)
-    keeper.permissions.set(basic_view_only + material_view_only + planning_view_only + procurement_view_only)
+    keeper.permissions.set(
+        basic_view_only + material_view_only + unit_conversion_view_only + planning_view_only + procurement_view_only
+    )
+
+    manager, _ = Group.objects.get_or_create(name=DEPARTMENT_MANAGER)
+    manager.permissions.set(
+        basic_view_only + material_view_only + unit_conversion_view_only + planning_view_only + procurement_view_only
+    )
 
 
 def ensure_roles_if_missing() -> None:

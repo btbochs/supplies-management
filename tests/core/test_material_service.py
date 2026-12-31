@@ -1,16 +1,21 @@
-"""T1: 物资服务函数测试（lineage 归一化、create_material、重复检查）。"""
+"""T1: 物资服务函数测试（lineage 归一化、create_variety/create_concrete_material、重复检查）。"""
 
 from __future__ import annotations
 
 import uuid
 
 import pytest
+from django.core.exceptions import ValidationError
 
-from apps.core.exceptions import MaterialDuplicateError
-from apps.core.models import StandardReference, StandardStatus
+from apps.core.models import (
+    DictCategory,
+    DictMaterialTexture,
+    StandardReference,
+    StandardStatus,
+)
 from apps.core.services.material import (
-    compute_lineage_group_id,
-    create_material,
+    create_concrete_material,
+    create_variety,
     normalize_for_lineage,
     normalize_standard_family,
 )
@@ -66,76 +71,111 @@ class TestNormalizeStandardFamily:
 
 
 class TestComputeLineageGroupId:
-    def test_same_family_different_year(self):
-        std1 = StandardReference.objects.create(
+    @pytest.fixture
+    def std_2008(self):
+        return StandardReference.objects.create(
             standard_family_code="GB/T 8163",
             standard_no="GB/T 8163-2008",
             standard_name="test",
             status=StandardStatus.ABOLISHED,
         )
-        std2 = StandardReference.objects.create(
-            standard_family_code="GB/T 8163",
-            standard_no="GB/T 8163-2018",
-            standard_name="test",
-            status=StandardStatus.ACTIVE,
-        )
-        id1 = compute_lineage_group_id("无缝钢管", "Φ159×6", "20号", std1)
-        id2 = compute_lineage_group_id("无缝钢管", "Φ159×6", "20号", std2)
-        assert id1 == id2
-        assert isinstance(id1, uuid.UUID)
 
-    def test_different_material(self):
-        std = StandardReference.objects.create(
+    @pytest.fixture
+    def std_2018(self):
+        return StandardReference.objects.create(
             standard_family_code="GB/T 8163",
             standard_no="GB/T 8163-2018",
             standard_name="test",
             status=StandardStatus.ACTIVE,
         )
-        id1 = compute_lineage_group_id("无缝钢管", "Φ159×6", "20号", std)
-        id2 = compute_lineage_group_id("无缝钢管", "Φ159×6", "45号", std)
-        assert id1 != id2
 
-    def test_different_spec(self):
-        std = StandardReference.objects.create(
-            standard_family_code="GB/T 8163",
-            standard_no="GB/T 8163-2018",
-            standard_name="test",
-            status=StandardStatus.ACTIVE,
-        )
-        id1 = compute_lineage_group_id("无缝钢管", "Φ159×6", "20号", std)
-        id2 = compute_lineage_group_id("无缝钢管", "Φ108×4", "20号", std)
-        assert id1 != id2
-
-    def test_different_family(self):
-        std1 = StandardReference.objects.create(
-            standard_family_code="GB/T 8163",
-            standard_no="GB/T 8163-2018",
-            standard_name="test",
-            status=StandardStatus.ACTIVE,
-        )
-        std2 = StandardReference.objects.create(
+    @pytest.fixture
+    def std_9711(self):
+        return StandardReference.objects.create(
             standard_family_code="GB/T 9711",
             standard_no="GB/T 9711-2017",
             standard_name="test",
             status=StandardStatus.ACTIVE,
         )
-        id1 = compute_lineage_group_id("无缝钢管", "Φ159×6", "20号", std1)
-        id2 = compute_lineage_group_id("无缝钢管", "Φ159×6", "20号", std2)
-        assert id1 != id2
 
-    def test_normalization_equivalence(self):
-        std = StandardReference.objects.create(
-            standard_family_code="GB/T 8163",
-            standard_no="GB/T 8163-2018",
-            standard_name="test",
-            status=StandardStatus.ACTIVE,
+    @pytest.fixture
+    def texture_20(self):
+        return DictMaterialTexture.objects.create(texture_name="20号")
+
+    @pytest.fixture
+    def texture_45(self):
+        return DictMaterialTexture.objects.create(texture_name="45号")
+
+    def test_same_family_different_year(self, std_2008, std_2018, texture_20):
+        variety = create_variety(name="无缝钢管", spec_model="Φ159×6", base_unit="kg")
+        m1 = create_concrete_material(variety, material_texture=texture_20, standard_reference=std_2008)
+        m2 = create_concrete_material(variety, material_texture=texture_20, standard_reference=std_2018)
+        assert m1.lineage_group_id == m2.lineage_group_id
+        assert isinstance(m1.lineage_group_id, uuid.UUID)
+
+    def test_different_material(self, std_2018, texture_20, texture_45):
+        variety = create_variety(name="无缝钢管", spec_model="Φ159×6", base_unit="kg")
+        m1 = create_concrete_material(variety, material_texture=texture_20, standard_reference=std_2018)
+        m2 = create_concrete_material(variety, material_texture=texture_45, standard_reference=std_2018)
+        assert m1.lineage_group_id != m2.lineage_group_id
+
+    def test_different_spec(self, std_2018, texture_20):
+        v1 = create_variety(name="无缝钢管", spec_model="Φ159×6", base_unit="kg")
+        v2 = create_variety(name="无缝钢管", spec_model="Φ108×4", base_unit="kg")
+        m1 = create_concrete_material(v1, material_texture=texture_20, standard_reference=std_2018)
+        m2 = create_concrete_material(v2, material_texture=texture_20, standard_reference=std_2018)
+        assert m1.lineage_group_id != m2.lineage_group_id
+
+    def test_different_family(self, std_2018, std_9711, texture_20):
+        variety = create_variety(name="无缝钢管", spec_model="Φ159×6", base_unit="kg")
+        m1 = create_concrete_material(variety, material_texture=texture_20, standard_reference=std_2018)
+        m2 = create_concrete_material(variety, material_texture=texture_20, standard_reference=std_9711)
+        assert m1.lineage_group_id != m2.lineage_group_id
+
+    def test_normalization_equivalence(self, std_2018, texture_20):
+        from apps.core.services.material import normalize_for_lineage
+
+        variety = create_variety(name="无缝钢管", spec_model="Φ159×6", base_unit="kg")
+        m = create_concrete_material(variety, material_texture=texture_20, standard_reference=std_2018)
+
+        assert normalize_for_lineage("Φ159×6") == normalize_for_lineage("φ159x6")
+        assert normalize_for_lineage("无缝钢管") == normalize_for_lineage(" 无缝钢管 ")
+        assert m.lineage_group_id is not None
+
+
+class TestCreateVariety:
+    def test_basic_create(self):
+        cat = DictCategory.objects.create(category_code="01", category_name="钢材")
+        v = create_variety(
+            name="无缝钢管",
+            spec_model="Φ159×6",
+            category=cat,
+            base_unit="kg",
         )
-        id1 = compute_lineage_group_id("无缝钢管", "Φ159×6", "20号", std)
-        id2 = compute_lineage_group_id("无缝钢管", "φ159x6", "20号", std)
-        assert id1 == id2
+        assert v.pk
+        assert v.variety_code.startswith("M")
+        assert len(v.variety_code) == 9
+
+    def test_auto_increment_code(self):
+        v1 = create_variety(name="A", spec_model="s1", base_unit="kg")
+        v2 = create_variety(name="B", spec_model="s2", base_unit="kg")
+        assert v1.variety_code != v2.variety_code
+        code1_num = int(v1.variety_code[1:])
+        code2_num = int(v2.variety_code[1:])
+        assert code2_num == code1_num + 11
+
+    def test_duplicate_rejected(self):
+        create_variety(name="无缝钢管", spec_model="Φ159×6", base_unit="kg")
+        with pytest.raises(ValidationError, match="品种规格已存在"):
+            create_variety(name="无缝钢管", spec_model="Φ159×6", base_unit="kg")
+
+    def test_duplicate_normalized(self):
+        create_variety(name="无缝钢管", spec_model="Φ159×6", base_unit="kg")
+        with pytest.raises(ValidationError, match="品种规格已存在"):
+            create_variety(name=" 无缝钢管 ", spec_model="φ159x6", base_unit="kg")
 
 
-class TestCreateMaterial:
+class TestCreateConcreteMaterial:
     def test_basic_create(self):
         std = StandardReference.objects.create(
             standard_family_code="GB/T 8163",
@@ -143,30 +183,24 @@ class TestCreateMaterial:
             standard_name="test",
             status=StandardStatus.ACTIVE,
         )
-        cat = __import__("apps.core.models", fromlist=["DictCategory"]).DictCategory.objects.create(
-            category_code="01", category_name="钢材"
-        )
-        m = create_material(
-            name="无缝钢管",
-            spec_model="Φ159×6",
-            material_texture="20号",
+        texture = DictMaterialTexture.objects.create(texture_name="20号")
+        variety = create_variety(name="无缝钢管", spec_model="Φ159×6", base_unit="kg")
+        m = create_concrete_material(
+            variety=variety,
+            material_texture=texture,
             standard_reference=std,
-            category=cat,
-            base_unit="kg",
         )
         assert m.pk
-        assert m.material_code.startswith("M")
-        assert len(m.material_code) == 7
+        assert m.material_code.startswith(variety.variety_code + "-")
         assert m.lineage_group_id is not None
         assert isinstance(m.lineage_group_id, uuid.UUID)
 
-    def test_auto_increment_code(self):
-        m1 = create_material(name="A", spec_model="s1", material_texture="t", base_unit="kg")
-        m2 = create_material(name="B", spec_model="s2", material_texture="t", base_unit="kg")
-        assert m1.material_code != m2.material_code
-        code1_num = int(m1.material_code[1:])
-        code2_num = int(m2.material_code[1:])
-        assert code2_num == code1_num + 1
+    def test_concrete_code_format(self):
+        variety = create_variety(name="A", spec_model="s1", base_unit="kg")
+        m = create_concrete_material(variety)
+        assert m.material_code == f"{variety.variety_code}-001"
+        m2 = create_concrete_material(variety, material_texture=DictMaterialTexture.objects.create(texture_name="t"))
+        assert m2.material_code == f"{variety.variety_code}-002"
 
     def test_duplicate_rejected(self):
         std = StandardReference.objects.create(
@@ -175,44 +209,13 @@ class TestCreateMaterial:
             standard_name="test",
             status=StandardStatus.ACTIVE,
         )
-        create_material(
-            name="无缝钢管",
-            spec_model="Φ159×6",
-            material_texture="20号",
-            standard_reference=std,
-            base_unit="kg",
-        )
-        with pytest.raises(MaterialDuplicateError):
-            create_material(
-                name="无缝钢管",
-                spec_model="Φ159×6",
-                material_texture="20号",
-                standard_reference=std,
-                base_unit="kg",
-            )
+        texture = DictMaterialTexture.objects.create(texture_name="20号")
+        variety = create_variety(name="无缝钢管", spec_model="Φ159×6", base_unit="kg")
+        create_concrete_material(variety, material_texture=texture, standard_reference=std)
+        from django.db import IntegrityError
 
-    def test_duplicate_normalized(self):
-        std = StandardReference.objects.create(
-            standard_family_code="GB/T 8163",
-            standard_no="GB/T 8163-2018",
-            standard_name="test",
-            status=StandardStatus.ACTIVE,
-        )
-        create_material(
-            name="无缝钢管",
-            spec_model="Φ159×6",
-            material_texture="20号",
-            standard_reference=std,
-            base_unit="kg",
-        )
-        with pytest.raises(MaterialDuplicateError):
-            create_material(
-                name=" 无缝钢管 ",
-                spec_model="φ159x6",
-                material_texture="20号",
-                standard_reference=std,
-                base_unit="kg",
-            )
+        with pytest.raises(IntegrityError):
+            create_concrete_material(variety, material_texture=texture, standard_reference=std)
 
     def test_lineage_auto_computed(self):
         std1 = StandardReference.objects.create(
@@ -227,15 +230,21 @@ class TestCreateMaterial:
             standard_name="test",
             status=StandardStatus.ACTIVE,
         )
-        m1 = create_material(
-            name="无缝钢管", spec_model="Φ159×6", material_texture="20号", standard_reference=std1, base_unit="kg"
-        )
-        m2 = create_material(
-            name="无缝钢管", spec_model="Φ159×6", material_texture="20号", standard_reference=std2, base_unit="kg"
-        )
+        texture = DictMaterialTexture.objects.create(texture_name="20号")
+        variety = create_variety(name="无缝钢管", spec_model="Φ159×6", base_unit="kg")
+        m1 = create_concrete_material(variety, material_texture=texture, standard_reference=std1)
+        m2 = create_concrete_material(variety, material_texture=texture, standard_reference=std2)
         assert m1.lineage_group_id == m2.lineage_group_id
 
     def test_no_standard_reference(self):
-        m = create_material(name="辅材", spec_model="杂项", material_texture="混合", base_unit="个")
+        texture = DictMaterialTexture.objects.create(texture_name="混合")
+        variety = create_variety(name="辅材", spec_model="杂项", base_unit="个")
+        m = create_concrete_material(variety, material_texture=texture)
         assert m.pk
         assert m.lineage_group_id is not None
+
+    def test_no_texture(self):
+        variety = create_variety(name="辅材", spec_model="杂项2", base_unit="个")
+        m = create_concrete_material(variety)
+        assert m.pk
+        assert m.material_texture is None

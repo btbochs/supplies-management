@@ -134,26 +134,26 @@ function buildPage() {
           </tr>
         </thead>
         <tbody id="planItemsBody">
-          <tr class="plan-row" data-item-id="1" data-pending="100" data-purchased="0" data-plan_no="CG000001" data-group_system_no="JT-2026-001" data-discipline="civil" data-unit="吨" data-existing-source="" data-material="1" data-material_text="螺纹钢 HRB400 Φ16">
+          <tr class="plan-row" data-item-id="1" data-pending="100" data-purchased="0" data-plan_no="CG000001" data-group_system_no="JT-2026-001" data-discipline="civil" data-unit="千克" data-existing-source="" data-material="1" data-material_text="螺纹钢 HRB400 Φ16">
             <td><input type="checkbox" class="plan-item-check item-checkbox" value="1"></td>
             <td>CG000001</td>
             <td>JT-2026-001</td>
             <td>XQ000001</td>
             <td>螺纹钢 HRB400 Φ16</td>
             <td>土建</td>
-            <td>吨</td>
+            <td>千克</td>
             <td style="text-align:right;">100</td>
             <td style="text-align:right;">0</td>
             <td style="text-align:right;">100</td>
           </tr>
-          <tr class="plan-row" data-item-id="2" data-pending="50" data-purchased="0" data-plan_no="CG000001" data-group_system_no="JT-2026-001" data-discipline="civil" data-unit="吨" data-existing-source="" data-material="2" data-material_text="钢管 Q235">
+          <tr class="plan-row" data-item-id="2" data-pending="50" data-purchased="0" data-plan_no="CG000001" data-group_system_no="JT-2026-001" data-discipline="civil" data-unit="千克" data-existing-source="" data-material="2" data-material_text="钢管 Q235">
             <td><input type="checkbox" class="plan-item-check item-checkbox" value="2"></td>
             <td>CG000001</td>
             <td>JT-2026-001</td>
             <td>XQ000002</td>
             <td>钢管 Q235</td>
             <td>土建</td>
-            <td>吨</td>
+            <td>千克</td>
             <td style="text-align:right;">50</td>
             <td style="text-align:right;">0</td>
             <td style="text-align:right;">50</td>
@@ -170,14 +170,14 @@ function buildPage() {
             <td style="text-align:right;">0</td>
             <td style="text-align:right;">200</td>
           </tr>
-          <tr class="plan-row" data-item-id="4" data-pending="80" data-purchased="0" data-plan_no="CG000003" data-group_system_no="" data-discipline="civil" data-unit="吨" data-existing-source="" data-material="1" data-material_text="螺纹钢 HRB400 Φ16">
+          <tr class="plan-row" data-item-id="4" data-pending="80" data-purchased="0" data-plan_no="CG000003" data-group_system_no="" data-discipline="civil" data-unit="千克" data-existing-source="" data-material="1" data-material_text="螺纹钢 HRB400 Φ16">
             <td><input type="checkbox" class="plan-item-check item-checkbox" value="4"></td>
             <td>CG000003</td>
             <td></td>
             <td>XQ000004</td>
             <td>螺纹钢 HRB400 Φ16</td>
             <td>土建</td>
-            <td>吨</td>
+            <td>千克</td>
             <td style="text-align:right;">80</td>
             <td style="text-align:right;">0</td>
             <td style="text-align:right;">80</td>

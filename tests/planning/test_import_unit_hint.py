@@ -26,28 +26,25 @@ def uh_std(db):
 
 @pytest.fixture
 def uh_material(uh_std):
-    m = MaterialMaster(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="20",
-        standard_reference=uh_std,
-        base_unit="吨",
-        has_theoretical_weight=True,
-        status=MaterialStatus.ACTIVE,
-    )
+    from apps.core.models import DictMaterialTexture, MaterialVariety
+
+    variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="kg")
+    texture = DictMaterialTexture.objects.create(texture_name="20")
+    m = MaterialMaster(variety=variety, material_texture=texture, standard_reference=uh_std)
     m.save()
     return m
 
 
 @pytest.fixture
 def uh_material_inactive(uh_std):
+    from apps.core.models import DictMaterialTexture, MaterialVariety
+
+    variety = MaterialVariety.objects.create(
+        name="停用的钢管", spec_model="Φ219×8", base_unit="kg", status=MaterialStatus.DISABLED
+    )
+    texture = DictMaterialTexture.objects.create(texture_name="20_inactive")
     m = MaterialMaster(
-        name="停用的钢管",
-        spec_model="Φ219×8",
-        material_texture="20",
-        standard_reference=uh_std,
-        base_unit="吨",
-        status=MaterialStatus.DISABLED,
+        variety=variety, material_texture=texture, standard_reference=uh_std, status=MaterialStatus.DISABLED
     )
     m.save()
     return m
@@ -96,7 +93,7 @@ class TestImportUnitHintView:
         resp = client.get(f"/planning/api/import-unit-hint/?material_id={uh_material.pk}&excel_unit=米&excel_qty=100")
         assert resp.status_code == 200
         data = resp.json()
-        assert data["registered_unit"] == "吨"
+        assert data["registered_unit"] == "kg"
         assert data["needs_qty_confirm"] is True
 
     def test_info_admin_200(self, uh_info_admin, uh_material):
@@ -136,7 +133,7 @@ class TestImportUnitHintView:
     def test_unit_consistent_no_confirm(self, uh_planner, uh_material):
         client = Client()
         client.force_login(uh_planner)
-        resp = client.get(f"/planning/api/import-unit-hint/?material_id={uh_material.pk}&excel_unit=吨&excel_qty=5")
+        resp = client.get(f"/planning/api/import-unit-hint/?material_id={uh_material.pk}&excel_unit=千克&excel_qty=5")
         assert resp.status_code == 200
         data = resp.json()
         assert data["needs_qty_confirm"] is False

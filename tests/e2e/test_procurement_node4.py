@@ -9,7 +9,16 @@ import pytest
 from django.contrib.auth.models import Group, User
 from playwright.sync_api import expect
 
-from apps.core.models import DrawingInfo, MaterialMaster, Project, ProjectStatus, StandardReference, Team
+from apps.core.models import (
+    DictMaterialTexture,
+    DrawingInfo,
+    MaterialMaster,
+    MaterialVariety,
+    Project,
+    ProjectStatus,
+    StandardReference,
+    Team,
+)
 from apps.core.services.roles import ensure_roles
 from apps.planning.models import DemandPlan, DemandPlanItem
 from apps.planning.services.demand_plan import submit_plan
@@ -53,14 +62,9 @@ def n4_data(n4_project, n4_planner):
         status="active",
         standard_family_code="GB 8163",
     )
-    mat = MaterialMaster(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="20",
-        standard_reference=std,
-        base_unit="米",
-        status="active",
-    )
+    variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="米")
+    texture = DictMaterialTexture.objects.create(texture_name="20")
+    mat = MaterialMaster(variety=variety, material_texture=texture, standard_reference=std)
     mat.save()
 
     team = Team.objects.create(project=n4_project, team_name="安装一班", leader="张三", discipline="installation")
@@ -194,11 +198,13 @@ def test_void_releases_demand_quantities(page, live_server, n4_planner, n4_proje
     checkboxes = page.query_selector_all(".item-checkbox:not([disabled])")
     checkboxes[0].click()
     page.query_selector('button[type="submit"]').click()
-    page.wait_for_load_state("networkidle", timeout=15000)
+    page.wait_for_url("**/procurement/plan/new/draft/**", timeout=15000)
+    page.wait_for_selector("button.btn-primary", timeout=10000)
 
-    page.query_selector('button[type="submit"]').click()
-    page.wait_for_load_state("networkidle", timeout=15000)
-    page.wait_for_url("**/procurement/plan/*/edit/**", timeout=15000)
+    save_btn = page.query_selector("button.btn-primary")
+    assert save_btn is not None, "草稿页应该有保存按钮"
+    save_btn.click()
+    page.wait_for_url("**/procurement/plan/*/edit/**", timeout=30000)
 
     report_btn = page.query_selector("#report-btn")
     report_btn.click()
@@ -260,7 +266,12 @@ def test_procurement_attachment_own_and_source(
     page.query_selector('button[type="submit"]').click()
     page.wait_for_load_state("networkidle", timeout=15000)
 
-    page.query_selector('button[type="submit"]').click()
+    page.wait_for_selector("button[form='edit-form'], button.btn-primary", timeout=10000)
+    save_btn = page.query_selector("button[form='edit-form']")
+    if save_btn is None:
+        save_btn = page.query_selector("button.btn-primary")
+    assert save_btn is not None, "编辑页应该有保存按钮"
+    save_btn.click()
     page.wait_for_load_state("networkidle", timeout=15000)
     page.wait_for_url("**/procurement/plan/*/edit/**", timeout=15000)
 
@@ -324,7 +335,12 @@ def test_attachment_count_updates_after_upload_and_delete(
     page.query_selector('button[type="submit"]').click()
     page.wait_for_load_state("networkidle", timeout=15000)
 
-    page.query_selector('button[type="submit"]').click()
+    page.wait_for_selector("button[form='edit-form'], button.btn-primary", timeout=10000)
+    save_btn = page.query_selector("button[form='edit-form']")
+    if save_btn is None:
+        save_btn = page.query_selector("button.btn-primary")
+    assert save_btn is not None, "编辑页应该有保存按钮"
+    save_btn.click()
     page.wait_for_load_state("networkidle", timeout=15000)
     page.wait_for_url("**/procurement/plan/*/edit/**", timeout=15000)
 
@@ -373,7 +389,12 @@ def test_keeper_sees_both_sections_no_upload(
     page.query_selector('button[type="submit"]').click()
     page.wait_for_load_state("networkidle", timeout=15000)
 
-    page.query_selector('button[type="submit"]').click()
+    page.wait_for_selector("button[form='edit-form'], button.btn-primary", timeout=10000)
+    save_btn = page.query_selector("button[form='edit-form']")
+    if save_btn is None:
+        save_btn = page.query_selector("button.btn-primary")
+    assert save_btn is not None, "编辑页应该有保存按钮"
+    save_btn.click()
     page.wait_for_load_state("networkidle", timeout=15000)
     page.wait_for_url("**/procurement/plan/*/edit/**", timeout=15000)
 

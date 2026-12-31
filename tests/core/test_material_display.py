@@ -16,6 +16,7 @@ from django.test import Client
 from django.urls import reverse
 
 from apps.core.models import (
+    DictMaterialTexture,
     DrawingInfo,
     MaterialMaster,
     Project,
@@ -25,6 +26,7 @@ from apps.core.models import (
     Team,
     TeamDiscipline,
 )
+from apps.core.services.material import create_concrete_material, create_variety
 from apps.core.utils import format_material_display
 from apps.planning.models import DemandPlan, DemandPlanItem
 from apps.planning.services.demand_plan import submit_plan
@@ -43,22 +45,22 @@ def std_ref(db):
 
 @pytest.fixture
 def material(db, std_ref):
-    return MaterialMaster.objects.create(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="20",
+    texture = DictMaterialTexture.objects.create(texture_name="20")
+    variety = create_variety(name="无缝钢管", spec_model="Φ159×6", base_unit="米")
+    return create_concrete_material(
+        variety=variety,
+        material_texture=texture,
         standard_reference=std_ref,
-        base_unit="米",
     )
 
 
 @pytest.fixture
 def material_no_std(db):
-    return MaterialMaster.objects.create(
-        name="普通物资",
-        spec_model="100×200",
-        material_texture="Q235",
-        base_unit="个",
+    texture = DictMaterialTexture.objects.create(texture_name="Q235")
+    variety = create_variety(name="普通物资", spec_model="100×200", base_unit="个")
+    return create_concrete_material(
+        variety=variety,
+        material_texture=texture,
     )
 
 
@@ -155,10 +157,12 @@ def _login_with_project(client: Client, user, project: Project) -> None:
 
 def _assert_material_fields_in_content(content: str, material: MaterialMaster) -> None:
     assert material.material_code in content
-    assert material.name in content
-    assert material.spec_model in content
-    assert material.material_texture in content
-    assert material.standard_reference.standard_no in content
+    assert material.variety.name in content
+    assert material.variety.spec_model in content
+    if material.material_texture:
+        assert material.material_texture.texture_name in content
+    if material.standard_reference:
+        assert material.standard_reference.standard_no in content
 
 
 class TestFormatMaterialDisplayFunction:
@@ -195,31 +199,36 @@ class TestFormatMaterialDisplayFunction:
     def test_dict_input(self):
         d = {
             "material_code": "M000999",
-            "name": "测试物资",
-            "spec_model": "Φ50",
-            "material_texture": "304",
+            "variety": {"name": "测试物资", "spec_model": "Φ50"},
+            "material_texture": None,
+            "pressure_grade": None,
             "standard_no": "GB/T 1234-2020",
         }
         result = format_material_display(d)
         assert "M000999" in result
         assert "测试物资" in result
         assert "Φ50" in result
-        assert "304" in result
         assert "GB/T 1234-2020" in result
 
     def test_dict_with_standard_reference_object(self, material):
         d = {
             "material_code": "M000001",
-            "name": "钢管",
-            "spec_model": "Φ100",
-            "material_texture": "20",
+            "variety": {"name": "钢管", "spec_model": "Φ100"},
+            "material_texture": type("T", (), {"texture_name": "20"})(),
+            "pressure_grade": None,
             "standard_reference": material.standard_reference,
         }
         result = format_material_display(d)
         assert "GB/T 8163-2018" in result
 
     def test_empty_fields_omitted(self):
-        d = {"material_code": "M000001", "name": "物资A", "spec_model": "", "material_texture": "", "standard_no": ""}
+        d = {
+            "material_code": "M000001",
+            "variety": {"name": "物资A", "spec_model": ""},
+            "material_texture": None,
+            "pressure_grade": None,
+            "standard_reference": None,
+        }
         result = format_material_display(d)
         assert result == "M000001 物资A"
 
@@ -356,10 +365,12 @@ class TestDemandPlanImportPreviewPage:
         assert response.status_code == 200
         content = response.content.decode()
         assert material.material_code in content
-        assert material.name in content
-        assert material.spec_model in content
-        assert material.material_texture in content
-        assert material.standard_reference.standard_no in content
+        assert material.variety.name in content
+        assert material.variety.spec_model in content
+        if material.material_texture:
+            assert material.material_texture.texture_name in content
+        if material.standard_reference:
+            assert material.standard_reference.standard_no in content
 
 
 class TestProcurementPlanListPage:

@@ -8,7 +8,9 @@ import pytest
 from django.db import IntegrityError
 
 from apps.core.models import (
+    DictMaterialTexture,
     MaterialMaster,
+    MaterialVariety,
     Project,
     ProjectStatus,
     StandardReference,
@@ -43,13 +45,9 @@ def material(db):
         standard_no="GB/T 8163-2018",
         standard_name="输送流体用无缝钢管",
     )
-    return MaterialMaster.objects.create(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="20",
-        standard_reference=std,
-        base_unit="米",
-    )
+    variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="米")
+    texture = DictMaterialTexture.objects.create(texture_name="20")
+    return MaterialMaster.objects.create(variety=variety, material_texture=texture, standard_reference=std)
 
 
 @pytest.fixture

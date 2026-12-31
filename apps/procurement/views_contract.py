@@ -46,9 +46,9 @@ def _user_can_edit(user) -> bool:
 
 
 def _user_can_view(user) -> bool:
-    from apps.core.services.roles import INFO_ADMIN, KEEPER, PLANNER
+    from apps.core.services.roles import DEPARTMENT_MANAGER, INFO_ADMIN, KEEPER, PLANNER
 
-    return user.groups.filter(name__in=[PLANNER, INFO_ADMIN, KEEPER]).exists() or user.is_superuser
+    return user.groups.filter(name__in=[PLANNER, INFO_ADMIN, KEEPER, DEPARTMENT_MANAGER]).exists() or user.is_superuser
 
 
 def _is_keeper(user) -> bool:
@@ -57,25 +57,50 @@ def _is_keeper(user) -> bool:
     return user.groups.filter(name=KEEPER).exists()
 
 
+def _is_manager(user) -> bool:
+    from apps.core.services.roles import DEPARTMENT_MANAGER
+
+    return user.groups.filter(name=DEPARTMENT_MANAGER).exists()
+
+
 @login_required
 def contract_list(request: HttpRequest) -> HttpResponse:
     if not _user_can_view(request.user):
         return HttpResponseForbidden("无权访问采购合同")
 
+    is_manager = _is_manager(request.user)
     project = get_current_project(request)
-    if not project:
+    if not project and not is_manager:
         return render(
             request,
             "procurement/contract_list.html",
-            {"contracts": [], "page_obj": None, "can_edit": _user_can_edit(request.user)},
+            {"contracts": [], "page_obj": None, "can_edit": _user_can_edit(request.user), "is_manager": is_manager},
         )
 
-    base_qs = (
-        ProcurementContract.objects.filter(project=project)
-        .select_related("supplier", "created_by")
-        .prefetch_related("items__material", "items__material__standard_reference")
-        .order_by("-system_no")
-    )
+    if is_manager:
+        base_qs = (
+            ProcurementContract.objects.all()
+            .select_related("supplier", "created_by", "project")
+            .prefetch_related(
+                "items__material",
+                "items__material__variety",
+                "items__material__material_texture",
+                "items__material__standard_reference",
+            )
+            .order_by("-system_no")
+        )
+    else:
+        base_qs = (
+            ProcurementContract.objects.filter(project=project)
+            .select_related("supplier", "created_by")
+            .prefetch_related(
+                "items__material",
+                "items__material__variety",
+                "items__material__material_texture",
+                "items__material__standard_reference",
+            )
+            .order_by("-system_no")
+        )
 
     filter_system_nos = [v for v in request.GET.getlist("system_no") if v]
     filter_contract_nos = [v for v in request.GET.getlist("contract_no") if v]
@@ -142,7 +167,9 @@ def contract_list(request: HttpRequest) -> HttpResponse:
     )
     mat_ids = base_qs.values_list("items__material_id", flat=True).distinct()
     material_options = list(
-        MaterialMaster.objects.filter(pk__in=mat_ids).select_related("standard_reference").order_by("material_code")
+        MaterialMaster.objects.filter(pk__in=mat_ids)
+        .select_related("standard_reference", "variety", "material_texture")
+        .order_by("material_code")
     )
 
     context = {
@@ -150,6 +177,7 @@ def contract_list(request: HttpRequest) -> HttpResponse:
         "page_obj": page_obj,
         "can_edit": _user_can_edit(request.user),
         "is_keeper": _is_keeper(request.user),
+        "is_manager": is_manager,
         "source_choices": ProcurementSource.choices,
         "contract_type_choices": ContractType.choices,
         "pricing_method_choices": PricingMethod.choices,
@@ -225,6 +253,8 @@ def _get_available_plan_items(project, exclude_contract=None):
         .select_related(
             "procurement_plan",
             "material",
+            "material__variety",
+            "material__material_texture",
             "material__standard_reference",
         )
         .order_by("procurement_plan__plan_no", "line_no")
@@ -382,7 +412,7 @@ def _parse_items(request: HttpRequest) -> list[dict]:
                 raise ValueError(f"第 {i} 行请选择专业")
             item_data["material"] = material
             item_data["discipline"] = discipline
-            item_data["unit"] = material.base_unit
+            item_data["unit"] = material.variety.base_unit
 
         item_data["remark"] = raw.get("remark", "")
         result.append(item_data)
@@ -415,15 +445,24 @@ def contract_detail(request: HttpRequest, pk: int) -> HttpResponse:
     if not _user_can_view(request.user):
         return HttpResponseForbidden("无权查看采购合同")
 
+    is_manager = _is_manager(request.user)
     project = get_current_project(request)
-    contract = get_object_or_404(
-        ProcurementContract.objects.select_related("supplier", "created_by"),
-        pk=pk,
-        project=project,
-    )
+    if is_manager:
+        contract = get_object_or_404(
+            ProcurementContract.objects.select_related("supplier", "created_by"),
+            pk=pk,
+        )
+    else:
+        contract = get_object_or_404(
+            ProcurementContract.objects.select_related("supplier", "created_by"),
+            pk=pk,
+            project=project,
+        )
 
     items = contract.items.select_related(
         "material",
+        "material__variety",
+        "material__material_texture",
         "material__standard_reference",
         "procurement_plan_item",
         "procurement_plan_item__procurement_plan",
@@ -478,6 +517,7 @@ def contract_detail(request: HttpRequest, pk: int) -> HttpResponse:
         "amount_diff": diff,
         "can_edit": _user_can_edit(request.user),
         "is_keeper": _is_keeper(request.user),
+        "is_manager": is_manager,
     }
     return render(request, "procurement/contract_detail.html", context)
 
@@ -531,9 +571,11 @@ def contract_plan_items_api(request: HttpRequest) -> HttpResponse:
                 "id": item.pk,
                 "plan_no": item.procurement_plan.plan_no,
                 "material_code": item.material.material_code,
-                "material_name": item.material.name,
-                "spec_model": item.material.spec_model,
-                "material_texture": item.material.material_texture,
+                "material_name": item.material.variety.name,
+                "spec_model": item.material.variety.spec_model,
+                "material_texture": item.material.material_texture.texture_name
+                if item.material.material_texture
+                else "",
                 "standard_no": std_text,
                 "discipline": item.get_discipline_display(),
                 "unit": item.unit,
@@ -559,29 +601,61 @@ def contract_material_search_api(request: HttpRequest) -> HttpResponse:
 
     from django.db.models import Q  # noqa: PLC0415
 
+    from apps.core.services.material import normalize_for_lineage
+
     keywords = q.split()
+    normalized_keywords = [normalize_for_lineage(kw) for kw in keywords]
     query = Q()
-    for kw in keywords:
-        query &= Q(name__icontains=kw) | Q(spec_model__icontains=kw) | Q(material_code__icontains=kw)
+    alias_matched_names: dict[int, str] = {}
+    for norm_kw in normalized_keywords:
+        keyword_filter = (
+            Q(variety__name__icontains=norm_kw)
+            | Q(variety__spec_model__icontains=norm_kw)
+            | Q(material_code__icontains=norm_kw)
+        )
+
+        from apps.core.models import MaterialVarietyAlias
+
+        for alias in MaterialVarietyAlias.objects.filter(is_active=True):
+            if norm_kw in normalize_for_lineage(alias.alias_name):
+                norm_alias_name = normalize_for_lineage(alias.name)
+                from apps.core.models import MaterialVariety
+
+                for v in MaterialVariety.objects.all():
+                    if normalize_for_lineage(v.name) == norm_alias_name:
+                        keyword_filter |= Q(variety_id=v.pk)
+                        alias_matched_names[v.pk] = alias.alias_name
+
+        query &= keyword_filter
 
     materials = (
-        MaterialMaster.objects.filter(query, is_active=True)
-        .select_related("standard_reference")
+        MaterialMaster.objects.filter(query, status="active")
+        .select_related("standard_reference", "variety", "material_texture", "pressure_grade")
+        .distinct()
         .order_by("material_code")[:50]
     )
 
     results = []
     for m in materials:
-        std_text = f" {m.standard_reference.standard_no}" if m.standard_reference else ""
+        std_text = m.standard_reference.standard_no if m.standard_reference else ""
+        alias_hint = ""
+        if m.variety_id in alias_matched_names:
+            alias_hint = f"别名：{alias_matched_names[m.variety_id]}"
         results.append(
             {
                 "id": m.pk,
+                "code": m.material_code,
                 "material_code": m.material_code,
-                "name": m.name,
-                "spec_model": m.spec_model,
-                "material_texture": m.material_texture,
+                "name": m.variety.name,
+                "spec": m.variety.spec_model,
+                "spec_model": m.variety.spec_model,
+                "texture": m.material_texture.texture_name if m.material_texture else "",
+                "material_texture": m.material_texture.texture_name if m.material_texture else "",
+                "pressure": str(m.pressure_grade) if m.pressure_grade else "",
+                "standard": std_text,
                 "standard_no": std_text,
-                "unit": m.base_unit,
+                "unit": m.variety.base_unit,
+                "alias_hint": alias_hint,
             }
         )
     return JsonResponse({"results": results})
@@ -612,6 +686,8 @@ def contract_edit(request: HttpRequest, pk: int) -> HttpResponse:
 
     items = contract.items.select_related(
         "material",
+        "material__variety",
+        "material__material_texture",
         "material__standard_reference",
         "procurement_plan_item",
         "procurement_plan_item__procurement_plan",
@@ -768,6 +844,8 @@ def _render_edit_error(request, contract, error, header=None, items_data=None):
     existing_items = []
     items = contract.items.select_related(
         "material",
+        "material__variety",
+        "material__material_texture",
         "material__standard_reference",
         "procurement_plan_item",
         "procurement_plan_item__procurement_plan",
@@ -841,12 +919,16 @@ def contract_void(request: HttpRequest, pk: int) -> HttpResponse:
 @login_required
 @require_GET
 def contract_filter_options_api(request: HttpRequest) -> HttpResponse:
+    is_manager = _is_manager(request.user)
     project = get_current_project(request)
-    if not project:
+    if not project and not is_manager:
         return JsonResponse({"options": []})
 
     column = request.GET.get("column", "")
-    base_qs = ProcurementContract.objects.filter(project=project).select_related("supplier")
+    if is_manager:
+        base_qs = ProcurementContract.objects.all().select_related("supplier")
+    else:
+        base_qs = ProcurementContract.objects.filter(project=project).select_related("supplier")
 
     filter_system_nos = [v for v in request.GET.getlist("system_no") if v]
     filter_contract_nos = [v for v in request.GET.getlist("contract_no") if v]
@@ -932,7 +1014,9 @@ def contract_filter_options_api(request: HttpRequest) -> HttpResponse:
 
         mat_ids = qs.values_list("items__material_id", flat=True).distinct()
         materials = (
-            MaterialMaster.objects.filter(pk__in=mat_ids).select_related("standard_reference").order_by("material_code")
+            MaterialMaster.objects.filter(pk__in=mat_ids)
+            .select_related("standard_reference", "variety", "material_texture")
+            .order_by("material_code")
         )
         values = [{"value": str(m.pk), "label": format_material_display(m)} for m in materials]
 

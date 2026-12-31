@@ -24,7 +24,6 @@ from django.test import Client
 from apps.core.models import (
     DrawingInfo,
     MaterialMaster,
-    MaterialStatus,
     Project,
     ProjectStatus,
     StandardReference,
@@ -130,14 +129,11 @@ def cv_std(db):
 
 @pytest.fixture
 def cv_material(cv_std):
-    m = MaterialMaster(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="20",
-        standard_reference=cv_std,
-        base_unit="米",
-        status=MaterialStatus.ACTIVE,
-    )
+    from apps.core.models import DictMaterialTexture, MaterialVariety
+
+    variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="米")
+    texture = DictMaterialTexture.objects.create(texture_name="20")
+    m = MaterialMaster(variety=variety, material_texture=texture, standard_reference=cv_std)
     m.save()
     return m
 

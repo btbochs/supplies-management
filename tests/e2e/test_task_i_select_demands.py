@@ -8,8 +8,10 @@ import pytest
 from django.contrib.auth.models import Group, User
 
 from apps.core.models import (
+    DictMaterialTexture,
     DrawingInfo,
     MaterialMaster,
+    MaterialVariety,
     Project,
     ProjectStatus,
     StandardReference,
@@ -43,13 +45,9 @@ def i_data(i_project, i_planner):
         standard_no="GB/T 8163-2018",
         standard_name="输送流体用无缝钢管",
     )
-    mat = MaterialMaster.objects.create(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="20",
-        standard_reference=std,
-        base_unit="米",
-    )
+    variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="米")
+    texture = DictMaterialTexture.objects.create(texture_name="20")
+    mat = MaterialMaster.objects.create(variety=variety, material_texture=texture, standard_reference=std)
     team_a = Team.objects.create(project=i_project, team_name="土建班组", leader="张三", discipline="civil")
     team_b = Team.objects.create(project=i_project, team_name="安装班组", leader="李四", discipline="installation")
     drawing = DrawingInfo.objects.create(project=i_project, drawing_no="DWG-I-001", purpose="基础")

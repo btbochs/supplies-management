@@ -12,8 +12,10 @@ from django.db import IntegrityError, connection
 from django.urls import reverse
 
 from apps.core.models import (
+    DictMaterialTexture,
     DrawingInfo,
     MaterialMaster,
+    MaterialVariety,
     Project,
     ProjectStatus,
     StandardReference,
@@ -124,9 +126,9 @@ class TestServiceGroupNoValidation:
         std = StandardReference.objects.create(
             standard_family_code="GB 8163", standard_no="GB/T 8163-2018", standard_name="输送流体用无缝钢管"
         )
-        mat = MaterialMaster.objects.create(
-            name="无缝钢管", spec_model="Φ159×6", material_texture="20", standard_reference=std, base_unit="米"
-        )
+        variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="米")
+        texture = DictMaterialTexture.objects.create(texture_name="20")
+        mat = MaterialMaster.objects.create(variety=variety, material_texture=texture, standard_reference=std)
         DemandPlanItem.objects.create(
             demand_plan=demand_plan, line_no=1, material=mat, qty=Decimal("100"), unit="米", need_date=date(2026, 12, 1)
         )
@@ -151,9 +153,9 @@ class TestServiceGroupNoValidation:
         std = StandardReference.objects.create(
             standard_family_code="GB 8163", standard_no="GB/T 8163-2018", standard_name="输送流体用无缝钢管"
         )
-        mat = MaterialMaster.objects.create(
-            name="无缝钢管", spec_model="Φ159×6", material_texture="20", standard_reference=std, base_unit="米"
-        )
+        variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="米")
+        texture = DictMaterialTexture.objects.create(texture_name="20")
+        mat = MaterialMaster.objects.create(variety=variety, material_texture=texture, standard_reference=std)
         DemandPlanItem.objects.create(
             demand_plan=demand_plan, line_no=1, material=mat, qty=Decimal("100"), unit="米", need_date=date(2026, 12, 1)
         )

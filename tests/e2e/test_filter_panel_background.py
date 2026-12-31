@@ -65,8 +65,10 @@ def filter_panel_test_data(db):
     from django.contrib.auth.models import Group, User
 
     from apps.core.models import (
+        DictMaterialTexture,
         DrawingInfo,
         MaterialMaster,
+        MaterialVariety,
         Project,
         StandardReference,
         Supplier,
@@ -102,13 +104,9 @@ def filter_panel_test_data(db):
         standard_family_code="GB 8163",
         standard_name="输送流体用无缝钢管",
     )
-    mat = MaterialMaster(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="20",
-        standard_reference=std,
-        base_unit="米",
-    )
+    variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="米")
+    texture = DictMaterialTexture.objects.create(texture_name="20")
+    mat = MaterialMaster(variety=variety, material_texture=texture, standard_reference=std)
     mat.save()
 
     team = Team.objects.create(project=project, team_name="安装一班", discipline="installation")

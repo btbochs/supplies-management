@@ -86,7 +86,7 @@ function highlightMatches(text, keywords) {
 /**
  * 调用搜索 API
  * @param {string} query - 查询字符串
- * @returns {Promise<Array>} 搜索结果
+ * @returns {Promise<Array|null>} 搜索结果；请求失败时返回 null
  */
 async function searchMaterials(query) {
     if (!query || query.trim().length === 0) {
@@ -101,7 +101,7 @@ async function searchMaterials(query) {
         return await response.json();
     } catch (error) {
         console.error('搜索物资失败:', error);
-        return [];
+        return null;
     }
 }
 
@@ -136,7 +136,7 @@ function renderResults(results, keywords) {
     if (!dropdownElement) return;
 
     if (results.length === 0) {
-        dropdownElement.innerHTML = '<div style="padding: 8px 12px; color: #999;">无匹配结果</div>';
+        dropdownElement.innerHTML = '<div style="padding: 8px 12px; color: #999;">没有找到匹配的物资</div>';
         dropdownElement.style.display = 'block';
         return;
     }
@@ -144,6 +144,8 @@ function renderResults(results, keywords) {
     const html = results.map((item, index) => {
         const isSelected = index === selectedIndex;
         const bgColor = isSelected ? '#e3f2fd' : 'white';
+        const displayText = formatMaterialDisplay({ code: item.code, name: item.name, spec: item.spec, texture: item.texture, pressure: item.pressure, standard: item.standard });
+        const aliasPart = item.alias_hint ? ' <span style="color:#e67e22;font-size:0.85em;">' + item.alias_hint + '</span>' : '';
         
         return `
             <div class="search-result-item" 
@@ -151,15 +153,9 @@ function renderResults(results, keywords) {
                  data-id="${item.id}"
                  data-unit="${item.unit}"
                  style="padding: 8px 12px; cursor: pointer; background: ${bgColor}; border-bottom: 1px solid #eee;">
-                <div style="font-weight: bold; margin-bottom: 4px;">
-                    ${highlightMatches(item.code, keywords)} - 
-                    ${highlightMatches(item.name, keywords)}
-                </div>
-                <div style="font-size: 0.9em; color: #666;">
-                    ${highlightMatches(item.spec, keywords)} | 
-                    ${highlightMatches(item.texture, keywords)} | 
-                    ${highlightMatches(item.standard, keywords)} | 
-                    单位: ${item.unit}
+                <div>
+                    ${highlightMatches(displayText, keywords)}${aliasPart}
+                    <span style="font-size: 0.85em; color: #999; margin-left: 8px;">单位: ${item.unit}</span>
                 </div>
             </div>
         `;
@@ -207,7 +203,7 @@ function selectItem(index) {
     
     // 更新输入框显示
     if (currentInputElement) {
-        const displayText = formatMaterialDisplay({ code: item.code, name: item.name, spec: item.spec, texture: item.texture, standard: item.standard });
+        const displayText = formatMaterialDisplay({ code: item.code, name: item.name, spec: item.spec, texture: item.texture, pressure: item.pressure, standard: item.standard });
         currentInputElement.value = displayText;
         
         // 存储选中的物资 ID
@@ -254,6 +250,15 @@ function showDropdown() {
 }
 
 /**
+ * 显示搜索失败提示
+ */
+function renderSearchError() {
+    if (!dropdownElement) return;
+    dropdownElement.innerHTML = '<div class="search-error-msg" style="padding: 8px 12px; color: #c0392b;">搜索请求失败，请稍后重试</div>';
+    dropdownElement.style.display = 'block';
+}
+
+/**
  * 执行搜索
  * @param {string} query - 查询字符串
  */
@@ -265,7 +270,14 @@ async function performSearch(query) {
         return;
     }
 
-    searchResults = await searchMaterials(query);
+    const results = await searchMaterials(query);
+    if (results === null) {
+        searchResults = [];
+        selectedIndex = -1;
+        renderSearchError();
+        return;
+    }
+    searchResults = results;
     selectedIndex = -1;
     renderResults(searchResults, keywords);
 }

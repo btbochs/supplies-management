@@ -8,7 +8,7 @@ from django.test import Client
 
 pytestmark = pytest.mark.django_db
 
-MATERIAL_CHANGE_URL = "/admin/core/materialmaster/"
+MATERIAL_CHANGE_URL = "/admin/core/materialvariety/"
 IMPORT_URL = "/core/material/import/"
 EXPORT_URL = "/core/material/export/"
 

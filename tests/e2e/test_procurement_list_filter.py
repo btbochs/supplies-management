@@ -30,14 +30,11 @@ def _setup_data(e2e_project, e2e_planner):
         status="active",
         standard_family_code="GB 8163",
     )
-    mat = MaterialMaster(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="20",
-        standard_reference=std,
-        base_unit="米",
-        status="active",
-    )
+    from apps.core.models import DictMaterialTexture, MaterialVariety
+
+    variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="米")
+    texture = DictMaterialTexture.objects.create(texture_name="20")
+    mat = MaterialMaster(variety=variety, material_texture=texture, standard_reference=std)
     mat.save()
 
     team_a = Team.objects.create(

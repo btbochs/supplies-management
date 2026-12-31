@@ -31,7 +31,9 @@ def contract_edit_data(db):
     from django.contrib.auth.models import Group, User
 
     from apps.core.models import (
+        DictMaterialTexture,
         MaterialMaster,
+        MaterialVariety,
         Project,
         StandardReference,
         Supplier,
@@ -65,12 +67,12 @@ def contract_edit_data(db):
         standard_family_code="GB 8163",
         standard_name="输送流体用无缝钢管",
     )
+    variety1 = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="米")
+    texture1 = DictMaterialTexture.objects.create(texture_name="20")
     mat1 = MaterialMaster(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="20",
+        variety=variety1,
+        material_texture=texture1,
         standard_reference=std1,
-        base_unit="米",
     )
     mat1.save()
 
@@ -79,12 +81,12 @@ def contract_edit_data(db):
         standard_family_code="GB 1499.2",
         standard_name="钢筋混凝土用钢",
     )
+    variety2 = MaterialVariety.objects.create(name="螺纹钢", spec_model="HRB400 Φ16", base_unit="kg")
+    texture2 = DictMaterialTexture.objects.create(texture_name="HRB400")
     mat2 = MaterialMaster(
-        name="螺纹钢",
-        spec_model="HRB400 Φ16",
-        material_texture="HRB400",
+        variety=variety2,
+        material_texture=texture2,
         standard_reference=std2,
-        base_unit="吨",
     )
     mat2.save()
 
@@ -93,12 +95,12 @@ def contract_edit_data(db):
         standard_family_code="GB 3274",
         standard_name="碳素结构钢和低合金结构钢热轧钢板",
     )
+    variety3 = MaterialVariety.objects.create(name="钢板", spec_model="10×2000", base_unit="千克")
+    texture3 = DictMaterialTexture.objects.create(texture_name="Q235B")
     mat3 = MaterialMaster(
-        name="钢板",
-        spec_model="10×2000",
-        material_texture="Q235B",
+        variety=variety3,
+        material_texture=texture3,
         standard_reference=std3,
-        base_unit="千克",
     )
     mat3.save()
 
@@ -126,7 +128,7 @@ def contract_edit_data(db):
         qty_needed_total=Decimal("200"),
         qty_from_stock=Decimal("0"),
         qty_to_purchase=Decimal("200"),
-        unit="吨",
+        unit="kg",
         line_no=2,
     )
     plan_item3 = ProcurementPlanItem.objects.create(

@@ -65,9 +65,9 @@ function buildPage() {
 
     <table id="planItemsTable">
       <tbody id="planItemsBody">
-        <tr data-item-id="1" data-pending="100" data-purchased="0" data-plan-no="CG-001" data-material="螺纹钢 HRB400 Φ16" data-discipline="土建" data-unit="吨" data-existing-source="">
+        <tr data-item-id="1" data-pending="100" data-purchased="0" data-plan-no="CG-001" data-material="螺纹钢 HRB400 Φ16" data-discipline="土建" data-unit="千克" data-existing-source="">
           <td><input type="checkbox" class="plan-item-check" value="1"></td>
-          <td>CG-001</td><td>螺纹钢</td><td>土建</td><td>吨</td>
+          <td>CG-001</td><td>螺纹钢</td><td>土建</td><td>千克</td>
           <td>100</td><td>0</td><td>100</td>
         </tr>
       </tbody>

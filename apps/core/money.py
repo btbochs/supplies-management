@@ -28,3 +28,21 @@ def quantize_6(value: Decimal | int | str) -> Decimal:
 
 round2 = quantize_2
 round6 = quantize_6
+
+
+def format_price(value: Decimal | int | str | None) -> str:
+    if value is None:
+        return ""
+    if not isinstance(value, Decimal):
+        value = Decimal(str(value))
+    q = value.quantize(SIX_PLACES, rounding=ROUND_HALF_UP)
+    s = f"{q:f}"
+    dot = s.find(".")
+    if dot == -1:
+        return s + ".00"
+    int_part = s[:dot]
+    frac = s[dot + 1 :]
+    frac_stripped = frac.rstrip("0")
+    if len(frac_stripped) < 2:
+        frac_stripped = frac[:2]
+    return int_part + "." + frac_stripped

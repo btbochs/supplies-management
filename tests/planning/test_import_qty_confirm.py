@@ -16,8 +16,6 @@ from django.test import Client
 from apps.core.models import (
     DrawingInfo,
     MaterialMaster,
-    MaterialStatus,
-    MaterialUnitConversion,
     Project,
     ProjectStatus,
     StandardReference,
@@ -122,24 +120,19 @@ def qc_std(db):
 
 @pytest.fixture
 def qc_material_ton(qc_std):
-    """登记单位为"吨"的无缝钢管，带米→吨换算记录。"""
-    m = MaterialMaster(
+    """登记单位为"kg"的无缝钢管，带米→吨换算记录。"""
+    from apps.core.models import DictMaterialTexture, MaterialVariety
+
+    variety = MaterialVariety.objects.create(
         name="无缝钢管",
         spec_model="Φ159×6",
-        material_texture="20",
-        standard_reference=qc_std,
-        base_unit="吨",
-        has_theoretical_weight=True,
-        status=MaterialStatus.ACTIVE,
-    )
-    m.save()
-    MaterialUnitConversion.objects.create(
-        material=m,
+        base_unit="kg",
         site_unit="米",
-        base_unit="吨",
-        theoretical_weight_per_site_unit=Decimal("22.64"),
-        is_active=True,
+        default_theoretical_weight=Decimal("22.64"),
     )
+    texture = DictMaterialTexture.objects.create(texture_name="20")
+    m = MaterialMaster(variety=variety, material_texture=texture, standard_reference=qc_std)
+    m.save()
     return m
 
 
@@ -157,7 +150,7 @@ class TestQtyConfirmServiceReject:
     def test_confirm_without_qty_rejected(
         self, qc_project, qc_team, qc_drawing, qc_material_ton, qc_user, tmp_path, settings
     ):
-        """Excel 单位"米"，登记单位"吨"→ needs_qty_confirm=True。
+        """Excel 单位"米"，登记单位"kg"→ needs_qty_confirm=True。
         不传 qty_confirmed → 服务端 ValidationError，含行号和中文原因。
         """
         settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
@@ -222,7 +215,7 @@ class TestQtyConfirmServiceReject:
 
         plan = result["plan"]
         item = plan.items.first()
-        assert item.unit == "吨", f"单位应为登记单位'吨'，实际为'{item.unit}'"
+        assert item.unit == "kg", f"单位应为登记单位'吨'，实际为'{item.unit}'"
         assert item.qty == Decimal("2.264"), f"数量应为用户确认的 2.264，实际为 {item.qty}"
 
     def test_confirm_mixed_rows_only_qty_confirm_needs_input(
@@ -233,7 +226,7 @@ class TestQtyConfirmServiceReject:
         """
         settings.IMPORT_STAGING_ROOT = str(tmp_path / "import_staging")
         rows = [
-            _good_row(unit="吨", qty="5"),
+            _good_row(unit="kg", qty="5"),
             _good_row(unit="米", qty="100"),
         ]
         content = _make_workbook(rows, DEFAULT_HEADERS)
@@ -245,9 +238,9 @@ class TestQtyConfirmServiceReject:
 
         items = list(result["plan"].items.order_by("line_no"))
         assert len(items) == 2
-        assert items[0].unit == "吨"
+        assert items[0].unit == "kg"
         assert items[0].qty == Decimal("5")
-        assert items[1].unit == "吨"
+        assert items[1].unit == "kg"
         assert items[1].qty == Decimal("2.264")
 
 

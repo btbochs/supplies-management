@@ -40,7 +40,7 @@ def c_plan(db, project, planner_user, team_civil, drawing, material):
         line_no=1,
         material=material,
         discipline="civil",
-        unit="吨",
+        unit="kg",
         qty_needed_total=Decimal("80"),
         qty_to_purchase=Decimal("80"),
     )

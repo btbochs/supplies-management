@@ -18,10 +18,11 @@ import pytest
 from django.contrib.auth.models import Group, User
 
 from apps.core.models import (
+    DictMaterialTexture,
     DrawingInfo,
     MaterialMaster,
     MaterialStatus,
-    MaterialUnitConversion,
+    MaterialVariety,
     Project,
     ProjectStatus,
     StandardReference,
@@ -125,23 +126,18 @@ def std(db):
 
 @pytest.fixture
 def material_ton(std):
+    variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="kg")
+    texture = DictMaterialTexture.objects.create(texture_name="20")
     m = MaterialMaster(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="20",
+        variety=variety,
+        material_texture=texture,
         standard_reference=std,
-        base_unit="吨",
-        has_theoretical_weight=True,
         status=MaterialStatus.ACTIVE,
     )
     m.save()
-    MaterialUnitConversion.objects.create(
-        material=m,
-        site_unit="米",
-        base_unit="吨",
-        theoretical_weight_per_site_unit=Decimal("22.64"),
-        is_active=True,
-    )
+    variety.site_unit = "米"
+    variety.default_theoretical_weight = Decimal("22.64")
+    variety.save()
     return m
 
 
@@ -173,7 +169,7 @@ class TestRemarkTraceService:
     """服务层：单位不一致时追加"表格原值"到 brand_or_special_requirement。"""
 
     def test_unit_mismatch_appends_original_value(self, project, team, drawing, material_ton, user, tmp_path, settings):
-        """表格写"米"、登记"吨" → 确认后备注包含"表格原值：100 米"。"""
+        """表格写"米"、登记"kg" → 确认后备注包含"表格原值：100 米"。"""
         result = _do_import(
             project,
             team,
@@ -214,7 +210,7 @@ class TestRemarkTraceService:
             team,
             material_ton,
             user,
-            [_good_row(unit="吨", qty="5")],
+            [_good_row(unit="kg", qty="5")],
             tmp_path,
             settings,
         )
@@ -240,9 +236,9 @@ class TestRemarkTraceService:
         )
 
     def test_unit_equivalent_no_trace(self, project, team, drawing, material_ton, user, tmp_path, settings):
-        """等价写法"m"与"吨"不等价 → 应追加。
+        """等价写法"m"与"kg"不等价 → 应追加。
         但"m"与"米"等价，如果登记单位是"米"则不追加。
-        这里物资登记单位是"吨"，"m"不等于"吨" → 追加。
+        这里物资登记单位是"kg"，"m"不等于"kg" → 追加。
         """
         result = _do_import(
             project,
@@ -260,12 +256,12 @@ class TestRemarkTraceService:
 
     def test_unit_equivalent_meter_no_trace(self, std, project, team, drawing, user, tmp_path, settings):
         """等价写法：表格写"m"、登记"米" → 规范化后相同，不追加。"""
+        variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="米")
+        texture = DictMaterialTexture.objects.create(texture_name="20")
         m = MaterialMaster(
-            name="无缝钢管",
-            spec_model="Φ159×6",
-            material_texture="20",
+            variety=variety,
+            material_texture=texture,
             standard_reference=std,
-            base_unit="米",
             status=MaterialStatus.ACTIVE,
         )
         m.save()
@@ -307,7 +303,7 @@ class TestRemarkTraceService:
             team,
             material_ton,
             user,
-            [_good_row(unit="吨", qty="5", remark="宝钢")],
+            [_good_row(unit="kg", qty="5", remark="宝钢")],
             tmp_path,
             settings,
         )

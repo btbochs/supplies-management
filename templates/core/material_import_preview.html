@@ -7,24 +7,14 @@
 
 <div class="summary">
     <h2>校验结果汇总</h2>
-    {% for sheet_name, sheet_data in result.sheets.items %}
+    {% for sheet_name, sheet_stats in stats.items %}
     <div class="sheet-section">
         <h3>{{ sheet_name }}</h3>
-        {% with new=0 existing=0 supplement=0 diff=0 error=0 %}
-        {% for row in sheet_data.rows %}
-            {% if row.status == "new" %}{% with new=new|add:1 %}{% endwith %}
-            {% elif row.status == "existing" %}{% with existing=existing|add:1 %}{% endwith %}
-            {% elif row.status == "supplement" %}{% with supplement=supplement|add:1 %}{% endwith %}
-            {% elif row.status == "diff" %}{% with diff=diff|add:1 %}{% endwith %}
-            {% elif row.status == "error" %}{% with error=error|add:1 %}{% endwith %}
-            {% endif %}
-        {% endfor %}
-        <span class="summary-item status-new">新增: {{ new }}</span>
-        <span class="summary-item status-existing">已存在: {{ existing }}</span>
-        <span class="summary-item status-supplement">补充: {{ supplement }}</span>
-        <span class="summary-item status-diff">有差异: {{ diff }}</span>
-        <span class="summary-item status-error">错误: {{ error }}</span>
-        {% endwith %}
+        <span class="summary-item status-new">新增: {{ sheet_stats.new }}</span>
+        <span class="summary-item status-existing">已存在: {{ sheet_stats.existing }}</span>
+        <span class="summary-item status-supplement">补充: {{ sheet_stats.supplement }}</span>
+        <span class="summary-item status-diff">有差异: {{ sheet_stats.diff }}</span>
+        <span class="summary-item status-error">错误: {{ sheet_stats.error }}</span>
     </div>
     {% endfor %}
 </div>

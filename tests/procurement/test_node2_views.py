@@ -74,7 +74,7 @@ class TestProcurementPlanNewPage:
 
         demand_item = submitted_demand_plan.items.first()
         assert submitted_demand_plan.plan_no in content
-        assert demand_item.material.name in content
+        assert demand_item.material.variety.name in content
 
     def test_excludes_draft_plan_items(self, client, planner_user, project, draft_demand_plan):
         """草稿计划的明细不出现在待汇总列表中。"""
@@ -508,7 +508,7 @@ class TestProcurementPlanEditPage:
         response = client.get(reverse("procurement:plan_edit", args=[plan.pk]))
         content = response.content.decode("utf-8")
 
-        assert demand_item.material.name in content
+        assert demand_item.material.variety.name in content
         assert "100" in content
 
     def test_shows_demand_links(self, client, planner_user, project, submitted_demand_plan):
@@ -891,7 +891,7 @@ class TestProcurementPlanAppendPage:
         content = response.content.decode("utf-8")
 
         assert plan2.plan_no in content
-        assert material.name in content
+        assert material.variety.name in content
 
     def test_non_draft_plan_redirects(self, client, planner_user, project, submitted_demand_plan):
         """非草稿状态的计划访问追加来源页重定向。"""

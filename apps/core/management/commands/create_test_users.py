@@ -1,4 +1,4 @@
-"""T1: 创建三个测试账号。"""
+"""T1: 创建四个测试账号。"""
 
 from __future__ import annotations
 
@@ -16,11 +16,12 @@ USERS = [
     ("test_planner", "计划员"),
     ("test_info", "信息管理员"),
     ("test_keeper", "仓库管理员"),
+    ("test_manager", "部门主管"),
 ]
 
 
 class Command(BaseCommand):
-    help = "创建三个测试账号（计划员、信息管理员、仓库管理员），密码从环境变量或交互输入获取"
+    help = "创建四个测试账号（计划员、信息管理员、仓库管理员、部门主管），密码从环境变量或交互输入获取"
 
     def handle(self, *args, **options):
         if not settings.DEBUG:
@@ -28,7 +29,7 @@ class Command(BaseCommand):
 
         password = os.environ.get("TEST_PASSWORD")
         if not password:
-            password = getpass.getpass("请输入三个测试账号的统一密码：")
+            password = getpass.getpass("请输入测试账号的统一密码：")
         if not password:
             raise CommandError("密码不能为空")
 

@@ -58,8 +58,11 @@ def submit_plan(plan: DemandPlan, user) -> None:
     if plan.team.project_id != plan.project_id:
         errors.append("班组必须属于当前项目")
 
-    if plan.drawing.project_id != plan.project_id:
+    if plan.drawing_id and plan.drawing.project_id != plan.project_id:
         errors.append("图号必须属于当前项目")
+
+    if not plan.drawing_id and not plan.usage_location:
+        errors.append("无图号时必须填写使用部位")
 
     if errors:
         raise ValidationError(errors)
@@ -67,7 +70,8 @@ def submit_plan(plan: DemandPlan, user) -> None:
     with transaction.atomic():
         for item in items:
             material = item.material
-            spec_text = f"{material.name} {material.spec_model} {material.material_texture}"
+            texture_name = material.material_texture.texture_name if material.material_texture else ""
+            spec_text = f"{material.variety.name} {material.variety.spec_model} {texture_name}"
             if material.standard_reference:
                 spec_text += f" {material.standard_reference.standard_no}"
             item.spec_text_snapshot = spec_text
@@ -273,6 +277,7 @@ def create_resubmission_draft(old_plan: DemandPlan, user) -> DemandPlan:
             project=old_plan.project,
             team=old_plan.team,
             drawing=old_plan.drawing,
+            usage_location=old_plan.usage_location,
             origin_plan=old_plan,
             submitted_by=old_plan.submitted_by,
             entered_by=user,

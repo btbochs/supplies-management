@@ -295,7 +295,7 @@ class TestProcurementPlanDetailView:
             line_no=1,
             material=material,
             discipline="civil",
-            unit="吨",
+            unit="kg",
             qty_needed_total=100,
             qty_from_stock=0,
             qty_to_purchase=100,
@@ -305,9 +305,9 @@ class TestProcurementPlanDetailView:
         response = client.get(reverse("procurement:plan_detail", args=[plan.id]))
         content = response.content.decode("utf-8")
 
-        assert material.name in content
+        assert material.variety.name in content
         assert "100" in content
-        assert "吨" in content
+        assert "kg" in content
         assert "测试备注" in content
 
     def test_detail_page_shows_demand_links(self, client, planner_user, project, user, material, demand_plan_item):
@@ -326,7 +326,7 @@ class TestProcurementPlanDetailView:
             line_no=1,
             material=material,
             discipline="civil",
-            unit="吨",
+            unit="kg",
             qty_needed_total=100,
             qty_from_stock=0,
             qty_to_purchase=100,

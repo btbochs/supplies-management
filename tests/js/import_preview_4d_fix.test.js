@@ -23,7 +23,7 @@ const jsSource = fs.readFileSync(
 
 var mod = eval(materialFormatSource + '\n' + jsSource + '; module.exports;');
 
-// ===== 3a: "abc 行"场景：excel_qty="abc", excel_unit="米", registered_unit="吨", needs_qty_confirm + needs_qty_fix =====
+// ===== 3a: "abc 行"场景：excel_qty="abc", excel_unit="米", registered_unit="千克", needs_qty_confirm + needs_qty_fix =====
 
 describe('3a: 纯函数 — abc 行场景（数量非法 + 单位不一致，共用数量框）', function () {
   function abcRow(qtyValue) {
@@ -103,7 +103,7 @@ describe('3b: jsdom DOM — 数量框共用（needsQtyConfirm + needsQtyFix）�
       '<input type="hidden" name="select_2" value="1" class="selection-input" data-row="2"></td>' +
       '<td class="qty-cell"><small class="text-warning d-block">数量有误，请重新填写</small>' +
       '<input type="number" name="qty_2" class="form-control form-control-sm mt-1 qty-confirm-input" data-row="2" step="0.0001" min="0.0001" placeholder="填写数量"></td>' +
-      '<td class="unit-cell">吨</td><td class="date-cell">2026-12-01</td><td>否</td>' +
+      '<td class="unit-cell">千克</td><td class="date-cell">2026-12-01</td><td>否</td>' +
       '<td><span class="badge status-badge bg-warning text-dark" id="status-2" data-row="2">需修正</span></td>' +
       '<td><div class="form-check"><input type="checkbox" name="exclude_2" value="1" class="form-check-input exclude-checkbox" data-row="2"><label>排除</label></div></td>' +
       '</tr>';

@@ -112,8 +112,8 @@ class TestUnsavedPlanDoesNotOccupyQuantity:
 
         # 页面应该包含物资信息
         content = response.content.decode("utf-8")
-        assert demand_item.material.name in content
-        assert demand_item.material.spec_model in content
+        assert demand_item.material.variety.name in content
+        assert demand_item.material.variety.spec_model in content
 
         # 页面不应该有"标记已上报"、"删除草稿"、"附件"按钮
         assert "标记已上报" not in content

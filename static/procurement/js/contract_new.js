@@ -202,7 +202,7 @@
       '<td>' + escHtml(disciplineMap[item.discipline] || item.discipline) + '</td>' +
       '<td>' + escHtml(item.unit) + '</td>' +
       '<td><input type="number" step="0.0001" min="0" value="' + escHtml(item.contractedQty) + '" data-field="qty" data-idx="' + item.idx + '"></td>' +
-      '<td><input type="number" step="0.01" min="0" value="' + escHtml(item.unitPriceInclTax) + '" data-field="price" data-idx="' + item.idx + '"></td>' +
+      '<td><input type="number" step="0.000001" min="0" value="' + escHtml(item.unitPriceInclTax) + '" data-field="price" data-idx="' + item.idx + '"></td>' +
       '<td><select data-field="tax" data-idx="' + item.idx + '">' +
         buildTaxRateOptions(item.taxRate) +
       '</select></td>' +
@@ -517,7 +517,7 @@
       '</select></td>' +
       '<td class="unit-cell"></td>' +
       '<td><input type="number" step="0.0001" min="0" value="" data-field="qty" data-idx="' + item.idx + '"></td>' +
-      '<td><input type="number" step="0.01" min="0" value="" data-field="price" data-idx="' + item.idx + '"></td>' +
+      '<td><input type="number" step="0.000001" min="0" value="" data-field="price" data-idx="' + item.idx + '"></td>' +
       '<td><select data-field="tax" data-idx="' + item.idx + '">' +
         buildTaxRateOptions(item.taxRate) +
       '</select></td>' +
@@ -548,19 +548,26 @@
       if (!q) { resultsDiv.style.display = "none"; return; }
       debounceTimer = setTimeout(function () {
         fetch("/procurement/api/contract/material-search/?q=" + encodeURIComponent(q))
-          .then(function (r) { return r.json(); })
+          .then(function (r) {
+            if (!r.ok) throw new Error("HTTP " + r.status);
+            return r.json();
+          })
           .then(function (data) {
             resultsDiv.innerHTML = "";
             if (!data.results || data.results.length === 0) {
-              resultsDiv.style.display = "none";
+              var emptyDiv = document.createElement("div");
+              emptyDiv.className = "search-empty-msg";
+              emptyDiv.textContent = "没有找到匹配的物资";
+              resultsDiv.appendChild(emptyDiv);
+              resultsDiv.style.display = "";
               return;
             }
             data.results.forEach(function (m) {
               var div = document.createElement("div");
               div.className = "search-item";
-              div.textContent = formatMaterialDisplay({ code: m.material_code, name: m.name, spec: m.spec_model, texture: m.material_texture, standard: m.standard_no });
+              div.textContent = formatMaterialDisplay({ code: m.material_code, name: m.name, spec: m.spec_model, texture: m.material_texture, pressure: m.pressure, standard: m.standard_no });
               div.addEventListener("click", function () {
-                item.materialText = formatMaterialDisplay({ code: m.material_code, name: m.name, spec: m.spec_model, texture: m.material_texture, standard: m.standard_no });
+                item.materialText = formatMaterialDisplay({ code: m.material_code, name: m.name, spec: m.spec_model, texture: m.material_texture, pressure: m.pressure, standard: m.standard_no });
                 item.materialId = String(m.id);
                 item.unit = m.unit;
                 searchInput.value = item.materialText;
@@ -569,6 +576,14 @@
               });
               resultsDiv.appendChild(div);
             });
+            resultsDiv.style.display = "";
+          })
+          .catch(function () {
+            resultsDiv.innerHTML = "";
+            var errDiv = document.createElement("div");
+            errDiv.className = "search-error-msg";
+            errDiv.textContent = "搜索请求失败，请稍后重试";
+            resultsDiv.appendChild(errDiv);
             resultsDiv.style.display = "";
           });
       }, 300);

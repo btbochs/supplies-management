@@ -29,7 +29,7 @@ TEST_PASSWORD = "e2e_test_pass_2026"
 
 @pytest.fixture
 def filter_panel_test_data(db):
-    from apps.core.models import MaterialMaster, StandardReference
+    from apps.core.models import DictMaterialTexture, MaterialMaster, MaterialVariety, StandardReference
     from apps.core.services.roles import ensure_roles
 
     ensure_roles()
@@ -59,22 +59,13 @@ def filter_panel_test_data(db):
         standard_family_code="GB 700",
     )
 
-    mat1 = MaterialMaster(
-        name="测试物料1",
-        spec_model="规格1",
-        material_texture="Q235",
-        standard_reference=std,
-        base_unit="吨",
-    )
+    texture = DictMaterialTexture.objects.create(texture_name="Q235")
+    v1 = MaterialVariety.objects.create(name="测试物料1", spec_model="规格1", base_unit="kg")
+    mat1 = MaterialMaster(variety=v1, material_texture=texture, standard_reference=std)
     mat1.save()
 
-    mat2 = MaterialMaster(
-        name="测试物料2",
-        spec_model="规格2",
-        material_texture="Q235",
-        standard_reference=std,
-        base_unit="吨",
-    )
+    v2 = MaterialVariety.objects.create(name="测试物料2", spec_model="规格2", base_unit="kg")
+    mat2 = MaterialMaster(variety=v2, material_texture=texture, standard_reference=std)
     mat2.save()
 
     plan1 = ProcurementPlan.objects.create(
@@ -94,7 +85,7 @@ def filter_panel_test_data(db):
         qty_needed_total=Decimal("100"),
         qty_from_stock=Decimal("0"),
         qty_to_purchase=Decimal("100"),
-        unit="吨",
+        unit="kg",
     )
     ProcurementPlanItem.objects.create(
         procurement_plan=plan2,
@@ -104,7 +95,7 @@ def filter_panel_test_data(db):
         qty_needed_total=Decimal("200"),
         qty_from_stock=Decimal("0"),
         qty_to_purchase=Decimal("200"),
-        unit="吨",
+        unit="kg",
     )
 
     ProcurementContract.objects.create(

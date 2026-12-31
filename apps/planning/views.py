@@ -37,7 +37,7 @@ from apps.core.models import (
     Team,
 )
 from apps.core.services.material import normalize_for_lineage
-from apps.core.services.roles import INFO_ADMIN, KEEPER, PLANNER
+from apps.core.services.roles import DEPARTMENT_MANAGER, INFO_ADMIN, KEEPER, PLANNER
 from apps.core.utils.project import get_current_project, set_current_project
 from apps.planning.models import ApprovalStatus, DemandPlan, DemandPlanItem, DemandPlanStatus
 from apps.planning.services.demand_plan import (
@@ -57,6 +57,10 @@ def _user_is_info_admin(user) -> bool:
 
 def _user_is_keeper(user) -> bool:
     return user.groups.filter(name=KEEPER).exists()
+
+
+def _user_is_manager(user) -> bool:
+    return user.groups.filter(name=DEPARTMENT_MANAGER).exists()
 
 
 def _user_can_edit(user) -> bool:
@@ -85,12 +89,18 @@ def project_select(request):
 def demand_plan_list(request):
     from django.contrib.auth.models import User
 
+    is_manager = _user_is_manager(request.user)
     project = get_current_project(request)
-    plans = (
-        DemandPlan.objects.filter(project=project)
-        .select_related("team", "drawing", "entered_by")
-        .order_by("-created_at")
-    )
+    if is_manager:
+        plans = (
+            DemandPlan.objects.all().select_related("team", "drawing", "entered_by", "project").order_by("-created_at")
+        )
+    else:
+        plans = (
+            DemandPlan.objects.filter(project=project)
+            .select_related("team", "drawing", "entered_by")
+            .order_by("-created_at")
+        )
 
     # 多条件筛选（多选）
     status_filters = [v for v in request.GET.getlist("status") if v]
@@ -151,11 +161,17 @@ def demand_plan_list(request):
     page_obj = paginator.get_page(page_number)
 
     can_create = _user_can_edit(request.user)
+    is_manager = _user_is_manager(request.user)
 
     # 获取筛选选项
-    all_plans = DemandPlan.objects.filter(project=project)
-    teams = Team.objects.filter(project=project).order_by("team_name")
-    drawings = DrawingInfo.objects.filter(project=project).order_by("drawing_no")
+    if is_manager:
+        all_plans = DemandPlan.objects.all()
+        teams = Team.objects.all().order_by("team_name")
+        drawings = DrawingInfo.objects.all().order_by("drawing_no")
+    else:
+        all_plans = DemandPlan.objects.filter(project=project)
+        teams = Team.objects.filter(project=project).order_by("team_name")
+        drawings = DrawingInfo.objects.filter(project=project).order_by("drawing_no")
 
     # 获取所有申报人和录入人（去重）
     submitted_by_list = all_plans.values_list("submitted_by", flat=True).distinct().order_by("submitted_by")
@@ -195,6 +211,7 @@ def demand_plan_list(request):
             "group_no_list": group_no_list,
             "submit_date_list": submit_date_list,
             "submit_month_list": submit_month_list,
+            "is_manager": is_manager,
             # 当前筛选条件（多选）
             "status_filters": status_filters,
             "team_id_filters": team_id_filters,
@@ -308,9 +325,9 @@ def _parse_items_from_post(request) -> tuple[list[dict], list[dict], list[str]]:
                 errors.append(f"{row_label}：物资不存在")
                 row_has_error = True
             elif not unit:
-                unit = material_obj.base_unit
-            elif unit != material_obj.base_unit:
-                errors.append(f"{row_label}：单位必须为物资登记单位「{material_obj.base_unit}」")
+                unit = material_obj.variety.base_unit
+            elif unit != material_obj.variety.base_unit:
+                errors.append(f"{row_label}：单位必须为物资登记单位「{material_obj.variety.base_unit}」")
                 row_has_error = True
 
             if is_pp_bool and not grade_id:
@@ -365,6 +382,7 @@ def demand_plan_new(request):
 
         team_id = request.POST.get("team_id")
         drawing_id = request.POST.get("drawing_id")
+        usage_location = request.POST.get("usage_location", "").strip()
         submitted_by = request.POST.get("submitted_by", "").strip()
         group_no = request.POST.get("group_system_demand_no", "").strip()
         remark = request.POST.get("remark", "").strip()
@@ -372,8 +390,8 @@ def demand_plan_new(request):
         form_errors = []
         if not team_id:
             form_errors.append("请选择申报班组")
-        if not drawing_id:
-            form_errors.append("请选择图号")
+        if not drawing_id and not usage_location:
+            form_errors.append("请选择图号或填写使用部位（无图号时必须填写使用部位）")
         if not submitted_by:
             form_errors.append("请填写申报人")
 
@@ -433,7 +451,8 @@ def demand_plan_new(request):
                 plan = DemandPlan.objects.create(
                     project=project,
                     team_id=team_id,
-                    drawing_id=drawing_id,
+                    drawing_id=drawing_id or None,
+                    usage_location=usage_location,
                     submitted_by=submitted_by,
                     entered_by=request.user,
                     group_system_demand_no=group_no,
@@ -511,6 +530,7 @@ def demand_plan_edit(request, pk):
 
         team_id = request.POST.get("team_id")
         drawing_id = request.POST.get("drawing_id")
+        usage_location = request.POST.get("usage_location", "").strip()
         submitted_by = request.POST.get("submitted_by", "").strip()
         group_no = request.POST.get("group_system_demand_no", "").strip()
         remark = request.POST.get("remark", "").strip()
@@ -518,8 +538,8 @@ def demand_plan_edit(request, pk):
         form_errors = []
         if not team_id:
             form_errors.append("请选择申报班组")
-        if not drawing_id:
-            form_errors.append("请选择图号")
+        if not drawing_id and not usage_location:
+            form_errors.append("请选择图号或填写使用部位（无图号时必须填写使用部位）")
         if not submitted_by:
             form_errors.append("请填写申报人")
 
@@ -557,7 +577,8 @@ def demand_plan_edit(request, pk):
         try:
             with transaction.atomic():
                 plan.team_id = team_id
-                plan.drawing_id = drawing_id
+                plan.drawing_id = drawing_id or None
+                plan.usage_location = usage_location
                 plan.submitted_by = submitted_by
                 plan.group_system_demand_no = group_no
                 plan.remark = remark
@@ -632,6 +653,7 @@ def demand_plan_detail(request, pk):
 
     can_edit = _user_can_edit(request.user)
     is_keeper = _user_is_keeper(request.user)
+    is_manager = _user_is_manager(request.user)
 
     return render(
         request,
@@ -642,6 +664,7 @@ def demand_plan_detail(request, pk):
             "cancelled_item_ids": cancelled_item_ids,
             "can_edit": can_edit,
             "is_keeper": is_keeper,
+            "is_manager": is_manager,
         },
     )
 
@@ -684,7 +707,8 @@ def material_search_api(request):
 
     支持多关键词（空格分隔，AND 逻辑）。
     支持 Φ/φ/Ø、×/x/* 等价匹配。
-    只返回启用状态的物资，最多 20 条。
+    只返回启用状态的物资，最多 50 条。
+    匹配到别名时在结果中增加 alias_hint 字段。
     """
     query = request.GET.get("q", "").strip()
     if not query:
@@ -693,39 +717,68 @@ def material_search_api(request):
     keywords = query.split()
     normalized_keywords = [normalize_for_lineage(kw) for kw in keywords]
 
-    materials = MaterialMaster.objects.filter(status=MaterialStatus.ACTIVE).select_related("standard_reference")
+    materials = MaterialMaster.objects.filter(status=MaterialStatus.ACTIVE).select_related(
+        "standard_reference", "variety", "material_texture", "pressure_grade"
+    )
 
     q_filter = Q()
+    alias_matched_names: dict[int, str] = {}
     for norm_kw in normalized_keywords:
         keyword_filter = (
-            Q(name__icontains=norm_kw)
-            | Q(spec_model__icontains=norm_kw)
-            | Q(material_texture__icontains=norm_kw)
+            Q(variety__name__icontains=norm_kw)
+            | Q(variety__spec_model__icontains=norm_kw)
+            | Q(material_texture__texture_name__icontains=norm_kw)
             | Q(material_code__icontains=norm_kw)
             | Q(standard_reference__standard_no__icontains=norm_kw)
         )
 
+        from apps.core.models import MaterialVarietyAlias
+
+        alias_qs = MaterialVarietyAlias.objects.filter(is_active=True)
+        matched_aliases = []
+        for alias in alias_qs:
+            if norm_kw in normalize_for_lineage(alias.alias_name):
+                matched_aliases.append(alias)
+        if matched_aliases:
+            alias_variety_names = {normalize_for_lineage(a.name) for a in matched_aliases}
+            variety_ids = []
+            from apps.core.models import MaterialVariety
+
+            for v in MaterialVariety.objects.all():
+                norm_v_name = normalize_for_lineage(v.name)
+                if norm_v_name in alias_variety_names:
+                    variety_ids.append(v.pk)
+                    for a in matched_aliases:
+                        if normalize_for_lineage(a.name) == norm_v_name:
+                            alias_matched_names[v.pk] = a.alias_name
+            keyword_filter |= Q(variety_id__in=variety_ids)
+
         alias_material_ids = MaterialAlias.objects.filter(alias_name__icontains=norm_kw).values_list(
-            "material_id", flat=True
+            "variety_id", flat=True
         )
-        keyword_filter |= Q(id__in=alias_material_ids)
+        keyword_filter |= Q(variety_id__in=alias_material_ids)
 
         q_filter &= keyword_filter
 
-    materials = materials.filter(q_filter)[:50]
+    materials = materials.filter(q_filter).distinct()[:50]
 
     results = []
     for m in materials:
+        alias_hint = ""
+        if m.variety_id in alias_matched_names:
+            alias_hint = f"别名：{alias_matched_names[m.variety_id]}"
         results.append(
             {
                 "id": m.id,
                 "code": m.material_code,
-                "name": m.name,
-                "spec": m.spec_model,
-                "texture": m.material_texture,
+                "name": m.variety.name,
+                "spec": m.variety.spec_model,
+                "texture": m.material_texture.texture_name if m.material_texture else "",
+                "pressure": str(m.pressure_grade) if m.pressure_grade else "",
                 "standard": m.standard_reference.standard_no if m.standard_reference else "",
-                "unit": m.base_unit,
-                "siteUnit": m.site_unit or "",
+                "unit": m.variety.base_unit,
+                "siteUnit": m.variety.site_unit or "",
+                "alias_hint": alias_hint,
             }
         )
 
@@ -1034,13 +1087,16 @@ def import_preview(request, staging_id):
             if sel_pk:
                 unmatched_pks.append(sel_pk)
     if unmatched_pks:
-        for m in MaterialMaster.objects.filter(pk__in=unmatched_pks).select_related("standard_reference"):
+        for m in MaterialMaster.objects.filter(pk__in=unmatched_pks).select_related(
+            "variety", "material_texture", "standard_reference", "pressure_grade"
+        ):
             saved_materials[m.pk] = {
                 "pk": m.pk,
                 "material_code": m.material_code,
-                "name": m.name,
-                "spec_model": m.spec_model,
-                "material_texture": m.material_texture,
+                "name": m.variety.name,
+                "spec_model": m.variety.spec_model,
+                "material_texture": m.material_texture.texture_name if m.material_texture else "",
+                "pressure": str(m.pressure_grade) if m.pressure_grade else "",
                 "standard_no": m.standard_reference.standard_no if m.standard_reference else "",
             }
 
@@ -1294,7 +1350,7 @@ def import_unit_hint(request):
     if qty is None or qty <= 0:
         return JsonResponse(
             {
-                "registered_unit": material.base_unit,
+                "registered_unit": material.variety.base_unit,
                 "needs_qty_confirm": False,
                 "suggested_qty": None,
                 "hint": "",
@@ -1307,7 +1363,7 @@ def import_unit_hint(request):
     from apps.core.services.units import normalize_unit as _norm_unit
 
     norm_excel = _norm_unit(excel_unit)
-    norm_registered = _norm_unit(material.base_unit)
+    norm_registered = _norm_unit(material.variety.base_unit)
     remark_trace = ""
     if norm_excel and norm_excel != norm_registered:
         qty_display = str(qty)
@@ -1315,7 +1371,7 @@ def import_unit_hint(request):
 
     return JsonResponse(
         {
-            "registered_unit": material.base_unit,
+            "registered_unit": material.variety.base_unit,
             "needs_qty_confirm": result["needs_qty_confirm"],
             "suggested_qty": str(result["suggested_qty"]) if result["suggested_qty"] else None,
             "hint": result["hint"],
@@ -1346,14 +1402,18 @@ def demand_filter_options_api(request):
     if not column or column not in valid_columns:
         return JsonResponse({"error": "invalid column"}, status=400)
 
+    is_manager = _user_is_manager(request.user)
     project = get_current_project(request)
-    if not project:
+    if not project and not is_manager:
         return JsonResponse({"values": []})
 
     is_keeper = _user_is_keeper(request.user)
-    base_qs = DemandPlan.objects.filter(project=project)
-    if is_keeper:
-        base_qs = base_qs.exclude(status=DemandPlanStatus.DRAFT)
+    if is_manager:
+        base_qs = DemandPlan.objects.all()
+    else:
+        base_qs = DemandPlan.objects.filter(project=project)
+        if is_keeper:
+            base_qs = base_qs.exclude(status=DemandPlanStatus.DRAFT)
 
     status_filters = [v for v in request.GET.getlist("status") if v]
     team_id_filters = [v for v in request.GET.getlist("team_id") if v]
@@ -1433,7 +1493,9 @@ def _extract_demand_filter_values(qs, column, project):
             MaterialMaster.objects.filter(demand_plan_items__demand_plan__in=qs).values_list("id", flat=True).distinct()
         )
         materials = (
-            MaterialMaster.objects.filter(id__in=mat_ids).select_related("standard_reference").order_by("material_code")
+            MaterialMaster.objects.filter(id__in=mat_ids)
+            .select_related("standard_reference", "variety", "material_texture", "pressure_grade")
+            .order_by("material_code")
         )
         result = []
         for m in materials:

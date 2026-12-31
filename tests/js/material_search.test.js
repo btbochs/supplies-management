@@ -240,7 +240,7 @@ test('键盘导航 - Enter 确认选择', (t) => {
   let selectedMaterial = null;
   const items = [
     { id: 1, name: '物资1', unit: '米' },
-    { id: 2, name: '物资2', unit: '吨' },
+    { id: 2, name: '物资2', unit: '千克' },
   ];
   let selectedIndex = 1;
 

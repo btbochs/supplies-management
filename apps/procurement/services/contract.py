@@ -231,7 +231,7 @@ def create_contract(
         raise ContractError(
             "以下明细超出计划 20%，需确认："
             + "；".join(
-                f"{w['plan_item'].material.name} 需{w['needed']} 实{w['total']} 超{w['excess_pct']}%"
+                f"{w['plan_item'].material.variety.name} 需{w['needed']} 实{w['total']} 超{w['excess_pct']}%"
                 for w in excess_warnings
             )
         )
@@ -271,7 +271,7 @@ def create_contract(
             price_excl = round6(price_incl / (1 + tax_rate / Decimal("100")))
         elif price_excl is not None:
             price_excl = round6(Decimal(str(price_excl)))
-            price_incl = round2(price_excl * (1 + tax_rate / Decimal("100")))
+            price_incl = round6(price_excl * (1 + tax_rate / Decimal("100")))
 
         if plan_item:
             material = plan_item.material
@@ -389,7 +389,7 @@ def update_contract(
         raise ContractError(
             "以下明细超出计划 20%，需确认："
             + "；".join(
-                f"{w['plan_item'].material.name} 需{w['needed']} 实{w['total']} 超{w['excess_pct']}%"
+                f"{w['plan_item'].material.variety.name} 需{w['needed']} 实{w['total']} 超{w['excess_pct']}%"
                 for w in excess_warnings
             )
         )
@@ -444,7 +444,7 @@ def update_contract(
             price_excl = round6(price_incl / (1 + tax_rate / Decimal("100")))
         elif price_excl is not None:
             price_excl = round6(Decimal(str(price_excl)))
-            price_incl = round2(price_excl * (1 + tax_rate / Decimal("100")))
+            price_incl = round6(price_excl * (1 + tax_rate / Decimal("100")))
 
         plan_item = item_data.get("procurement_plan_item")
         if plan_item:

@@ -64,9 +64,11 @@ def ac_data(ac_project, ac_planner):
         standard_no="GB/T 8163-2018",
         standard_name="输送流体用无缝钢管",
     )
-    mat = MaterialMaster.objects.create(
-        name="无缝钢管", spec_model="Φ159×6", material_texture="20", standard_reference=std, base_unit="米"
-    )
+    from apps.core.models import DictMaterialTexture, MaterialVariety
+
+    variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="米")
+    texture = DictMaterialTexture.objects.create(texture_name="20")
+    mat = MaterialMaster.objects.create(variety=variety, material_texture=texture, standard_reference=std)
     team = Team.objects.create(
         project=ac_project, team_name="安装一班", leader="张三", discipline=TeamDiscipline.INSTALLATION
     )

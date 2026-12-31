@@ -207,23 +207,28 @@ var _si = -1;
 var _sd = null;
 var _sinp = null;
 
-function showSearchDropdown(inputEl, results, doc) {
+function showSearchDropdown(inputEl, results, doc, error) {
     doc = doc || document;
     var row = inputEl.getAttribute('data-row');
     var dd = doc.querySelector('.unmatched-dropdown[data-row="' + row + '"]');
     if (!dd) return;
     _sd = dd; _sinp = inputEl; _sr = results; _si = -1;
+    if (error) {
+        dd.innerHTML = '<div class="search-error-msg" style="padding:6px 10px;color:#c0392b;background:white;">搜索请求失败，请稍后重试</div>';
+        dd.style.display = 'block';
+        return;
+    }
     if (!results || results.length === 0) {
-        dd.innerHTML = '<div style="padding:6px 10px;color:#999;background:white;">无匹配结果</div>';
+        dd.innerHTML = '<div style="padding:6px 10px;color:#999;background:white;">没有找到匹配的物资</div>';
         dd.style.display = 'block';
         return;
     }
     dd.innerHTML = results.map(function (item, idx) {
+        var displayText = formatMaterialDisplay({ code: item.code, name: item.name, spec: item.spec, texture: item.texture, pressure: item.pressure, standard: item.standard });
+        var aliasPart = item.alias_hint ? ' <span style="color:#e67e22;font-size:0.85em;">' + item.alias_hint + '</span>' : '';
         return '<div class="ip-search-item" data-index="' + idx + '" data-id="' + item.id +
             '" style="padding:6px 10px;cursor:pointer;border-bottom:1px solid #eee;background:white;color:black;">' +
-            '<strong>' + escapeIp(item.code) + '</strong> - ' +
-            escapeIp(item.name) + ' ' + escapeIp(item.spec) + ' ' +
-            escapeIp(item.texture) + ' ' + escapeIp(item.standard) + '</div>';
+            escapeIp(displayText) + aliasPart + '</div>';
     }).join('');
     dd.style.display = 'block';
     dd.querySelectorAll('.ip-search-item').forEach(function (el) {
@@ -270,7 +275,7 @@ function applyUnmatchedSelection(row, material, doc) {
     var disp = container.querySelector('.unmatched-selected-display');
     if (sa) sa.style.display = 'none';
     if (sel) sel.style.display = '';
-    if (disp) disp.textContent = formatMaterialDisplay({ code: material.code, name: material.name, spec: material.spec, texture: material.texture, standard: material.standard });
+    if (disp) disp.textContent = formatMaterialDisplay({ code: material.code, name: material.name, spec: material.spec, texture: material.texture, pressure: material.pressure, standard: material.standard });
     var tr = doc.getElementById('row-' + row);
     if (tr) {
         refreshRowVisuals(tr);
@@ -558,7 +563,7 @@ function initImportPreview(doc) {
         var debouncedSearch = ipDebounce(function (query) {
             if (!query || query.trim().length === 0) { hideSearchDropdown(); return; }
             fetchSearchResults(query, function (err, results) {
-                if (err) { showSearchDropdown(input, [], doc); return; }
+                if (err) { showSearchDropdown(input, [], doc, err); return; }
                 showSearchDropdown(input, results, doc);
             });
         }, 200);

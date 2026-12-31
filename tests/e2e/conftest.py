@@ -92,15 +92,14 @@ def e2e_standard(db):
 
 @pytest.fixture
 def e2e_material_seamless(e2e_standard):
-    from apps.core.models import MaterialMaster
+    from apps.core.models import DictMaterialTexture, MaterialMaster, MaterialVariety
 
+    variety = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="米")
+    texture = DictMaterialTexture.objects.create(texture_name="20")
     mat = MaterialMaster(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="20",
+        variety=variety,
+        material_texture=texture,
         standard_reference=e2e_standard,
-        base_unit="米",
-        status="active",
     )
     mat.save()
     return mat
@@ -108,7 +107,7 @@ def e2e_material_seamless(e2e_standard):
 
 @pytest.fixture
 def e2e_material_plate(db):
-    from apps.core.models import MaterialMaster, StandardReference
+    from apps.core.models import DictMaterialTexture, MaterialMaster, MaterialVariety, StandardReference
 
     std = StandardReference.objects.create(
         standard_no="GB/T 3274-2017",
@@ -116,13 +115,12 @@ def e2e_material_plate(db):
         status="active",
         standard_family_code="GB 3274",
     )
+    variety = MaterialVariety.objects.create(name="钢板", spec_model="10×2000", base_unit="千克")
+    texture = DictMaterialTexture.objects.create(texture_name="Q235B")
     mat = MaterialMaster(
-        name="钢板",
-        spec_model="10×2000",
-        material_texture="Q235B",
+        variety=variety,
+        material_texture=texture,
         standard_reference=std,
-        base_unit="千克",
-        status="active",
     )
     mat.save()
     return mat
@@ -272,12 +270,14 @@ def contract_test_data(db):
         standard_family_code="GB 8163",
         standard_name="输送流体用无缝钢管",
     )
+    from apps.core.models import DictMaterialTexture, MaterialVariety
+
+    variety1 = MaterialVariety.objects.create(name="无缝钢管", spec_model="Φ159×6", base_unit="米")
+    texture1 = DictMaterialTexture.objects.create(texture_name="20")
     mat1 = MaterialMaster(
-        name="无缝钢管",
-        spec_model="Φ159×6",
-        material_texture="20",
+        variety=variety1,
+        material_texture=texture1,
         standard_reference=std1,
-        base_unit="米",
     )
     mat1.save()
 
@@ -286,12 +286,12 @@ def contract_test_data(db):
         standard_family_code="GB 1499.2",
         standard_name="钢筋混凝土用钢",
     )
+    variety2 = MaterialVariety.objects.create(name="螺纹钢", spec_model="HRB400 Φ16", base_unit="kg")
+    texture2 = DictMaterialTexture.objects.create(texture_name="HRB400")
     mat2 = MaterialMaster(
-        name="螺纹钢",
-        spec_model="HRB400 Φ16",
-        material_texture="HRB400",
+        variety=variety2,
+        material_texture=texture2,
         standard_reference=std2,
-        base_unit="吨",
     )
     mat2.save()
 
@@ -319,7 +319,7 @@ def contract_test_data(db):
         qty_needed_total=Decimal("200"),
         qty_from_stock=Decimal("0"),
         qty_to_purchase=Decimal("200"),
-        unit="吨",
+        unit="kg",
         line_no=2,
     )
 

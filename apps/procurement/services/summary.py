@@ -96,6 +96,8 @@ def build_summary(
             "contract",
             "contract__supplier",
             "material",
+            "material__variety",
+            "material__material_texture",
             "material__standard_reference",
             "procurement_plan_item",
             "procurement_plan_item__procurement_plan",
@@ -109,8 +111,8 @@ def build_summary(
         qs = qs.filter(contract__supplier_id__in=suppliers)
     if material_keyword:
         qs = qs.filter(
-            Q(material__name__icontains=material_keyword)
-            | Q(material__spec_model__icontains=material_keyword)
+            Q(material__variety__name__icontains=material_keyword)
+            | Q(material__variety__spec_model__icontains=material_keyword)
             | Q(material__material_code__icontains=material_keyword)
         )
     if materials:
@@ -147,6 +149,27 @@ def build_summary(
     for item in items:
         contract_items_map.setdefault(item.contract_id, []).append(item)
 
+    from apps.procurement.models import ProcurementPlanItemDemandLink
+
+    plan_item_ids = {item.procurement_plan_item_id for item in items if item.procurement_plan_item_id}
+    usage_location_map: dict[int, str] = {}
+    if plan_item_ids:
+        links = (
+            ProcurementPlanItemDemandLink.objects.filter(procurement_plan_item_id__in=plan_item_ids)
+            .select_related("demand_plan_item__demand_plan__drawing")
+            .order_by("procurement_plan_item_id", "id")
+        )
+        for link in links:
+            pi_id = link.procurement_plan_item_id
+            if pi_id not in usage_location_map:
+                dp = link.demand_plan_item.demand_plan
+                if dp.drawing:
+                    usage_location_map[pi_id] = dp.drawing.drawing_no
+                elif dp.usage_location:
+                    usage_location_map[pi_id] = f"无图号({dp.usage_location})"
+                else:
+                    usage_location_map[pi_id] = ""
+
     table_rows = []
     totals = {"amount_excl_tax": Decimal("0"), "tax_amount": Decimal("0"), "amount_incl_tax": Decimal("0")}
     source_totals: dict[str, dict] = {}
@@ -173,7 +196,8 @@ def build_summary(
                 for sr in split_rows:
                     item = sr["item"]
                     plan = item.procurement_plan_item
-                    table_rows.append(_build_row(item, contract, sr, plan))
+                    ul = usage_location_map.get(plan.id, "") if plan else ""
+                    table_rows.append(_build_row(item, contract, sr, plan, ul))
                     totals["amount_excl_tax"] += sr["amount_excl_tax"]
                     totals["tax_amount"] += sr["tax_amount"]
                     totals["amount_incl_tax"] += sr["amount_incl_tax"]
@@ -190,7 +214,8 @@ def build_summary(
             for item in c_items:
                 calc = _calc_item_amounts(item)
                 plan = item.procurement_plan_item
-                table_rows.append(_build_row(item, contract, calc, plan))
+                ul = usage_location_map.get(plan.id, "") if plan else ""
+                table_rows.append(_build_row(item, contract, calc, plan, ul))
                 totals["amount_excl_tax"] += calc["amount_excl_tax"]
                 totals["tax_amount"] += calc["tax_amount"]
                 totals["amount_incl_tax"] += calc["amount_incl_tax"]
@@ -204,7 +229,13 @@ def build_summary(
     }
 
 
-def _build_row(item: ProcurementContractItem, contract: ProcurementContract, calc: dict, plan_item) -> dict:
+def _build_row(
+    item: ProcurementContractItem,
+    contract: ProcurementContract,
+    calc: dict,
+    plan_item,
+    usage_location: str = "",
+) -> dict:
     plan_no = ""
     group_no = ""
     if plan_item and plan_item.procurement_plan:
@@ -222,6 +253,7 @@ def _build_row(item: ProcurementContractItem, contract: ProcurementContract, cal
         "discipline": item.get_discipline_display(),
         "unit": item.unit,
         "quantity": item.contracted_qty,
+        "unit_price_incl_tax": calc["unit_price_incl_tax"],
         "unit_price_excl_tax": calc["unit_price_excl_tax"],
         "amount_excl_tax": calc["amount_excl_tax"],
         "tax_amount": calc["tax_amount"],
@@ -229,6 +261,7 @@ def _build_row(item: ProcurementContractItem, contract: ProcurementContract, cal
         "plan_no": plan_no or "无采购计划",
         "group_no": group_no,
         "alloc_note": calc.get("alloc_note", ""),
+        "usage_location": usage_location,
     }
 
 

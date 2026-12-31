@@ -196,7 +196,7 @@ class TestProcurementPlanItemModel:
             qty_needed_total=Decimal("10"),
             qty_from_stock=Decimal("0"),
             qty_to_purchase=Decimal("10"),
-            unit="吨",
+            unit="kg",
         )
         ProcurementPlanItem.objects.create(
             procurement_plan=plan,

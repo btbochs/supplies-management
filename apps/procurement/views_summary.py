@@ -20,15 +20,21 @@ from apps.procurement.services.summary import build_summary
 
 
 def _user_can_view(user) -> bool:
-    from apps.core.services.roles import INFO_ADMIN, KEEPER, PLANNER
+    from apps.core.services.roles import DEPARTMENT_MANAGER, INFO_ADMIN, KEEPER, PLANNER
 
-    return user.groups.filter(name__in=[PLANNER, INFO_ADMIN, KEEPER]).exists() or user.is_superuser
+    return user.groups.filter(name__in=[PLANNER, INFO_ADMIN, KEEPER, DEPARTMENT_MANAGER]).exists() or user.is_superuser
 
 
 def _is_keeper(user) -> bool:
     from apps.core.services.roles import KEEPER
 
     return user.groups.filter(name=KEEPER).exists()
+
+
+def _is_manager(user) -> bool:
+    from apps.core.services.roles import DEPARTMENT_MANAGER
+
+    return user.groups.filter(name=DEPARTMENT_MANAGER).exists()
 
 
 def _parse_date(s: str | None):
@@ -74,7 +80,14 @@ def _compute_initial_options(project):
     base_qs = ProcurementContractItem.objects.filter(
         contract__status=ContractStatus.ACTIVE,
         contract__project=project,
-    ).select_related("contract", "contract__supplier", "material", "material__standard_reference")
+    ).select_related(
+        "contract",
+        "contract__supplier",
+        "material",
+        "material__variety",
+        "material__material_texture",
+        "material__standard_reference",
+    )
 
     all_contract_nos = sorted(
         {c for c in base_qs.values_list("contract__contract_no", flat=True).distinct() if c}
@@ -88,7 +101,9 @@ def _compute_initial_options(project):
     from apps.core.models import MaterialMaster
 
     materials = list(
-        MaterialMaster.objects.filter(pk__in=mat_ids).select_related("standard_reference").order_by("material_code")
+        MaterialMaster.objects.filter(pk__in=mat_ids)
+        .select_related("standard_reference", "variety", "material_texture")
+        .order_by("material_code")
     )
 
     from apps.procurement.models import ProcurementPlan
@@ -259,6 +274,7 @@ def procurement_summary_export(request: HttpRequest) -> HttpResponse:
         "专业",
         "单位",
         "数量",
+        "含税单价",
         "不含税单价",
         "不含税金额",
         "税额",
@@ -289,6 +305,7 @@ def procurement_summary_export(request: HttpRequest) -> HttpResponse:
                 safe(row["discipline"]),
                 safe(row["unit"]),
                 float(row["quantity"]) if row["quantity"] else 0,
+                float(row["unit_price_incl_tax"]) if row["unit_price_incl_tax"] else 0,
                 float(row["unit_price_excl_tax"]) if row["unit_price_excl_tax"] else 0,
                 float(row["amount_excl_tax"]),
                 float(row["tax_amount"]),
@@ -303,6 +320,7 @@ def procurement_summary_export(request: HttpRequest) -> HttpResponse:
     ws.append(
         [
             "合计",
+            "",
             "",
             "",
             "",
@@ -381,7 +399,14 @@ def summary_filter_options_api(request: HttpRequest) -> HttpResponse:
     base_qs = ProcurementContractItem.objects.filter(
         contract__status=ContractStatus.ACTIVE,
         contract__project=project,
-    ).select_related("contract", "contract__supplier", "material", "material__standard_reference")
+    ).select_related(
+        "contract",
+        "contract__supplier",
+        "material",
+        "material__variety",
+        "material__material_texture",
+        "material__standard_reference",
+    )
 
     filter_contract_nos = [v for v in request.GET.getlist("contract_no") if v]
     filter_sources = [v for v in request.GET.getlist("procurement_source") if v]
@@ -434,7 +459,9 @@ def summary_filter_options_api(request: HttpRequest) -> HttpResponse:
         from apps.core.models import MaterialMaster
 
         mats = (
-            MaterialMaster.objects.filter(pk__in=mat_ids).select_related("standard_reference").order_by("material_code")
+            MaterialMaster.objects.filter(pk__in=mat_ids)
+            .select_related("standard_reference", "variety", "material_texture")
+            .order_by("material_code")
         )
         values = [{"value": str(m.pk), "label": format_material_display(m)} for m in mats]
     elif column == "discipline":
