@@ -559,7 +559,9 @@
               emptyDiv.className = "search-empty-msg";
               emptyDiv.textContent = "没有找到匹配的物资";
               resultsDiv.appendChild(emptyDiv);
-              resultsDiv.style.display = "";
+              // 必须显式设为 block：.material-search-results 在 CSS 里是 display:none，
+              // 只清行内样式（= ""）在浏览器里仍然是隐藏的
+              resultsDiv.style.display = "block";
               return;
             }
             data.results.forEach(function (m) {
@@ -576,7 +578,7 @@
               });
               resultsDiv.appendChild(div);
             });
-            resultsDiv.style.display = "";
+            resultsDiv.style.display = "block";
           })
           .catch(function () {
             resultsDiv.innerHTML = "";
@@ -584,7 +586,7 @@
             errDiv.className = "search-error-msg";
             errDiv.textContent = "搜索请求失败，请稍后重试";
             resultsDiv.appendChild(errDiv);
-            resultsDiv.style.display = "";
+            resultsDiv.style.display = "block";
           });
       }, 300);
     });
