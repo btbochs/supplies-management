@@ -73,6 +73,74 @@ def _split_fixed_total(contract: ProcurementContract, items: list) -> list[dict]
     return result
 
 
+NO_PLAN_FILTER_VALUE = "__no_plan__"
+NO_PLAN_FILTER_LABEL = "无采购计划"
+NO_GROUP_FILTER_VALUE = "__no_group__"
+NO_GROUP_FILTER_LABEL = "无集团编号"
+
+
+def plan_no_filter_q(values) -> Q:
+    """采购计划编号筛选条件。
+
+    哨兵值 NO_PLAN_FILTER_VALUE 表示"无采购计划"：合同明细没有关联采购计划明细
+    （合同里的"无采购计划物资"行），这种行在表格里显示"无采购计划"。
+    """
+    q = Q()
+    real_values = [v for v in values if v != NO_PLAN_FILTER_VALUE]
+    if real_values:
+        q |= Q(procurement_plan_item__procurement_plan__plan_no__in=real_values)
+    if NO_PLAN_FILTER_VALUE in values:
+        q |= Q(procurement_plan_item__isnull=True)
+    return q
+
+
+def group_no_filter_q(values) -> Q:
+    """集团编号筛选条件。
+
+    哨兵值 NO_GROUP_FILTER_VALUE 表示"无集团编号"：没有采购计划，
+    或者采购计划还没填集团编号，这种行在表格里集团编号列是空的。
+    """
+    q = Q()
+    real_values = [v for v in values if v != NO_GROUP_FILTER_VALUE]
+    if real_values:
+        q |= Q(procurement_plan_item__procurement_plan__group_system_no__in=real_values)
+    if NO_GROUP_FILTER_VALUE in values:
+        q |= Q(procurement_plan_item__isnull=True)
+        q |= Q(procurement_plan_item__procurement_plan__group_system_no="")
+        q |= Q(procurement_plan_item__procurement_plan__group_system_no__isnull=True)
+    return q
+
+
+def plan_no_options(items_qs) -> list[dict]:
+    """采购计划编号的筛选选项（合同明细 QuerySet → [{value,label}]）。
+
+    存在无采购计划的行时，额外给一个"无采购计划"选项，否则使用者筛不到这些行。
+    """
+    plan_nos = sorted(
+        {v for v in items_qs.values_list("procurement_plan_item__procurement_plan__plan_no", flat=True) if v}
+    )
+    options = [{"value": no, "label": no} for no in plan_nos]
+    if items_qs.filter(procurement_plan_item__isnull=True).exists():
+        options.append({"value": NO_PLAN_FILTER_VALUE, "label": NO_PLAN_FILTER_LABEL})
+    return options
+
+
+def group_no_options(items_qs) -> list[dict]:
+    """集团编号的筛选选项，存在没有集团编号的行时额外给"无集团编号"。"""
+    group_nos = sorted(
+        {v for v in items_qs.values_list("procurement_plan_item__procurement_plan__group_system_no", flat=True) if v}
+    )
+    options = [{"value": no, "label": no} for no in group_nos]
+    if items_qs.filter(group_no_filter_q([NO_GROUP_FILTER_VALUE])).exists():
+        options.append({"value": NO_GROUP_FILTER_VALUE, "label": NO_GROUP_FILTER_LABEL})
+    return options
+
+
+def filter_option_label(value: str, sentinel: str, sentinel_label: str) -> dict:
+    """已选筛选值的显示：哨兵值显示中文，其余显示原值。"""
+    return {"value": value, "label": sentinel_label if value == sentinel else value}
+
+
 def build_summary(
     project,
     procurement_sources=None,
@@ -124,9 +192,9 @@ def build_summary(
     if plan_nos or group_nos:
         plan_filter = Q()
         if plan_nos:
-            plan_filter &= Q(procurement_plan_item__procurement_plan__plan_no__in=plan_nos)
+            plan_filter &= plan_no_filter_q(plan_nos)
         if group_nos:
-            plan_filter &= Q(procurement_plan_item__procurement_plan__group_system_no__in=group_nos)
+            plan_filter &= group_no_filter_q(group_nos)
         qs = qs.filter(plan_filter)
 
     if sign_date_from:

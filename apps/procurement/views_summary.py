@@ -16,7 +16,18 @@ from apps.procurement.models import (
     ProcurementSource,
     TeamDiscipline,
 )
-from apps.procurement.services.summary import build_summary
+from apps.procurement.services.summary import (
+    NO_GROUP_FILTER_LABEL,
+    NO_GROUP_FILTER_VALUE,
+    NO_PLAN_FILTER_LABEL,
+    NO_PLAN_FILTER_VALUE,
+    build_summary,
+    filter_option_label,
+    group_no_filter_q,
+    group_no_options,
+    plan_no_filter_q,
+    plan_no_options,
+)
 
 
 def _user_can_view(user) -> bool:
@@ -106,31 +117,12 @@ def _compute_initial_options(project):
         .order_by("material_code")
     )
 
-    from apps.procurement.models import ProcurementPlan
-
-    plan_nos = sorted(
-        set(
-            ProcurementPlan.objects.filter(project=project, items__contract_items__contract__project=project)
-            .values_list("plan_no", flat=True)
-            .distinct()
-        )
-    )
-    group_nos = sorted(
-        set(
-            ProcurementPlan.objects.filter(project=project, items__contract_items__contract__project=project)
-            .exclude(group_system_no="")
-            .exclude(group_system_no__isnull=True)
-            .values_list("group_system_no", flat=True)
-            .distinct()
-        )
-    )
-
     return {
         "contract_nos": all_contract_nos,
         "suppliers": suppliers,
         "materials": materials,
-        "plan_nos": plan_nos,
-        "group_nos": group_nos,
+        "plan_nos": plan_no_options(base_qs),
+        "group_nos": group_no_options(base_qs),
     }
 
 
@@ -184,8 +176,10 @@ def procurement_summary_view(request: HttpRequest) -> HttpResponse:
         "suppliers": filters["suppliers"],
         "materials": filters["materials"],
         "disciplines": filters["disciplines"],
-        "plan_nos": filters["plan_nos"],
-        "group_nos": filters["group_nos"],
+        "plan_nos": [filter_option_label(v, NO_PLAN_FILTER_VALUE, NO_PLAN_FILTER_LABEL) for v in filters["plan_nos"]],
+        "group_nos": [
+            filter_option_label(v, NO_GROUP_FILTER_VALUE, NO_GROUP_FILTER_LABEL) for v in filters["group_nos"]
+        ],
         "sign_date_from": str(filters["sign_date_from"]) if filters["sign_date_from"] else "",
         "sign_date_to": str(filters["sign_date_to"]) if filters["sign_date_to"] else "",
         "created_date_from": str(filters["created_date_from"]) if filters["created_date_from"] else "",
@@ -430,9 +424,9 @@ def summary_filter_options_api(request: HttpRequest) -> HttpResponse:
     if filter_disciplines and column != "discipline":
         qs = qs.filter(discipline__in=filter_disciplines)
     if filter_plan_nos and column != "plan_no":
-        qs = qs.filter(procurement_plan_item__procurement_plan__plan_no__in=filter_plan_nos)
+        qs = qs.filter(plan_no_filter_q(filter_plan_nos))
     if filter_group_nos and column != "group_system_no":
-        qs = qs.filter(procurement_plan_item__procurement_plan__group_system_no__in=filter_group_nos)
+        qs = qs.filter(group_no_filter_q(filter_group_nos))
 
     from apps.core.utils import format_material_display
 
@@ -468,14 +462,8 @@ def summary_filter_options_api(request: HttpRequest) -> HttpResponse:
         present = set(qs.values_list("discipline", flat=True).distinct())
         values = [{"value": v, "label": label} for v, label in TeamDiscipline.choices if v in present]
     elif column == "plan_no":
-        plan_nos = sorted(
-            set(v for v in qs.values_list("procurement_plan_item__procurement_plan__plan_no", flat=True) if v)
-        )
-        values = [{"value": pn, "label": pn} for pn in plan_nos]
+        values = plan_no_options(qs)
     elif column == "group_system_no":
-        group_nos = sorted(
-            set(v for v in qs.values_list("procurement_plan_item__procurement_plan__group_system_no", flat=True) if v)
-        )
-        values = [{"value": gn, "label": gn} for gn in group_nos]
+        values = group_no_options(qs)
 
     return JsonResponse({"values": values})
