@@ -1,0 +1,77 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block title %}移交责任{% endblock %}
+
+{% block content %}
+<h1>移交责任（离职交接）</h1>
+<p style="color:#666;">
+    把原责任计划员名下的需求计划，以及由它们生成的采购计划、合同，整体移交给新的责任计划员。
+    只修改责任计划员，不改实际操作人。存在归属第三方的关联单据时会阻止移交，避免责任人混合。
+</p>
+
+{% if error %}
+<div style="background:#f8d7da;border:1px solid #f5c6cb;color:#842029;padding:10px 14px;border-radius:4px;margin-bottom:16px;">
+    {{ error }}
+</div>
+{% endif %}
+
+{% if preview %}
+<form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="from_user" value="{{ from_user.pk }}">
+    <input type="hidden" name="to_user" value="{{ to_user.pk }}">
+    <input type="hidden" name="reason" value="{{ reason }}">
+    <input type="hidden" name="confirm" value="1">
+    <h2>将移交以下 {{ documents|length }} 份单据</h2>
+    <p>
+        从 <b>{{ from_user.get_full_name|default:from_user.username }}</b>
+        移交给 <b>{{ to_user.get_full_name|default:to_user.username }}</b>
+        {% if reason %}（原因：{{ reason }}）{% endif %}
+    </p>
+    {% if documents %}
+    <ul style="max-height:320px;overflow:auto;border:1px solid #ddd;padding:12px 12px 12px 32px;background:#fff;">
+        {% for label in documents %}
+        <li>{{ label }}</li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p>该计划员名下没有可移交的单据。</p>
+    {% endif %}
+    <div style="margin-top:16px;display:flex;gap:8px;">
+        <button type="submit" class="button default" {% if not documents %}disabled{% endif %}>确认移交</button>
+        <a class="button" href="{% url 'admin:core_responsibilitytransferlog_changelist' %}">取消</a>
+    </div>
+</form>
+{% else %}
+<form method="post">
+    {% csrf_token %}
+    <div style="margin-bottom:12px;">
+        <label for="from_user" style="display:inline-block;width:140px;">原责任计划员：</label>
+        <select name="from_user" id="from_user" required>
+            <option value="">请选择</option>
+            {% for u in planners %}
+            <option value="{{ u.pk }}">{{ u.get_full_name|default:u.username }}（{{ u.username }}）</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div style="margin-bottom:12px;">
+        <label for="to_user" style="display:inline-block;width:140px;">接收人（计划员）：</label>
+        <select name="to_user" id="to_user" required>
+            <option value="">请选择</option>
+            {% for u in planners %}
+            <option value="{{ u.pk }}">{{ u.get_full_name|default:u.username }}（{{ u.username }}）</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div style="margin-bottom:12px;">
+        <label for="reason" style="display:inline-block;width:140px;vertical-align:top;">移交原因：</label>
+        <textarea name="reason" id="reason" rows="2" style="width:420px;" placeholder="如：离职交接">{{ reason|default:"" }}</textarea>
+    </div>
+    <div style="display:flex;gap:8px;">
+        <button type="submit" class="button default">预览受影响单据</button>
+        <a class="button" href="{% url 'admin:core_responsibilitytransferlog_changelist' %}">返回</a>
+    </div>
+</form>
+{% endif %}
+{% endblock %}

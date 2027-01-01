@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from django.contrib import admin, messages
+from django.http import HttpResponseForbidden
 
 from apps.core.admin_mixins import (
     DeactivateMixin,
@@ -480,6 +481,7 @@ class ResponsibilityTransferLogAdmin(SuperuserOnlyAdminMixin, admin.ModelAdmin):
     list_display = ("created_at", "from_user", "to_user", "model_name", "object_repr", "reason", "transferred_by")
     list_filter = ("model_name",)
     search_fields = ("object_repr", "from_user__username", "to_user__username")
+    change_list_template = "admin/core/responsibilitytransferlog/change_list.html"
 
     def has_add_permission(self, request):
         return False
@@ -494,6 +496,77 @@ class ResponsibilityTransferLogAdmin(SuperuserOnlyAdminMixin, admin.ModelAdmin):
         actions = super().get_actions(request)
         actions.pop("delete_selected", None)
         return actions
+
+    def get_urls(self):
+        from django.urls import path
+
+        urls = super().get_urls()
+        custom = [
+            path(
+                "transfer/",
+                self.admin_site.admin_view(self.transfer_view),
+                name="core_responsibilitytransferlog_transfer",
+            ),
+        ]
+        return custom + urls
+
+    def transfer_view(self, request):
+        """T5e 调整 C：移交责任（离职交接）。先预览受影响单据，确认后执行。"""
+        from django.contrib.auth.models import User
+        from django.shortcuts import render as dj_render
+
+        from apps.core.services.roles import PLANNER
+        from apps.core.services.transfer import TransferError, compute_transfer, execute_transfer
+
+        if not request.user.is_superuser:
+            return HttpResponseForbidden("仅超级用户可以移交责任")
+
+        planners = list(User.objects.filter(groups__name=PLANNER, is_active=True).distinct().order_by("username"))
+        context = {
+            **self.admin_site.each_context(request),
+            "title": "移交责任",
+            "planners": planners,
+            "opts": self.model._meta,
+        }
+
+        if request.method != "POST":
+            return dj_render(request, "admin/core/responsibilitytransferlog/transfer.html", context)
+
+        from_id = request.POST.get("from_user")
+        to_id = request.POST.get("to_user")
+        reason = request.POST.get("reason", "").strip()
+        confirm = request.POST.get("confirm") == "1"
+
+        from_user = User.objects.filter(pk=from_id).first()
+        to_user = User.objects.filter(pk=to_id).first()
+        if from_user is None or to_user is None:
+            context["error"] = "请选择移交对象和接收人"
+            return dj_render(request, "admin/core/responsibilitytransferlog/transfer.html", context)
+
+        try:
+            if confirm:
+                count = execute_transfer(from_user, to_user, request.user, reason=reason)
+                self.message_user(
+                    request, f"已移交 {count} 份单据的责任计划员（{from_user} → {to_user}）", messages.SUCCESS
+                )
+                from django.shortcuts import redirect as dj_redirect
+
+                return dj_redirect("admin:core_responsibilitytransferlog_changelist")
+            result = compute_transfer(from_user, to_user)
+        except TransferError as e:
+            context["error"] = str(e)
+            return dj_render(request, "admin/core/responsibilitytransferlog/transfer.html", context)
+
+        context.update(
+            {
+                "preview": True,
+                "from_user": from_user,
+                "to_user": to_user,
+                "reason": reason,
+                "documents": [label for _key, _obj, label in result["documents"]],
+            }
+        )
+        return dj_render(request, "admin/core/responsibilitytransferlog/transfer.html", context)
 
 
 @admin.register(DocumentOperationRecord)
