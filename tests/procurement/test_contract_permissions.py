@@ -56,10 +56,11 @@ def material(db):
 
 
 @pytest.fixture
-def plan_item(project, material):
+def plan_item(project, material, planner_user):
+    # T5e：采购计划归属计划员，合同只能引用同一责任计划员的采购计划
     plan = ProcurementPlan.objects.create(
         project=project,
-        created_by=User.objects.create_user(username="temp_user_t5b_perm", password="test123"),
+        created_by=planner_user,
         status=ProcurementPlanStatus.REPORTED,
     )
     return ProcurementPlanItem.objects.create(
@@ -118,7 +119,8 @@ class TestPermissions:
         )
         assert contract.created_by == planner_user
 
-    def test_info_admin_can_create(self, project, supplier, info_admin_user, plan_item):
+    def test_info_admin_can_create(self, project, supplier, info_admin_user, planner_user, plan_item):
+        """T5e：信息管理员代录合同，必须指定责任计划员。"""
         contract = create_contract(
             project=project,
             user=info_admin_user,
@@ -128,8 +130,10 @@ class TestPermissions:
             contract_subject="测试合同",
             pricing_method=PricingMethod.FIXED_UNIT,
             items_data=[_make_item_data(plan_item)],
+            responsible_planner=planner_user,
         )
         assert contract.created_by == info_admin_user
+        assert contract.responsible_planner == planner_user
 
     def test_planner_can_void(self, project, supplier, planner_user, plan_item):
         contract = create_contract(
@@ -145,7 +149,7 @@ class TestPermissions:
         result = void_contract(contract, "计划员作废", planner_user)
         assert result.is_voided
 
-    def test_info_admin_can_void(self, project, supplier, info_admin_user, plan_item):
+    def test_info_admin_can_void(self, project, supplier, info_admin_user, planner_user, plan_item):
         contract = create_contract(
             project=project,
             user=info_admin_user,
@@ -155,6 +159,7 @@ class TestPermissions:
             contract_subject="测试合同",
             pricing_method=PricingMethod.FIXED_UNIT,
             items_data=[_make_item_data(plan_item)],
+            responsible_planner=planner_user,
         )
         result = void_contract(contract, "信息管理员作废", info_admin_user)
         assert result.is_voided
