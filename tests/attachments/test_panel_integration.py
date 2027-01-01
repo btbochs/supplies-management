@@ -66,9 +66,11 @@ class TestAttachmentPanelIntegration:
 
     def test_keeper_cannot_see_upload_area(self, t10_demand_plan, t10_keeper, t10_planner):
         """仓库管理员不应看到上传区域"""
+        from apps.core.models import PlannerKeeperLink
         from apps.planning.services.demand_plan import submit_plan
 
         submit_plan(t10_demand_plan, t10_planner)
+        PlannerKeeperLink.objects.create(planner=t10_planner, keeper=t10_keeper)
 
         client = Client()
         client.force_login(t10_keeper)

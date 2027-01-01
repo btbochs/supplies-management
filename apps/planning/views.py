@@ -20,7 +20,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
-from django.http import HttpResponse, HttpResponseForbidden, HttpResponseRedirect, JsonResponse
+from django.http import Http404, HttpResponse, HttpResponseForbidden, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
@@ -34,7 +34,20 @@ from apps.core.models import (
     ProjectStatus,
     Team,
 )
-from apps.core.services.roles import DEPARTMENT_MANAGER, INFO_ADMIN, KEEPER, PLANNER
+from apps.core.services.access import (
+    can_create,
+    can_edit,
+    can_view,
+    delegation_choices,
+    has_role,
+    is_department_manager,
+    planner_choices,
+    resolve_responsible_planner,
+    user_roles,
+    visible_queryset,
+)
+from apps.core.services.roles import INFO_ADMIN, KEEPER, PLANNER
+from apps.core.services.staff import record_operation
 from apps.core.utils.project import get_current_project, set_current_project
 from apps.planning.models import ApprovalStatus, DemandPlan, DemandPlanItem, DemandPlanStatus
 from apps.planning.services.demand_plan import (
@@ -44,24 +57,33 @@ from apps.planning.services.demand_plan import (
 )
 
 
-def _user_is_planner(user) -> bool:
-    return user.groups.filter(name=PLANNER).exists() or user.is_superuser
-
-
-def _user_is_info_admin(user) -> bool:
-    return user.groups.filter(name=INFO_ADMIN).exists() or user.is_superuser
-
-
 def _user_is_keeper(user) -> bool:
-    return user.groups.filter(name=KEEPER).exists()
+    return has_role(user, KEEPER)
 
 
 def _user_is_manager(user) -> bool:
-    return user.groups.filter(name=DEPARTMENT_MANAGER).exists()
+    return is_department_manager(user)
 
 
-def _user_can_edit(user) -> bool:
-    return _user_is_planner(user) or _user_is_info_admin(user)
+def _sees_all_projects(user) -> bool:
+    """部门主管和超级用户不受当前项目限制。"""
+    return user.is_superuser or is_department_manager(user)
+
+
+def _responsible_choices(user) -> dict:
+    """新建页"责任计划员"下拉数据。
+
+    计划员：可不选（默认自己），有生效代办授权时可另选被代办人；
+    信息管理员：必须选择一名计划员。
+    """
+    if user.is_superuser:
+        return {"required": True, "planners": planner_choices(), "delegations": []}
+    roles = user_roles(user)
+    if PLANNER in roles:
+        return {"required": False, "planners": [], "delegations": delegation_choices(user)}
+    if INFO_ADMIN in roles:
+        return {"required": True, "planners": planner_choices(), "delegations": []}
+    return {"required": False, "planners": [], "delegations": []}
 
 
 @require_http_methods(["GET", "POST"])
@@ -88,16 +110,12 @@ def demand_plan_list(request):
 
     is_manager = _user_is_manager(request.user)
     project = get_current_project(request)
-    if is_manager:
-        plans = (
-            DemandPlan.objects.all().select_related("team", "drawing", "entered_by", "project").order_by("-created_at")
-        )
-    else:
-        plans = (
-            DemandPlan.objects.filter(project=project)
-            .select_related("team", "drawing", "entered_by")
-            .order_by("-created_at")
-        )
+    plans = visible_queryset(request.user, DemandPlan).select_related(
+        "team", "drawing", "entered_by", "responsible_planner"
+    )
+    plans = (
+        plans.select_related("project") if _sees_all_projects(request.user) else plans.filter(project=project)
+    ).order_by("-created_at")
 
     # 多条件筛选（多选）
     status_filters = [v for v in request.GET.getlist("status") if v]
@@ -119,6 +137,10 @@ def demand_plan_list(request):
     entered_by_filters = [v for v in request.GET.getlist("entered_by") if v]
     if entered_by_filters:
         plans = plans.filter(entered_by_id__in=entered_by_filters)
+
+    responsible_filters = [v for v in request.GET.getlist("responsible_id") if v]
+    if responsible_filters:
+        plans = plans.filter(responsible_planner_id__in=responsible_filters)
 
     group_no_filters = [v for v in request.GET.getlist("group_no") if v]
     if group_no_filters:
@@ -157,22 +179,27 @@ def demand_plan_list(request):
     page_number = request.GET.get("page", 1)
     page_obj = paginator.get_page(page_number)
 
-    can_create = _user_can_edit(request.user)
+    can_create_flag = can_create(request.user, DemandPlan)
     is_manager = _user_is_manager(request.user)
 
-    # 获取筛选选项
-    if is_manager:
-        all_plans = DemandPlan.objects.all()
+    # 获取筛选选项（取值范围与可见范围一致）
+    if _sees_all_projects(request.user):
+        all_plans = visible_queryset(request.user, DemandPlan)
         teams = Team.objects.all().order_by("team_name")
         drawings = DrawingInfo.objects.all().order_by("drawing_no")
     else:
-        all_plans = DemandPlan.objects.filter(project=project)
+        all_plans = visible_queryset(request.user, DemandPlan).filter(project=project)
         teams = Team.objects.filter(project=project).order_by("team_name")
         drawings = DrawingInfo.objects.filter(project=project).order_by("drawing_no")
 
-    # 获取所有申报人和录入人（去重）
+    # 获取所有申报人、录入人、责任计划员（去重，取自可见范围）
     submitted_by_list = all_plans.values_list("submitted_by", flat=True).distinct().order_by("submitted_by")
-    entered_by_list = User.objects.filter(entered_demand_plans__project=project).distinct().order_by("username")
+    entered_by_list = User.objects.filter(pk__in=all_plans.values_list("entered_by_id", flat=True).distinct()).order_by(
+        "username"
+    )
+    responsible_planner_list = User.objects.filter(
+        pk__in=all_plans.values_list("responsible_planner_id", flat=True).distinct()
+    ).order_by("username")
 
     # 获取所有物资（从明细中）
     materials_in_project = (
@@ -215,12 +242,14 @@ def demand_plan_list(request):
             "drawing_id_filters": drawing_id_filters,
             "submitted_by_filters": submitted_by_filters,
             "entered_by_filters": entered_by_filters,
+            "responsible_filters": responsible_filters,
+            "responsible_planner_list": responsible_planner_list,
             "group_no_filters": group_no_filters,
             "plan_no_filters": plan_no_filters,
             "material_id_filters": material_id_filters,
             "submit_date_filter": submit_date_filter,
             "submit_month_filter": submit_month_filter,
-            "can_create": can_create,
+            "can_create": can_create_flag,
         },
     )
 
@@ -365,7 +394,7 @@ def _save_plan_items(plan: DemandPlan, items_data: list[dict]) -> None:
 @require_http_methods(["GET", "POST"])
 @login_required
 def demand_plan_new(request):
-    if not _user_can_edit(request.user):
+    if not can_create(request.user, DemandPlan):
         return HttpResponseForbidden("权限不足：只有计划员和信息管理员可以新建需求计划")
 
     project = get_current_project(request)
@@ -398,6 +427,12 @@ def demand_plan_new(request):
         if not items_data and not item_errors:
             form_errors.append("至少需要一条明细")
 
+        responsible = None
+        try:
+            responsible = resolve_responsible_planner(request.user, request.POST.get("responsible_planner_id"))
+        except DjangoValidationError as e:
+            form_errors.append(e.messages[0] if hasattr(e, "messages") else str(e))
+
         if form_errors:
             return render(
                 request,
@@ -413,7 +448,8 @@ def demand_plan_new(request):
                     "is_readonly": False,
                     "form_errors": form_errors,
                     "post_data": request.POST,
-                    "can_edit": _user_can_edit(request.user),
+                    "can_edit": True,
+                    "responsible_choices": _responsible_choices(request.user),
                 },
             )
 
@@ -438,7 +474,8 @@ def demand_plan_new(request):
                     "is_readonly": False,
                     "form_errors": form_errors,
                     "post_data": request.POST,
-                    "can_edit": _user_can_edit(request.user),
+                    "can_edit": True,
+                    "responsible_choices": _responsible_choices(request.user),
                 },
             )
 
@@ -452,10 +489,12 @@ def demand_plan_new(request):
                     usage_location=usage_location,
                     submitted_by=submitted_by,
                     entered_by=request.user,
+                    responsible_planner=responsible,
                     group_system_demand_no=group_no,
                     remark=remark,
                 )
                 _save_plan_items(plan, items_data)
+                record_operation(plan, request.user, "create")
         except IntegrityError:
             form_errors.append(f"集团系统需求编号 {group_no} 已被其他需求计划使用，请更换")
             return render(
@@ -472,7 +511,8 @@ def demand_plan_new(request):
                     "is_readonly": False,
                     "form_errors": form_errors,
                     "post_data": request.POST,
-                    "can_edit": _user_can_edit(request.user),
+                    "can_edit": True,
+                    "responsible_choices": _responsible_choices(request.user),
                 },
             )
 
@@ -500,7 +540,8 @@ def demand_plan_new(request):
             "materials": materials,
             "is_new": True,
             "is_readonly": False,
-            "can_edit": _user_can_edit(request.user),
+            "can_edit": True,
+            "responsible_choices": _responsible_choices(request.user),
         },
     )
 
@@ -508,10 +549,9 @@ def demand_plan_new(request):
 @require_http_methods(["GET", "POST"])
 @login_required
 def demand_plan_edit(request, pk):
-    if not _user_can_edit(request.user):
-        return HttpResponseForbidden("权限不足：只有计划员和信息管理员可以编辑需求计划")
-
     plan = get_object_or_404(DemandPlan, pk=pk)
+    if not can_edit(request.user, plan):
+        return HttpResponseForbidden("权限不足：只能编辑自己负责或自己录入的需求计划")
 
     if plan.status != DemandPlanStatus.DRAFT:
         return redirect("planning:demand_plan_detail", pk=pk)
@@ -566,8 +606,8 @@ def demand_plan_edit(request, pk):
                     "is_readonly": False,
                     "form_errors": form_errors,
                     "post_data": request.POST,
-                    "can_edit": _user_can_edit(request.user),
-                    "can_delete_draft": _user_can_edit(request.user),
+                    "can_edit": True,
+                    "can_delete_draft": True,
                 },
             )
 
@@ -581,6 +621,7 @@ def demand_plan_edit(request, pk):
                 plan.remark = remark
                 plan.save()
                 _save_plan_items(plan, items_data)
+                record_operation(plan, request.user, "edit")
         except IntegrityError:
             form_errors.append(f"集团系统需求编号 {group_no} 已被其他需求计划使用，请更换")
             return render(
@@ -597,8 +638,8 @@ def demand_plan_edit(request, pk):
                     "is_readonly": False,
                     "form_errors": form_errors,
                     "post_data": request.POST,
-                    "can_edit": _user_can_edit(request.user),
-                    "can_delete_draft": _user_can_edit(request.user),
+                    "can_edit": True,
+                    "can_delete_draft": True,
                 },
             )
 
@@ -629,8 +670,8 @@ def demand_plan_edit(request, pk):
             "materials": materials,
             "is_new": False,
             "is_readonly": False,
-            "can_edit": _user_can_edit(request.user),
-            "can_delete_draft": _user_can_edit(request.user),
+            "can_edit": True,
+            "can_delete_draft": True,
         },
     )
 
@@ -640,6 +681,8 @@ def demand_plan_detail(request, pk):
     from apps.planning.models import DemandPlanCancellation
 
     plan = get_object_or_404(DemandPlan, pk=pk)
+    if not can_view(request.user, plan):
+        raise Http404("无权查看该需求计划")
     items = plan.items.select_related("material", "pressure_pipe_grade").order_by("line_no")
 
     cancelled_item_ids = set(
@@ -648,7 +691,7 @@ def demand_plan_detail(request, pk):
         )
     )
 
-    can_edit = _user_can_edit(request.user)
+    can_edit_flag = can_edit(request.user, plan)
     is_keeper = _user_is_keeper(request.user)
     is_manager = _user_is_manager(request.user)
 
@@ -659,7 +702,7 @@ def demand_plan_detail(request, pk):
             "plan": plan,
             "items": items,
             "cancelled_item_ids": cancelled_item_ids,
-            "can_edit": can_edit,
+            "can_edit": can_edit_flag,
             "is_keeper": is_keeper,
             "is_manager": is_manager,
         },
@@ -670,10 +713,9 @@ def demand_plan_detail(request, pk):
 @login_required
 def demand_plan_update_group_no(request, pk):
     """修改已提交需求计划的集团系统需求编号。"""
-    if not _user_can_edit(request.user):
-        return HttpResponseForbidden("权限不足：只有计划员和信息管理员可以修改集团系统需求编号")
-
     plan = get_object_or_404(DemandPlan, pk=pk)
+    if not can_edit(request.user, plan):
+        return HttpResponseForbidden("权限不足：只能修改自己负责或自己录入的需求计划")
 
     if plan.status != DemandPlanStatus.SUBMITTED:
         messages.error(request, "只有已提交的需求计划才能修改集团系统需求编号")
@@ -726,10 +768,9 @@ def demand_plan_cancel(request, pk):
     from apps.planning.models import CancellationReasonType
     from apps.planning.services.demand_plan import cancel_plan
 
-    if not _user_can_edit(request.user):
-        return HttpResponseForbidden("权限不足：只有计划员和信息管理员可以作废需求计划")
-
     plan = get_object_or_404(DemandPlan, pk=pk)
+    if not can_edit(request.user, plan):
+        return HttpResponseForbidden("权限不足：只能作废自己负责或自己录入的需求计划")
 
     if plan.status != DemandPlanStatus.SUBMITTED:
         messages.error(request, "只有已提交的需求计划才能作废")
@@ -830,10 +871,9 @@ def demand_plan_cancel(request, pk):
 @login_required
 def demand_plan_resubmit(request, pk):
     """重报需求计划：创建新草稿。"""
-    if not _user_can_edit(request.user):
-        return HttpResponseForbidden("权限不足：只有计划员和信息管理员可以重报需求计划")
-
     plan = get_object_or_404(DemandPlan, pk=pk)
+    if not can_edit(request.user, plan):
+        return HttpResponseForbidden("权限不足：只能重报自己负责或自己录入的需求计划")
 
     if plan.status != DemandPlanStatus.SUBMITTED:
         messages.error(request, "只有已提交的需求计划才能重报")
@@ -842,6 +882,8 @@ def demand_plan_resubmit(request, pk):
     from apps.planning.services.demand_plan import create_resubmission_draft
 
     new_plan = create_resubmission_draft(plan, request.user)
+    record_operation(plan, request.user, "resubmit")
+    record_operation(new_plan, request.user, "create")
     messages.success(request, f"已创建重报草稿 {new_plan.plan_no}，请编辑后提交")
     return redirect("planning:demand_plan_edit", pk=new_plan.pk)
 
@@ -850,10 +892,9 @@ def demand_plan_resubmit(request, pk):
 @login_required
 def demand_plan_delete(request, pk):
     """删除需求计划草稿（带原因确认页）。"""
-    if not _user_can_edit(request.user):
-        return HttpResponseForbidden("权限不足：只有计划员和信息管理员可以删除草稿")
-
     plan = get_object_or_404(DemandPlan, pk=pk)
+    if not can_edit(request.user, plan):
+        return HttpResponseForbidden("权限不足：只能删除自己负责或自己录入的草稿")
 
     if plan.status != DemandPlanStatus.DRAFT:
         messages.error(request, "只有草稿状态的需求计划才能删除")
@@ -883,8 +924,8 @@ def demand_plan_delete(request, pk):
 
 
 def _check_import_perm(user) -> bool:
-    """检查用户是否有导入权限（计划员或信息管理员）。"""
-    return _user_is_planner(user) or _user_is_info_admin(user)
+    """检查用户是否有导入权限（能新建需求计划的人：计划员、信息管理员、超管）。"""
+    return can_create(user, DemandPlan)
 
 
 @login_required
@@ -924,6 +965,12 @@ def import_upload(request):
             return _render_upload(request, project)
 
         try:
+            responsible = resolve_responsible_planner(request.user, request.POST.get("responsible_planner_id"))
+        except DjangoValidationError as e:
+            messages.error(request, e.messages[0] if hasattr(e, "messages") else str(e))
+            return _render_upload(request, project)
+
+        try:
             file_content = file.read()
             from apps.planning.services.import_demand_plan import (
                 parse_import_excel,
@@ -942,7 +989,15 @@ def import_upload(request):
                     },
                 )
 
-            staging_id = save_staging(parse_result, file_content, request.user, project, team.pk, applicant)
+            staging_id = save_staging(
+                parse_result,
+                file_content,
+                request.user,
+                project,
+                team.pk,
+                applicant,
+                responsible_planner_id=responsible.pk,
+            )
             return redirect("planning:import_preview", staging_id=staging_id)
 
         except DjangoValidationError as e:
@@ -958,7 +1013,10 @@ def _render_upload(request, project):
     return render(
         request,
         "planning/demand_plan_import_upload.html",
-        {"teams": Team.objects.filter(project=project, is_active=True)},
+        {
+            "teams": Team.objects.filter(project=project, is_active=True),
+            "responsible_choices": _responsible_choices(request.user),
+        },
     )
 
 
@@ -1201,6 +1259,8 @@ def import_result(request, plan_id):
     from apps.planning.models import DemandPlan
 
     plan = get_object_or_404(DemandPlan, pk=plan_id)
+    if not can_view(request.user, plan):
+        raise Http404("无权查看该需求计划")
 
     batch = getattr(plan, "import_batch", None)
     excluded_rows = []
@@ -1331,6 +1391,7 @@ def demand_filter_options_api(request):
         "drawing_id",
         "submitted_by",
         "entered_by",
+        "responsible_id",
         "status",
         "group_no",
         "material_id",
@@ -1338,24 +1399,21 @@ def demand_filter_options_api(request):
     if not column or column not in valid_columns:
         return JsonResponse({"error": "invalid column"}, status=400)
 
-    is_manager = _user_is_manager(request.user)
     project = get_current_project(request)
-    if not project and not is_manager:
+    if not project and not _sees_all_projects(request.user):
         return JsonResponse({"values": []})
 
-    is_keeper = _user_is_keeper(request.user)
-    if is_manager:
-        base_qs = DemandPlan.objects.all()
+    if _sees_all_projects(request.user):
+        base_qs = visible_queryset(request.user, DemandPlan)
     else:
-        base_qs = DemandPlan.objects.filter(project=project)
-        if is_keeper:
-            base_qs = base_qs.exclude(status=DemandPlanStatus.DRAFT)
+        base_qs = visible_queryset(request.user, DemandPlan).filter(project=project)
 
     status_filters = [v for v in request.GET.getlist("status") if v]
     team_id_filters = [v for v in request.GET.getlist("team_id") if v]
     drawing_id_filters = [v for v in request.GET.getlist("drawing_id") if v]
     submitted_by_filters = [v for v in request.GET.getlist("submitted_by") if v]
     entered_by_filters = [v for v in request.GET.getlist("entered_by") if v]
+    responsible_filters = [v for v in request.GET.getlist("responsible_id") if v]
     group_no_filters = [v for v in request.GET.getlist("group_no") if v]
     plan_no_filters = [v for v in request.GET.getlist("plan_no") if v]
     material_id_filters = [v for v in request.GET.getlist("material_id") if v]
@@ -1371,6 +1429,8 @@ def demand_filter_options_api(request):
         qs = qs.filter(submitted_by__in=submitted_by_filters)
     if entered_by_filters and column != "entered_by":
         qs = qs.filter(entered_by_id__in=entered_by_filters)
+    if responsible_filters and column != "responsible_id":
+        qs = qs.filter(responsible_planner_id__in=responsible_filters)
     if group_no_filters and column != "group_no":
         qs = qs.filter(group_system_demand_no__in=group_no_filters)
     if plan_no_filters and column != "plan_no":
@@ -1406,6 +1466,11 @@ def _extract_demand_filter_values(qs, column, project):
 
     if column == "entered_by":
         user_ids = qs.values_list("entered_by_id", flat=True).distinct()
+        users = User.objects.filter(id__in=user_ids).order_by("username")
+        return [{"value": str(u.id), "label": u.username} for u in users]
+
+    if column == "responsible_id":
+        user_ids = qs.values_list("responsible_planner_id", flat=True).distinct()
         users = User.objects.filter(id__in=user_ids).order_by("username")
         return [{"value": str(u.id), "label": u.username} for u in users]
 

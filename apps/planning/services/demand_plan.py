@@ -94,6 +94,10 @@ def submit_plan(plan: DemandPlan, user) -> None:
         plan.submit_date = timezone.now()
         plan.save(update_fields=["status", "submit_date", "updated_at"])
 
+        from apps.core.services.staff import record_operation
+
+        record_operation(plan, user, "submit")
+
 
 def cancel_plan(
     plan: DemandPlan,
@@ -159,6 +163,10 @@ def cancel_plan(
                     plan.status = DemandPlanStatus.CANCELLED
                     plan.save(update_fields=["status", "updated_at"])
 
+        from apps.core.services.staff import record_operation
+
+        record_operation(plan, user, "cancel")
+
 
 def resubmit_plan(
     new_plan: DemandPlan,
@@ -194,17 +202,26 @@ def validate_group_system_demand_no(group_system_demand_no: str, plan: DemandPla
         return cleaned
 
     normalized = cleaned.upper()
-    qs = DemandPlan.objects.filter(
-        project=plan.project,
-        status__in=[
-            DemandPlanStatus.DRAFT,
-            DemandPlanStatus.SUBMITTED,
-        ],
-    ).exclude(pk=plan.pk)
+    qs = (
+        DemandPlan.objects.filter(
+            project=plan.project,
+            status__in=[
+                DemandPlanStatus.DRAFT,
+                DemandPlanStatus.SUBMITTED,
+            ],
+        )
+        .exclude(pk=plan.pk)
+        .select_related("responsible_planner")
+    )
 
     for existing in qs:
         if existing.group_system_demand_no.strip().upper() == normalized:
-            raise DemandPlanError(f"集团系统需求编号 {cleaned} 已被需求计划 {existing.plan_no} 使用，请更换")
+            from apps.core.services.staff import user_display
+
+            raise DemandPlanError(
+                f"集团系统需求编号 {cleaned} 已被需求计划 {existing.plan_no}"
+                f"（责任计划员：{user_display(existing.responsible_planner)}）使用，请更换"
+            )
 
     return cleaned
 
@@ -217,6 +234,10 @@ def update_group_system_demand_no(plan: DemandPlan, value: str, user) -> None:
     cleaned = validate_group_system_demand_no(value, plan)
     plan.group_system_demand_no = cleaned
     plan.save(update_fields=["group_system_demand_no", "updated_at"])
+
+    from apps.core.services.staff import record_operation
+
+    record_operation(plan, user, "update_group_no")
 
 
 def update_approval_status(item: DemandPlanItem, value: str, user) -> None:
@@ -231,6 +252,10 @@ def update_approval_status(item: DemandPlanItem, value: str, user) -> None:
     item.approval_status_updated_by = user
     item.approval_status_updated_at = timezone.now()
     item.save(update_fields=["approval_status", "approval_status_updated_by", "approval_status_updated_at"])
+
+    from apps.core.services.staff import record_operation
+
+    record_operation(item.demand_plan, user, "update_approval_status")
 
 
 def update_current_submission_no(item: DemandPlanItem, value: str, user) -> None:
@@ -248,6 +273,10 @@ def update_current_submission_no(item: DemandPlanItem, value: str, user) -> None
             "current_submission_no_updated_at",
         ]
     )
+
+    from apps.core.services.staff import record_operation
+
+    record_operation(item.demand_plan, user, "update_submission_no")
 
 
 def get_valid_items(project=None):
@@ -286,6 +315,7 @@ def create_resubmission_draft(old_plan: DemandPlan, user) -> DemandPlan:
             origin_plan=old_plan,
             submitted_by=old_plan.submitted_by,
             entered_by=user,
+            responsible_planner=old_plan.responsible_planner,
             remark=old_plan.remark,
         )
         for item in old_plan.items.all():

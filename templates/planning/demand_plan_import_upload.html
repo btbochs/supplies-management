@@ -26,6 +26,28 @@
         </div>
 
         <div class="mb-3">
+            <label for="responsible_planner_id" class="form-label">
+                {% if responsible_choices.required %}责任计划员 <span class="text-danger">*</span>{% else %}代某人办理{% endif %}
+            </label>
+            <select name="responsible_planner_id" id="responsible_planner_id" class="form-select" {% if responsible_choices.required %}required{% endif %}>
+                {% if responsible_choices.required %}
+                <option value="">请选择责任计划员</option>
+                {% for u in responsible_choices.planners %}
+                <option value="{{ u.pk }}">{{ u.username }}</option>
+                {% endfor %}
+                {% else %}
+                <option value="">我自己办理</option>
+                {% for g in responsible_choices.delegations %}
+                <option value="{{ g.delegator.pk }}">代 {{ g.delegator.username }} 办理（至 {{ g.effective_end_date|date:"Y-m-d" }}）</option>
+                {% endfor %}
+                {% endif %}
+            </select>
+            {% if responsible_choices.required %}
+            <div class="form-text">信息管理员代录的单据必须选择责任计划员。</div>
+            {% endif %}
+        </div>
+
+        <div class="mb-3">
             <label for="file" class="form-label">Excel 文件 <span class="text-danger">*</span></label>
             <input type="file" name="file" id="file" class="form-control" accept=".xlsx" required>
             <div class="form-text">只接受 .xlsx 格式，文件大小不超过 5MB。</div>

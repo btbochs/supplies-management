@@ -26,6 +26,14 @@ def in_group(user, group_name: str) -> bool:
     return user.groups.filter(name=group_name).exists()
 
 
+def user_display(user) -> str:
+    """界面上显示用户名：优先姓名，没有姓名用登录名。"""
+    if user is None:
+        return ""
+    name = (user.get_full_name() or "").strip()
+    return name or user.get_username()
+
+
 def validate_planner(user) -> None:
     if not in_group(user, PLANNER):
         raise ValidationError(f"用户 {user.get_username()} 不属于{PLANNER}用户组")
