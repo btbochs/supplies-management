@@ -8,6 +8,7 @@ import pytest
 from django.test import Client
 from django.urls import reverse
 
+from apps.core.models import PlannerKeeperLink
 from apps.planning.models import CancellationReasonType, DemandPlan, DemandPlanItem, DemandPlanStatus
 from apps.planning.services.demand_plan import submit_plan
 
@@ -78,6 +79,7 @@ class TestCancelButtonVisibility:
             demand_plan=plan, line_no=1, material=material, qty=10, unit="米", need_date=date(2026, 12, 1)
         )
         submit_plan(plan, planner_user)
+        PlannerKeeperLink.objects.create(planner=planner_user, keeper=keeper_user)
 
         client = Client()
         client.force_login(keeper_user)
@@ -387,6 +389,7 @@ class TestResubmitButtonVisibility:
             demand_plan=plan, line_no=1, material=material, qty=10, unit="米", need_date=date(2026, 12, 1)
         )
         submit_plan(plan, planner_user)
+        PlannerKeeperLink.objects.create(planner=planner_user, keeper=keeper_user)
 
         client = Client()
         client.force_login(keeper_user)

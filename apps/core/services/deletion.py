@@ -30,7 +30,8 @@ DELETE_PERMISSIONS: dict[str, list[str]] = {
     "StandardReference": [PLANNER],
     "DictPressurePipeGrade": [PLANNER],
     "DemandPlan": [PLANNER, INFO_ADMIN],
-    "ProcurementPlan": [PLANNER, INFO_ADMIN],
+    # T5e：信息管理员对采购计划完全只读，删除角色表里不再出现
+    "ProcurementPlan": [PLANNER],
 }
 
 UNDELETABLE_MODELS = {
@@ -94,6 +95,9 @@ def _validate_reason(reason: str) -> None:
         raise ValueError("删除原因至少需要 2 个字")
 
 
+OWNERSHIP_CHECKED_MODELS = {"DemandPlan", "ProcurementPlan"}
+
+
 def _check_permission(obj: Model, user: User) -> None:
     if user.is_superuser:
         return
@@ -104,6 +108,12 @@ def _check_permission(obj: Model, user: User) -> None:
     user_roles = _get_user_roles(user)
     if not user_roles.intersection(allowed_roles):
         raise PermissionError(f"无权删除 {model_name}")
+    if model_name in OWNERSHIP_CHECKED_MODELS:
+        # T5e：单据删除还要过归属关（责任计划员本人、代录的信息管理员、生效代办人）
+        from apps.core.services.access import can_edit
+
+        if not can_edit(user, obj):
+            raise PermissionError("只能删除自己负责或自己录入的单据")
 
 
 def _check_undeletable(obj: Model) -> None:

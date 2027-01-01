@@ -267,7 +267,12 @@ class TestDemandPlanDetailPage:
         assert response.status_code == 200
         _assert_material_fields_in_content(response.content.decode(), material)
 
-    def test_detail_keeper_sees_material_fields(self, keeper_user, project, submitted_plan_with_material, material):
+    def test_detail_keeper_sees_material_fields(
+        self, keeper_user, planner_user, project, submitted_plan_with_material, material
+    ):
+        from apps.core.models import PlannerKeeperLink
+
+        PlannerKeeperLink.objects.create(planner=planner_user, keeper=keeper_user)
         client = Client()
         _login_with_project(client, keeper_user, project)
         response = client.get(reverse("planning:demand_plan_detail", args=[submitted_plan_with_material.pk]))

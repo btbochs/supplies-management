@@ -129,10 +129,30 @@ class TestUnsavedPlanConcurrency:
     """场景 b：并发保存时的冲突处理"""
 
     @pytest.mark.django_db
-    def test_concurrent_save_second_user_gets_error(
-        self, client, planner_user, info_admin_user, project, demand_plan_with_items_3
-    ):
-        """A 和 B 都选了同一条需求（数量3），A 先保存占用2，B 再保存占用3时应该失败"""
+    def test_concurrent_save_second_user_gets_error(self, client, planner_user, project, demand_plan_with_items_3):
+        """A 和 A 的代办人 B 都选了同一条需求（数量3），A 先保存占用2，B 再保存占用3时应该失败。
+
+        T5e 后信息管理员不能新建采购计划，第二名操作用户改为代办计划员。
+        """
+        from datetime import timedelta
+
+        from django.contrib.auth.models import Group, User
+        from django.utils import timezone
+
+        from apps.core.models import DelegationGrant, DelegationRole
+
+        planner_b = User.objects.create_user(username="planner_b_taskd", password="x", is_staff=True)
+        planner_b.groups.add(Group.objects.get(name="计划员"))
+        today = timezone.localdate()
+        DelegationGrant.objects.create(
+            delegator=planner_user,
+            delegate=planner_b,
+            role=DelegationRole.PLANNER,
+            start_date=today,
+            end_date=today + timedelta(days=1),
+            created_by=planner_user,
+        )
+
         demand_item = demand_plan_with_items_3.items.first()
         assert demand_item.qty == Decimal("3")
 
@@ -145,13 +165,16 @@ class TestUnsavedPlanConcurrency:
         response_a = client.post(reverse("procurement:plan_new"), {"selected_items": [demand_item.id]})
         staging_url_a = response_a.url
 
-        # 用户 B 也选择同一条需求
-        client.force_login(info_admin_user)
+        # 用户 B（代办人）也选择同一条需求，代 planner_user 办理
+        client.force_login(planner_b)
         session = client.session
         session["current_project_id"] = project.id
         session.save()
 
-        response_b = client.post(reverse("procurement:plan_new"), {"selected_items": [demand_item.id]})
+        response_b = client.post(
+            reverse("procurement:plan_new"),
+            {"selected_items": [demand_item.id], "responsible_planner_id": str(planner_user.pk)},
+        )
         staging_url_b = response_b.url
 
         # 用户 A 保存，占用 2
@@ -171,7 +194,7 @@ class TestUnsavedPlanConcurrency:
         assert plan_a is not None
 
         # 用户 B 尝试保存 3（超过剩余的 1）
-        client.force_login(info_admin_user)
+        client.force_login(planner_b)
         response_save_b = client.post(
             staging_url_b,
             {
@@ -190,7 +213,7 @@ class TestUnsavedPlanConcurrency:
         assert demand_item.demand_plan.plan_no in content  # 显示需求计划编号
 
         # B 的采购计划不应该被创建
-        plan_b = ProcurementPlan.objects.filter(project=project, created_by=info_admin_user).first()
+        plan_b = ProcurementPlan.objects.filter(project=project, created_by=planner_b).first()
         assert plan_b is None, "B 的采购计划不应该被创建"
 
 

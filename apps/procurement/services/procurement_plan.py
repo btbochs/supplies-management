@@ -35,18 +35,27 @@ def validate_group_system_no(group_system_no: str, plan: ProcurementPlan) -> str
         return cleaned
 
     normalized = cleaned.upper()
-    qs = ProcurementPlan.objects.filter(
-        project=plan.project,
-        status__in=[
-            ProcurementPlanStatus.DRAFT,
-            ProcurementPlanStatus.REPORTED,
-            ProcurementPlanStatus.COMPLETED,
-        ],
-    ).exclude(pk=plan.pk)
+    qs = (
+        ProcurementPlan.objects.filter(
+            project=plan.project,
+            status__in=[
+                ProcurementPlanStatus.DRAFT,
+                ProcurementPlanStatus.REPORTED,
+                ProcurementPlanStatus.COMPLETED,
+            ],
+        )
+        .exclude(pk=plan.pk)
+        .select_related("responsible_planner")
+    )
 
     for existing in qs:
         if existing.group_system_no.strip().upper() == normalized:
-            raise ProcurementPlanError(f"集团系统采购计划编号 {cleaned} 已被采购计划 {existing.plan_no} 使用，请更换")
+            from apps.core.services.staff import user_display
+
+            raise ProcurementPlanError(
+                f"集团系统采购计划编号 {cleaned} 已被采购计划 {existing.plan_no}"
+                f"（责任计划员：{user_display(existing.responsible_planner)}）使用，请更换"
+            )
 
     return cleaned
 
@@ -70,15 +79,19 @@ def get_allocated_qty_for_demand_item(
     return total or Decimal("0")
 
 
-def get_pending_demand_items(project) -> list[dict]:
+def get_pending_demand_items(project, responsible_planner=None) -> list[dict]:
     """
     返回当前项目所有待汇总的需求明细及其待汇总数量。
 
+    responsible_planner 不为空时只返回该责任计划员的需求明细（T5e 调整 A）。
     每条返回: demand_item, qty_allocated, qty_pending, team, discipline, drawing, plan
     只返回 qty_pending > 0 的明细。
     按需求计划编号从小到大排序，同一份计划内按明细序号排序。
     """
-    valid_items = get_valid_items(project=project).select_related(
+    valid_items = get_valid_items(project=project)
+    if responsible_planner is not None:
+        valid_items = valid_items.filter(demand_plan__responsible_planner=responsible_planner)
+    valid_items = valid_items.select_related(
         "demand_plan",
         "demand_plan__team",
         "demand_plan__drawing",
@@ -107,9 +120,9 @@ def get_pending_demand_items(project) -> list[dict]:
     return result
 
 
-def get_pending_plan_nos(project) -> list[str]:
+def get_pending_plan_nos(project, responsible_planner=None) -> list[str]:
     """返回当前项目中有待汇总明细的需求计划编号列表（已排序、去重）。"""
-    pending = get_pending_demand_items(project)
+    pending = get_pending_demand_items(project, responsible_planner=responsible_planner)
     seen: set[str] = set()
     nos: list[str] = []
     for row in pending:
@@ -126,15 +139,20 @@ def create_procurement_plan_from_demands(
     user: User,
     demand_item_ids: list[int],
     remark: str = "",
+    responsible_planner=None,
 ) -> ProcurementPlan:
     """
     从选定的需求明细创建采购计划草稿。
 
     按（物资、专业）分组汇总，默认全额纳入。
     班组没有专业时拒绝并指出具体班组和需求明细。
+    T5e 调整 A：只能汇总同一责任计划员的需求明细；缺省责任计划员为创建人。
     """
     if not demand_item_ids:
         raise ProcurementPlanError("请至少选择一条需求明细")
+
+    if responsible_planner is None:
+        responsible_planner = user
 
     demand_items = (
         DemandPlanItem.objects.select_for_update()
@@ -152,6 +170,10 @@ def create_procurement_plan_from_demands(
     for item in demand_items:
         if item.pk not in valid_pks:
             raise ProcurementPlanError(f"需求明细 {item} 不是有效明细（所属计划已作废或本条已被作废）")
+        if item.demand_plan.responsible_planner_id != responsible_planner.pk:
+            raise ProcurementPlanError(
+                f"需求计划 {item.demand_plan.plan_no} 的责任计划员不是本采购计划的责任计划员，不能汇总（只能选同一责任计划员的需求明细）"
+            )
 
     team_discipline_map: dict[int, str] = {}
     teams_without_discipline = []
@@ -200,8 +222,12 @@ def create_procurement_plan_from_demands(
                 )
         unit_check[material_id] = unit
 
-    plan = ProcurementPlan(project=project, created_by=user, remark=remark)
+    plan = ProcurementPlan(project=project, created_by=user, responsible_planner=responsible_planner, remark=remark)
     plan.save()
+
+    from apps.core.services.staff import record_operation
+
+    record_operation(plan, user, "create")
 
     line_no = 1
     for (material_id, discipline), entries in groups.items():
@@ -317,6 +343,11 @@ def save_plan_allocations(
             if demand_item.material_id != material.pk:
                 raise ProcurementPlanError(f"第 {line_no_0 + 1} 行来源物资与明细物资不一致")
 
+            if demand_item.demand_plan.responsible_planner_id != plan.responsible_planner_id:
+                raise ProcurementPlanError(
+                    f"第 {line_no_0 + 1} 行来源需求计划 {demand_item.demand_plan.plan_no} 的责任计划员与本草稿不一致，不能纳入"
+                )
+
             team = demand_item.demand_plan.team
             if team.discipline != discipline:
                 raise ProcurementPlanError(f"第 {line_no_0 + 1} 行来源专业与明细专业不一致")
@@ -336,6 +367,10 @@ def save_plan_allocations(
             )
 
     plan.save()
+
+    from apps.core.services.staff import record_operation
+
+    record_operation(plan, user, "edit")
     return plan
 
 
@@ -363,16 +398,25 @@ def mark_reported(plan: ProcurementPlan, group_system_no: str = "", user: User |
         plan.group_system_no_updated_by = user
         plan.group_system_no_updated_at = timezone.now()
     plan.save()
+
+    if user:
+        from apps.core.services.staff import record_operation
+
+        record_operation(plan, user, "report")
     return plan
 
 
 @transaction.atomic
-def mark_completed(plan: ProcurementPlan) -> ProcurementPlan:
+def mark_completed(plan: ProcurementPlan, user: User | None = None) -> ProcurementPlan:
     """标记已完成采购。"""
     if plan.status != ProcurementPlanStatus.REPORTED:
         raise ProcurementPlanError("只有已上报状态的采购计划可以标记为已完成")
     plan.status = ProcurementPlanStatus.COMPLETED
     plan.save()
+    if user:
+        from apps.core.services.staff import record_operation
+
+        record_operation(plan, user, "complete")
     return plan
 
 
@@ -398,6 +442,10 @@ def void_plan(plan: ProcurementPlan, reason: str, user: User) -> ProcurementPlan
     plan.voided_by = user
     plan.voided_at = timezone.now()
     plan.save()
+
+    from apps.core.services.staff import record_operation
+
+    record_operation(plan, user, "void")
     return plan
 
 
@@ -414,6 +462,10 @@ def update_group_system_no(plan: ProcurementPlan, group_system_no: str, user: Us
     else:
         raise ProcurementPlanError("已作废的采购计划不能修改任何字段")
     plan.save()
+
+    from apps.core.services.staff import record_operation
+
+    record_operation(plan, user, "update_group_no")
     return plan
 
 
@@ -505,7 +557,9 @@ def _get_procurement_staging_dir():
     )
 
 
-def save_procurement_staging(user, project, demand_item_ids: list[int]) -> str:
+def save_procurement_staging(
+    user, project, demand_item_ids: list[int], responsible_planner_id: int | None = None
+) -> str:
     """
     保存采购计划临时数据（绑定用户和项目，24 小时过期，重新选择覆盖旧的）。
 
@@ -532,6 +586,7 @@ def save_procurement_staging(user, project, demand_item_ids: list[int]) -> str:
         "user_id": user.pk,
         "project_id": project.pk,
         "demand_item_ids": demand_item_ids,
+        "responsible_planner_id": responsible_planner_id,
         "created_at": timezone.now().isoformat(),
     }
 

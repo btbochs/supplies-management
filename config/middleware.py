@@ -12,9 +12,9 @@ EXEMPT_PATHS = {"/admin/", "/core/", "/planning/project/select/", "/planning/api
 
 
 def _is_department_manager(user) -> bool:
-    from apps.core.services.roles import DEPARTMENT_MANAGER
+    from apps.core.services.access import is_department_manager
 
-    return user.groups.filter(name=DEPARTMENT_MANAGER).exists()
+    return is_department_manager(user)
 
 
 class CurrentProjectMiddleware:

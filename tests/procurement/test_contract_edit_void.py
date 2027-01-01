@@ -250,10 +250,22 @@ class TestContractEditView:
         resp = client.get(f"/procurement/contract/{contract.pk}/edit/")
         assert resp.status_code == 200
 
-    def test_info_admin_can_access_edit_page(
+    def test_info_admin_cannot_edit_other_entry(
         self, client, info_admin_user, project, supplier, planner_user, reported_plan_item
     ):
+        """T5e：信息管理员只能修改自己录入的合同。"""
         contract = build_contract(project, planner_user, supplier, reported_plan_item)
+        _setup_session(client, info_admin_user, project)
+        resp = client.get(f"/procurement/contract/{contract.pk}/edit/")
+        assert resp.status_code == 403
+
+    def test_info_admin_can_edit_own_entry(
+        self, client, info_admin_user, project, supplier, planner_user, reported_plan_item
+    ):
+        """T5e：信息管理员代录（责任计划员=计划员）的合同可以修改。"""
+        contract = build_contract(
+            project, info_admin_user, supplier, reported_plan_item, responsible_planner=planner_user
+        )
         _setup_session(client, info_admin_user, project)
         resp = client.get(f"/procurement/contract/{contract.pk}/edit/")
         assert resp.status_code == 200
@@ -454,7 +466,10 @@ class TestContractPermissions:
     def test_keeper_sees_detail_readonly(
         self, client, keeper_user, project, supplier, planner_user, reported_plan_item
     ):
+        from apps.core.models import PlannerKeeperLink
+
         contract = build_contract(project, planner_user, supplier, reported_plan_item)
+        PlannerKeeperLink.objects.create(planner=planner_user, keeper=keeper_user)
         _setup_session(client, keeper_user, project)
         resp = client.get(f"/procurement/contract/{contract.pk}/")
         assert resp.status_code == 200

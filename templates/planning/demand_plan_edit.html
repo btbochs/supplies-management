@@ -1,5 +1,5 @@
 {% extends "core/base.html" %}
-{% load static static_tags %}
+{% load static static_tags drawing_tags %}
 {% load attachment_tags %}
 {% load material_tags %}
 
@@ -273,7 +273,7 @@
             <select name="drawing_id" class="form-control">
                 <option value="">请选择（不选则为无图号）</option>
                 {% for d in drawings %}
-                <option value="{{ d.pk }}" {% if post_data.drawing_id == d.pk|stringformat:"s" %}selected{% elif not is_new and plan.drawing_id == d.pk %}selected{% endif %}>{{ d.drawing_no }} - {{ d.purpose }}</option>
+                <option value="{{ d.pk }}" {% if post_data.drawing_id == d.pk|stringformat:"s" %}selected{% elif not is_new and plan.drawing_id == d.pk %}selected{% endif %}>{{ d|drawing_display }}</option>
                 {% endfor %}
             </select>
         </div>
@@ -290,9 +290,37 @@
                    value="{% if post_data.submitted_by %}{{ post_data.submitted_by }}{% elif not is_new %}{{ plan.submitted_by }}{% endif %}">
         </div>
         <div class="form-group">
-            <label>录入人</label>
+            <label>实际操作人</label>
             <div class="form-control-plaintext">{{ user.username }}</div>
         </div>
+        {% if is_new %}
+        <div class="form-group">
+            <label>
+                {% if responsible_choices.required %}责任计划员 <span style="color: var(--color-danger);">*</span>{% else %}代某人办理{% endif %}
+            </label>
+            <select name="responsible_planner_id" class="form-control" {% if responsible_choices.required %}required{% endif %}>
+                {% if responsible_choices.required %}
+                <option value="">请选择责任计划员</option>
+                {% for u in responsible_choices.planners %}
+                <option value="{{ u.pk }}" {% if post_data.responsible_planner_id == u.pk|stringformat:"s" %}selected{% endif %}>{{ u.username }}</option>
+                {% endfor %}
+                {% else %}
+                <option value="">我自己办理</option>
+                {% for g in responsible_choices.delegations %}
+                <option value="{{ g.delegator.pk }}" {% if post_data.responsible_planner_id == g.delegator.pk|stringformat:"s" %}selected{% endif %}>代 {{ g.delegator.username }} 办理（至 {{ g.effective_end_date|date:"Y-m-d" }}）</option>
+                {% endfor %}
+                {% endif %}
+            </select>
+            {% if not responsible_choices.required and responsible_choices.delegations %}
+            <small style="color: var(--color-text-muted);">代办期间新建的单据仍归被代办人负责</small>
+            {% endif %}
+        </div>
+        {% else %}
+        <div class="form-group">
+            <label>责任计划员</label>
+            <div class="form-control-plaintext">{{ plan.responsible_planner.username }}</div>
+        </div>
+        {% endif %}
         <div class="form-group">
             <label>状态</label>
             <div class="form-control-plaintext">

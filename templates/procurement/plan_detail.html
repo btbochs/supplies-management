@@ -1,5 +1,5 @@
 {% extends "core/base.html" %}
-{% load static static_tags %}
+{% load static static_tags drawing_tags %}
 {% load attachment_tags %}
 
 {% block title %}采购计划详情 - {{ plan.plan_no }}{% endblock %}
@@ -148,8 +148,14 @@
         <tr>
             <td style="font-weight: 600; padding: 4px 8px;">集团系统编号</td>
             <td style="padding: 4px 8px;">{{ plan.group_system_no|default:"—" }}</td>
-            <td style="font-weight: 600; padding: 4px 8px;">创建人</td>
+            <td style="font-weight: 600; padding: 4px 8px;">责任计划员</td>
+            <td style="padding: 4px 8px;">{{ plan.responsible_planner.username }}</td>
+        </tr>
+        <tr>
+            <td style="font-weight: 600; padding: 4px 8px;">实际操作人</td>
             <td style="padding: 4px 8px;">{{ plan.created_by.username }}</td>
+            <td style="font-weight: 600; padding: 4px 8px;"></td>
+            <td style="padding: 4px 8px;"></td>
         </tr>
         <tr>
             <td style="font-weight: 600; padding: 4px 8px;">创建日期</td>
@@ -258,7 +264,7 @@
                             <td style="text-align: center; color: var(--color-text-muted);">└</td>
                             <td>{{ link.demand_plan_item.demand_plan.plan_no }}</td>
                             <td>{{ link.demand_plan_item.demand_plan.team.team_name }}</td>
-                            <td>{{ link.demand_plan_item.demand_plan.drawing.drawing_no|default:"无图号" }}</td>
+                            <td>{{ link.demand_plan_item.demand_plan|plan_drawing_display }}</td>
                             <td>{% if link.demand_plan_item.demand_plan.drawing %}{{ link.demand_plan_item.demand_plan.drawing.purpose|default:"—" }}{% else %}{{ link.demand_plan_item.demand_plan.usage_location|default:"—" }}{% endif %}</td>
                             <td>{{ link.demand_plan_item.demand_plan.submitted_by }}</td>
                             <td>{{ link.demand_plan_item.need_date|date:"Y-m-d" }}</td>

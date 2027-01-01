@@ -72,12 +72,17 @@ class TestDeletePermission:
         att.refresh_from_db()
         assert att.is_deleted is True
 
-    def test_info_admin_delete_others(self, t10_planner, t10_info_admin, t10_demand_plan, attachment_root, pdf_content):
+    def test_info_admin_cannot_delete_others(
+        self, t10_planner, t10_info_admin, t10_demand_plan, attachment_root, pdf_content
+    ):
+        """T5e：原"信息管理员可删除他人附件"取消，只能删自己上传的。"""
         att = _create_attachment(t10_demand_plan, t10_planner, pdf_content)
         client = Client()
         _login_and_set_project(client, t10_info_admin, t10_demand_plan.project)
         response = client.post(_delete_url(att.pk), {"reason": "测试删除"})
-        assert response.status_code == 200
+        assert response.status_code == 403
+        att.refresh_from_db()
+        assert att.is_deleted is False
 
     def test_keeper_delete_own_on_test_object(self, t10_keeper, registered_test_model, attachment_root, pdf_content):
         att = _create_attachment(registered_test_model, t10_keeper, pdf_content)

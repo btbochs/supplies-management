@@ -22,14 +22,34 @@ class TestDemandPlanEditView:
         response = client.get(reverse("planning:demand_plan_edit", args=[draft_plan.pk]))
         assert response.status_code == 200
 
-    def test_edit_page_accessible_by_info_admin(self, info_admin_user, project, draft_plan):
-        """信息管理员可以访问编辑页。"""
+    def test_edit_page_denied_for_other_info_admin(self, info_admin_user, project, draft_plan):
+        """T5e：信息管理员只能编辑自己录入的需求计划，他人录入的被拒绝。"""
         client = Client()
         client.force_login(info_admin_user)
         session = client.session
         session["current_project_id"] = project.id
         session.save()
         response = client.get(reverse("planning:demand_plan_edit", args=[draft_plan.pk]))
+        assert response.status_code == 403
+
+    def test_edit_page_accessible_for_own_entry_info_admin(self, info_admin_user, planner_user, project, team, drawing):
+        """T5e：信息管理员可以编辑自己代录（责任计划员=计划员）的草稿。"""
+        from apps.planning.models import DemandPlan
+
+        plan = DemandPlan.objects.create(
+            project=project,
+            team=team,
+            drawing=drawing,
+            submitted_by="王五",
+            entered_by=info_admin_user,
+            responsible_planner=planner_user,
+        )
+        client = Client()
+        client.force_login(info_admin_user)
+        session = client.session
+        session["current_project_id"] = project.id
+        session.save()
+        response = client.get(reverse("planning:demand_plan_edit", args=[plan.pk]))
         assert response.status_code == 200
 
     def test_edit_page_denied_for_keeper(self, keeper_user, project, draft_plan):
@@ -64,7 +84,8 @@ class TestDemandPlanEditView:
         assert "申报班组" in content
         assert "图号" in content
         assert "申报人" in content
-        assert "录入人" in content
+        assert "实际操作人" in content
+        assert "责任计划员" in content
         assert "状态" in content
 
     def test_edit_page_shows_items(self, planner_user, project, draft_plan, material):

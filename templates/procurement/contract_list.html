@@ -55,18 +55,21 @@
 <div class="action-bar">
     <h2 style="margin: 0; font-size: var(--font-size-xl);">采购合同</h2>
     <div class="action-bar-spacer"></div>
-    {% if can_edit %}
+    {% if can_create %}
     <a href="{% url 'procurement:contract_new' %}" class="btn btn-primary">新建合同</a>
     {% endif %}
 </div>
 
-{% if filters.system_nos or filters.contract_nos or filters.suppliers or filters.sources or filters.contract_types or filters.pricing_methods or filters.group_nos or filters.materials or filters.statuses or filters.sign_date_from or filters.sign_date_to or filters.created_date_from or filters.created_date_to %}
+{% if filters.system_nos or filters.contract_nos or filters.suppliers or filters.sources or filters.contract_types or filters.pricing_methods or filters.group_nos or filters.materials or filters.statuses or filters.responsibles or filters.sign_date_from or filters.sign_date_to or filters.created_date_from or filters.created_date_to %}
 <div class="active-filters">
     {% for sn in filters.system_nos %}
     <span class="active-filter-tag">系统编号: {{ sn }} <span class="remove" onclick="removeFilter('system_no')">×</span></span>
     {% endfor %}
     {% for cn in active_contract_nos %}
     <span class="active-filter-tag">合同号: {{ cn.label }} <span class="remove" onclick="removeFilter('contract_no')">×</span></span>
+    {% endfor %}
+    {% for r in filters.responsibles %}
+    <span class="active-filter-tag">责任计划员: {% for u in options.responsibles %}{% if u.id|stringformat:"s" == r %}{{ u.username }}{% endif %}{% endfor %} <span class="remove" onclick="removeFilter('responsible')">×</span></span>
     {% endfor %}
     {% for s in filters.suppliers %}
     <span class="active-filter-tag">供方: {% for sup in options.suppliers %}{% if sup.id|stringformat:"s" == s %}{{ sup.supplier_name }}{% endif %}{% endfor %} <span class="remove" onclick="removeFilter('supplier')">×</span></span>
@@ -320,6 +323,28 @@
                 </div>
             </th>
             <th>
+                责任计划员
+                <span class="filter-icon" data-field="responsible">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+                </span>
+                <div class="filter-panel" data-filter-panel="responsible">
+                    <h4>筛选责任计划员</h4>
+                    <input type="text" class="filter-search" placeholder="搜索..." oninput="ColumnFilter.filterCheckboxOptions(this)">
+                    <div class="filter-checkbox-list">
+                        {% for u in options.responsibles %}
+                        <div class="filter-option">
+                            <input type="checkbox" name="responsible" value="{{ u.id }}" id="fp_resp_{{ forloop.counter }}" {% if u.id|stringformat:"s" in filters.responsibles %}checked{% endif %}>
+                            <label for="fp_resp_{{ forloop.counter }}">{{ u.username }}</label>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <div class="filter-panel-buttons">
+                        <button class="filter-clear" type="button">清除</button>
+                        <button class="filter-apply" type="button">应用</button>
+                    </div>
+                </div>
+            </th>
+            <th>
                 录入日期
                 <span class="filter-icon" data-field="created_date_range">
                     <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
@@ -372,6 +397,7 @@
             <td>{{ contract.group_system_purchase_no|default:"—" }}</td>
             <td class="summary-cell" title="{% for item in contract.items.all %}{{ item.material|material_display }}{% if not forloop.last %}；{% endif %}{% endfor %}">{% if contract.items.all %}{% for item in contract.items.all %}{{ item.material|material_display }}{% if not forloop.last %}；{% endif %}{% endfor %}{% else %}—{% endif %}</td>
             <td>{{ contract.sign_date|date:"Y-m-d"|default:"—" }}</td>
+            <td>{{ contract.responsible_planner.username }}</td>
             <td>{{ contract.created_at|date:"Y-m-d" }}</td>
             <td>
                 {% if contract.status == "voided" %}
@@ -383,7 +409,7 @@
         </tr>
         {% empty %}
         <tr>
-            <td colspan="12" style="text-align: center; color: var(--color-text-muted); padding: 40px;">
+            <td colspan="13" style="text-align: center; color: var(--color-text-muted); padding: 40px;">
                 暂无合同记录
             </td>
         </tr>

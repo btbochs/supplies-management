@@ -26,9 +26,19 @@ from apps.core.services.import_supplier import (
 )
 
 
+def _has_planner_or_info(user) -> bool:
+    from apps.core.services.access import has_any_role
+    from apps.core.services.roles import INFO_ADMIN, PLANNER
+
+    return has_any_role(user, PLANNER, INFO_ADMIN)
+
+
 class PlannerRequiredMixin(UserPassesTestMixin):
     def test_func(self):
-        return self.request.user.is_superuser or self.request.user.groups.filter(name="计划员").exists()
+        from apps.core.services.access import has_any_role
+        from apps.core.services.roles import PLANNER
+
+        return has_any_role(self.request.user, PLANNER)
 
     def handle_no_permission(self):
         return render(self.request, "core/permission_denied.html", {"required_role": "计划员"})
@@ -147,10 +157,7 @@ def _compute_stats(result: dict) -> dict:
 
 class SupplierImportAllowedMixin(UserPassesTestMixin):
     def test_func(self):
-        return (
-            self.request.user.is_superuser
-            or self.request.user.groups.filter(name__in=["计划员", "信息管理员"]).exists()
-        )
+        return self.request.user.is_superuser or _has_planner_or_info(self.request.user)
 
     def handle_no_permission(self):
         from django.shortcuts import render

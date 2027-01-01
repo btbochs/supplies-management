@@ -809,6 +809,7 @@ def save_staging(
     project: Project,
     team_id: int,
     applicant: str,
+    responsible_planner_id: int | None = None,
 ) -> str:
     staging_id = str(uuid.uuid4())
     staging_dir = _get_staging_dir() / str(user.pk) / staging_id
@@ -827,6 +828,7 @@ def save_staging(
         "project_id": project.pk,
         "team_id": team_id,
         "applicant": applicant,
+        "responsible_planner_id": responsible_planner_id,
         "parse_result": parse_result,
     }
     json_path = staging_dir / "data.json"
@@ -969,6 +971,7 @@ def confirm_import(
     file_sha256 = staging_data["file_sha256"]
     team_id = staging_data["team_id"]
     applicant = staging_data["applicant"]
+    responsible_planner_id = staging_data.get("responsible_planner_id")
 
     if not parse_result.get("drawing_check", {}).get("ok", False):
         raise ValidationError("文件图号检查未通过，请重新上传")
@@ -1226,6 +1229,16 @@ def confirm_import(
             },
         )
 
+        if responsible_planner_id:
+            from django.contrib.auth.models import User
+
+            try:
+                responsible_planner = User.objects.get(pk=responsible_planner_id)
+            except User.DoesNotExist:
+                raise ValidationError("责任计划员不存在，请重新上传导入") from None
+        else:
+            responsible_planner = None
+
         plan = DemandPlan.objects.create(
             project=project,
             team=team,
@@ -1233,7 +1246,12 @@ def confirm_import(
             usage_location=usage_location,
             submitted_by=applicant,
             entered_by=user,
+            **({"responsible_planner": responsible_planner} if responsible_planner else {}),
         )
+
+        from apps.core.services.staff import record_operation
+
+        record_operation(plan, user, "import")
 
         batch.demand_plan = plan
         batch.save(update_fields=["demand_plan"])

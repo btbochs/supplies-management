@@ -1,6 +1,7 @@
 {% extends "core/base.html" %}
 {% load static static_tags %}
 {% load material_tags %}
+{% load drawing_tags %}
 
 {% block title %}需求计划{% endblock %}
 
@@ -52,7 +53,7 @@
     {% endif %}
 </div>
 
-{% if status_filters or team_id_filters or drawing_id_filters or submitted_by_filters or entered_by_filters or group_no_filters or plan_no_filters or material_id_filters or submit_date_filter or submit_month_filter %}
+{% if status_filters or team_id_filters or drawing_id_filters or submitted_by_filters or entered_by_filters or responsible_filters or group_no_filters or plan_no_filters or material_id_filters or submit_date_filter or submit_month_filter %}
 <div class="active-filters">
     {% for sf in status_filters %}
     <span class="active-filter-tag">
@@ -68,7 +69,7 @@
     {% endfor %}
     {% for df in drawing_id_filters %}
     <span class="active-filter-tag">
-        图号: {% for drawing in drawings %}{% if drawing.id|stringformat:"s" == df %}{{ drawing.drawing_no }}{% endif %}{% endfor %}
+        图号: {% for drawing in drawings %}{% if drawing.value == df %}{{ drawing.label }}{% endif %}{% endfor %}
         <span class="remove" onclick="removeFilter('drawing_id')">×</span>
     </span>
     {% endfor %}
@@ -80,8 +81,14 @@
     {% endfor %}
     {% for ebf in entered_by_filters %}
     <span class="active-filter-tag">
-        录入人: {% for user in entered_by_list %}{% if user.id|stringformat:"s" == ebf %}{{ user.username }}{% endif %}{% endfor %}
+        实际操作人: {% for user in entered_by_list %}{% if user.id|stringformat:"s" == ebf %}{{ user.username }}{% endif %}{% endfor %}
         <span class="remove" onclick="removeFilter('entered_by')">×</span>
+    </span>
+    {% endfor %}
+    {% for rf in responsible_filters %}
+    <span class="active-filter-tag">
+        责任计划员: {% for user in responsible_planner_list %}{% if user.id|stringformat:"s" == rf %}{{ user.username }}{% endif %}{% endfor %}
+        <span class="remove" onclick="removeFilter('responsible_id')">×</span>
     </span>
     {% endfor %}
     {% for gnf in group_no_filters %}
@@ -188,8 +195,8 @@
                     <div class="filter-checkbox-list">
                         {% for drawing in drawings %}
                         <div class="filter-option">
-                            <input type="checkbox" name="drawing_id" value="{{ drawing.id }}" id="fp_drawing_{{ forloop.counter }}" {% if drawing.id|stringformat:"s" in drawing_id_filters %}checked{% endif %}>
-                            <label for="fp_drawing_{{ forloop.counter }}">{{ drawing.drawing_no }}</label>
+                            <input type="checkbox" name="drawing_id" value="{{ drawing.value }}" id="fp_drawing_{{ forloop.counter }}" {% if drawing.value in drawing_id_filters %}checked{% endif %}>
+                            <label for="fp_drawing_{{ forloop.counter }}">{{ drawing.label }}</label>
                         </div>
                         {% endfor %}
                     </div>
@@ -226,12 +233,12 @@
                 </div>
             </th>
             <th>
-                录入人
+                实际操作人
                 <span class="filter-icon" data-field="entered_by">
                     <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
                 </span>
                 <div class="filter-panel" data-filter-panel="entered_by">
-                    <h4>筛选录入人</h4>
+                    <h4>筛选实际操作人</h4>
                     <input type="text" class="filter-search" placeholder="搜索..." oninput="ColumnFilter.filterCheckboxOptions(this)">
                     <div class="filter-panel-actions">
                         <button type="button" onclick="ColumnFilter.selectAllCheckboxes(this.closest('.filter-panel'))">全选</button>
@@ -242,6 +249,32 @@
                         <div class="filter-option">
                             <input type="checkbox" name="entered_by" value="{{ user.id }}" id="fp_eb_{{ forloop.counter }}" {% if user.id|stringformat:"s" in entered_by_filters %}checked{% endif %}>
                             <label for="fp_eb_{{ forloop.counter }}">{{ user.username }}</label>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <div class="filter-panel-buttons">
+                        <button class="filter-clear" type="button">清除</button>
+                        <button class="filter-apply" type="button">应用</button>
+                    </div>
+                </div>
+            </th>
+            <th>
+                责任计划员
+                <span class="filter-icon" data-field="responsible_id">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+                </span>
+                <div class="filter-panel" data-filter-panel="responsible_id">
+                    <h4>筛选责任计划员</h4>
+                    <input type="text" class="filter-search" placeholder="搜索..." oninput="ColumnFilter.filterCheckboxOptions(this)">
+                    <div class="filter-panel-actions">
+                        <button type="button" onclick="ColumnFilter.selectAllCheckboxes(this.closest('.filter-panel'))">全选</button>
+                        <button type="button" onclick="ColumnFilter.clearAllCheckboxes(this.closest('.filter-panel'))">清空</button>
+                    </div>
+                    <div class="filter-checkbox-list">
+                        {% for user in responsible_planner_list %}
+                        <div class="filter-option">
+                            <input type="checkbox" name="responsible_id" value="{{ user.id }}" id="fp_rp_{{ forloop.counter }}" {% if user.id|stringformat:"s" in responsible_filters %}checked{% endif %}>
+                            <label for="fp_rp_{{ forloop.counter }}">{{ user.username }}</label>
                         </div>
                         {% endfor %}
                     </div>
@@ -365,9 +398,10 @@
                 {% endif %}
             </td>
             <td>{{ plan.team.team_name }}</td>
-            <td>{{ plan.drawing.drawing_no }} - {{ plan.drawing.purpose }}</td>
+            <td>{{ plan|plan_drawing_display }}</td>
             <td>{{ plan.submitted_by }}</td>
             <td>{{ plan.entered_by.username }}</td>
+            <td>{{ plan.responsible_planner.username }}</td>
             <td>
                 <span class="status-badge status-badge-{{ plan.status }}">
                     {{ plan.get_status_display }}
@@ -389,7 +423,7 @@
         </tr>
         {% empty %}
         <tr>
-            <td colspan="10" style="text-align: center; color: var(--color-text-muted); padding: 40px;">
+            <td colspan="11" style="text-align: center; color: var(--color-text-muted); padding: 40px;">
                 暂无需求计划
             </td>
         </tr>

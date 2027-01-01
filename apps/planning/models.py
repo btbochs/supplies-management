@@ -71,8 +71,14 @@ class DemandPlan(models.Model):
     entered_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
-        verbose_name="录入人",
+        verbose_name="实际操作人",
         related_name="entered_demand_plans",
+    )
+    responsible_planner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        verbose_name="责任计划员",
+        related_name="responsible_demand_plans",
     )
     submit_date = models.DateTimeField("提交时间", null=True, blank=True)
     status = models.CharField(
@@ -108,6 +114,8 @@ class DemandPlan(models.Model):
                 self._check_locked_fields(old)
         if self.pk is None and not self.plan_no:
             self.plan_no = _next_plan_no()
+        if self.pk is None and self.responsible_planner_id is None and self.entered_by_id is not None:
+            self.responsible_planner_id = self.entered_by_id
         super().save(*args, **kwargs)
 
     def _check_locked_fields(self, old: DemandPlan) -> None:

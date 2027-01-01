@@ -68,12 +68,44 @@ class TestUploadPermission:
         assert len(body["saved"]) == 1
         assert len(body["errors"]) == 0
 
-    def test_info_admin_upload_success(self, t10_info_admin, t10_demand_plan, attachment_root, pdf_content):
+    def test_info_admin_upload_to_others_plan_rejected(
+        self, t10_info_admin, t10_demand_plan, attachment_root, pdf_content
+    ):
+        """T5e：信息管理员只能改自己录入的单据，他人单据的附件不能上传。"""
         client = Client()
         _login_and_set_project(client, t10_info_admin, t10_demand_plan.project)
         ct = ContentType.objects.get_for_model(t10_demand_plan)
         f = _make_file("test.pdf", pdf_content, "application/pdf")
         response = _post_upload(client, ct, t10_demand_plan, AttachmentType.OTHER, f)
+        assert response.status_code == 403
+
+    def test_info_admin_upload_to_own_entry_success(
+        self,
+        t10_info_admin,
+        t10_planner,
+        t10_project,
+        t10_team,
+        t10_drawing,
+        t10_material,
+        attachment_root,
+        pdf_content,
+    ):
+        """T5e：信息管理员代录（责任计划员=计划员）的单据可以上传附件。"""
+        from apps.planning.models import DemandPlan
+
+        plan = DemandPlan.objects.create(
+            project=t10_project,
+            team=t10_team,
+            drawing=t10_drawing,
+            submitted_by="王五",
+            entered_by=t10_info_admin,
+            responsible_planner=t10_planner,
+        )
+        client = Client()
+        _login_and_set_project(client, t10_info_admin, t10_project)
+        ct = ContentType.objects.get_for_model(plan)
+        f = _make_file("test.pdf", pdf_content, "application/pdf")
+        response = _post_upload(client, ct, plan, AttachmentType.OTHER, f)
         assert response.status_code == 200
         body = response.json()
         assert len(body["saved"]) == 1

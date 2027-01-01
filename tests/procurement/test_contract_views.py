@@ -171,7 +171,10 @@ class TestContractDetailView:
         assert resp.status_code == 200
         assert contract.system_no in resp.content.decode()
 
-    def test_keeper_can_view(self, client, keeper_user, project, contract):
+    def test_keeper_can_view(self, client, keeper_user, planner_user, project, contract):
+        from apps.core.models import PlannerKeeperLink
+
+        PlannerKeeperLink.objects.create(planner=planner_user, keeper=keeper_user)
         client.force_login(keeper_user)
         session = client.session
         session["current_project_id"] = project.pk

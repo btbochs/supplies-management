@@ -39,7 +39,8 @@
     <div><b>合同金额：</b>{% if contract.contract_amount %}{{ contract.contract_amount }}{% else %}-{% endif %}</div>
     <div><b>签订日期：</b>{{ contract.sign_date|default:"-" }}</div>
     <div><b>付款方式：</b>{{ contract.payment_method|default:"-" }}</div>
-    <div><b>录入人：</b>{{ contract.created_by.username }}</div>
+    <div><b>责任计划员：</b>{{ contract.responsible_planner.username }}</div>
+    <div><b>实际操作人：</b>{{ contract.created_by.username }}</div>
     <div><b>录入日期：</b>{{ contract.created_at|date:"Y-m-d H:i" }}</div>
     <div><b>集团编号：</b>{{ contract.group_system_purchase_no|default:"-" }}</div>
     {% if contract.entrust_info %}<div style="grid-column:span 4;"><b>委托说明：</b>{{ contract.entrust_info }}</div>{% endif %}

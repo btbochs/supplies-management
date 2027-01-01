@@ -17,10 +17,31 @@
 <div class="error-box">{{ error }}</div>
 {% endif %}
 
+<div style="margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
+  <label for="responsibleSelect" style="font-weight: 600;">
+    {% if responsible_choices.required %}责任计划员 *{% else %}代某人办理{% endif %}
+  </label>
+  <select id="responsibleSelect" onchange="window.location.href='?responsible_id=' + encodeURIComponent(this.value)">
+    {% if responsible_choices.required %}
+    <option value="">请选择责任计划员</option>
+    {% for u in responsible_choices.planners %}
+    <option value="{{ u.pk }}" {% if current_responsible and current_responsible.pk == u.pk %}selected{% endif %}>{{ u.username }}</option>
+    {% endfor %}
+    {% else %}
+    <option value="">我自己（{{ user.username }}）</option>
+    {% for g in responsible_choices.delegations %}
+    <option value="{{ g.delegator.pk }}" {% if current_responsible and current_responsible.pk == g.delegator.pk %}selected{% endif %}>代 {{ g.delegator.username }} 办理（至 {{ g.effective_end_date|date:"Y-m-d" }}）</option>
+    {% endfor %}
+    {% endif %}
+  </select>
+  <small style="color: var(--color-text-muted);">只列出该责任计划员的采购计划；信息管理员代录必须先选择责任计划员</small>
+</div>
+
 <form method="post" action="{% url 'procurement:contract_new' %}" id="contractForm">
   {% csrf_token %}
   <input type="hidden" name="items_json" id="itemsJson" value="[]">
   <input type="hidden" name="confirmed" id="confirmedField" value="0">
+  <input type="hidden" name="responsible_planner_id" value="{% if current_responsible and responsible_choices.required %}{{ current_responsible.pk }}{% elif current_responsible %}{{ current_responsible.pk }}{% endif %}">
 
   <div class="contract-form">
     <div class="form-section">

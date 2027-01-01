@@ -56,11 +56,12 @@ class TestProcurementPlanDeletion:
         with pytest.raises(PermissionError, match="无权删除"):
             delete_with_reason(plan, keeper_user, "仓库管理员尝试删除")
 
-    def test_info_admin_can_delete(self, project, submitted_demand_plan, planner_user, info_admin_user):
+    def test_info_admin_cannot_delete(self, project, submitted_demand_plan, planner_user, info_admin_user):
+        """T5e：信息管理员对采购计划完全只读，不能删除。"""
         item = submitted_demand_plan.items.first()
         plan = create_procurement_plan_from_demands(project, planner_user, [item.pk])
-        log = delete_with_reason(plan, info_admin_user, "信息管理员删除")
-        assert log is not None
+        with pytest.raises(PermissionError):
+            delete_with_reason(plan, info_admin_user, "信息管理员删除")
 
     def test_deletion_log_snapshot(self, project, submitted_demand_plan, planner_user):
         item = submitted_demand_plan.items.first()

@@ -12,6 +12,7 @@ from apps.core.models import (
     DrawingInfo,
     MaterialMaster,
     MaterialVariety,
+    PlannerKeeperLink,
     Project,
     ProjectStatus,
     StandardReference,
@@ -169,6 +170,7 @@ class TestDemandFilterOptionsAPI:
     ):
         _create_plan(project_j, team_j1, drawing_j1, "草稿人", planner_j, material_j1, status="draft")
         _create_plan(project_j, team_j1, drawing_j1, "已提交人", planner_j, material_j1, status="submitted")
+        PlannerKeeperLink.objects.create(planner=planner_j, keeper=keeper_j)
 
         _setup_session(client, keeper_j, project_j)
         resp = client.get(API_URL + "?column=submitted_by")
@@ -245,6 +247,7 @@ class TestDemandFilterOptionsAPI:
             _create_plan(project_j, team_j1, d, f"申报人{i}", planner_j, material_j1)
 
         _setup_session(client, planner_j, project_j)
-        with django_assert_max_num_queries(8):
+        # T5e：可见范围共用函数带来少量固定查询（用户组、经手记录、代办授权），数量不随行数增长
+        with django_assert_max_num_queries(12):
             resp = client.get(API_URL + "?column=submitted_by")
         assert resp.status_code == 200

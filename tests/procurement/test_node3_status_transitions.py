@@ -49,17 +49,18 @@ class TestMarkReported:
         assert plan.status == ProcurementPlanStatus.REPORTED
         assert plan.group_system_no == "JT-001"
 
-    def test_info_admin_can_mark_reported(
+    def test_info_admin_cannot_mark_reported(
         self, client, info_admin_user, project, planner_user, submitted_demand_plan, material
     ):
+        """T5e：信息管理员对采购计划完全只读。"""
         _set_project(client, project)
         client.force_login(info_admin_user)
         plan = _create_plan_with_item(project, planner_user, material, submitted_demand_plan)
 
         response = client.post(reverse("procurement:plan_report", args=[plan.pk]), {})
-        assert response.status_code == 302
+        assert response.status_code == 403
         plan.refresh_from_db()
-        assert plan.status == ProcurementPlanStatus.REPORTED
+        assert plan.status == ProcurementPlanStatus.DRAFT
 
     def test_keeper_cannot_mark_reported(
         self, client, keeper_user, project, planner_user, submitted_demand_plan, material
@@ -84,7 +85,9 @@ class TestMarkReported:
     def test_mark_reported_validation_no_items(self, client, planner_user, project, user):
         _set_project(client, project)
         client.force_login(planner_user)
-        plan = ProcurementPlan.objects.create(project=project, created_by=user, status=ProcurementPlanStatus.DRAFT)
+        plan = ProcurementPlan.objects.create(
+            project=project, created_by=planner_user, status=ProcurementPlanStatus.DRAFT
+        )
 
         response = client.post(reverse("procurement:plan_report", args=[plan.pk]), {})
         assert response.status_code == 200
@@ -126,18 +129,19 @@ class TestMarkCompleted:
         plan.refresh_from_db()
         assert plan.status == ProcurementPlanStatus.COMPLETED
 
-    def test_info_admin_can_mark_completed(
+    def test_info_admin_cannot_mark_completed(
         self, client, info_admin_user, project, planner_user, submitted_demand_plan, material
     ):
+        """T5e：信息管理员对采购计划完全只读。"""
         _set_project(client, project)
         client.force_login(info_admin_user)
         plan = _create_plan_with_item(project, planner_user, material, submitted_demand_plan)
         mark_reported(plan, user=planner_user)
 
         response = client.post(reverse("procurement:plan_complete", args=[plan.pk]), {})
-        assert response.status_code == 302
+        assert response.status_code == 403
         plan.refresh_from_db()
-        assert plan.status == ProcurementPlanStatus.COMPLETED
+        assert plan.status == ProcurementPlanStatus.REPORTED
 
     def test_keeper_cannot_mark_completed(
         self, client, keeper_user, project, planner_user, submitted_demand_plan, material
@@ -201,16 +205,19 @@ class TestVoidPlan:
         assert plan.void_reason == "采购取消"
         assert get_allocated_qty_for_demand_item(demand_item) == Decimal("0")
 
-    def test_info_admin_can_void(self, client, info_admin_user, project, planner_user, submitted_demand_plan, material):
+    def test_info_admin_cannot_void(
+        self, client, info_admin_user, project, planner_user, submitted_demand_plan, material
+    ):
+        """T5e：信息管理员对采购计划完全只读。"""
         _set_project(client, project)
         client.force_login(info_admin_user)
         plan = _create_plan_with_item(project, planner_user, material, submitted_demand_plan)
         mark_reported(plan, user=planner_user)
 
         response = client.post(reverse("procurement:plan_void", args=[plan.pk]), {"reason": "采购取消"})
-        assert response.status_code == 302
+        assert response.status_code == 403
         plan.refresh_from_db()
-        assert plan.status == ProcurementPlanStatus.VOIDED
+        assert plan.status == ProcurementPlanStatus.REPORTED
 
     def test_keeper_cannot_void(self, client, keeper_user, project, planner_user, submitted_demand_plan, material):
         _set_project(client, project)
@@ -316,16 +323,17 @@ class TestDeleteDraft:
         assert DeletionLog.objects.filter(object_type="ProcurementPlan").exists()
         assert get_allocated_qty_for_demand_item(demand_item) == Decimal("0")
 
-    def test_info_admin_can_delete_draft(
+    def test_info_admin_cannot_delete_draft(
         self, client, info_admin_user, project, planner_user, submitted_demand_plan, material
     ):
+        """T5e：信息管理员对采购计划完全只读，不能删除。"""
         _set_project(client, project)
         client.force_login(info_admin_user)
         plan = _create_plan_with_item(project, planner_user, material, submitted_demand_plan)
 
         response = client.post(reverse("procurement:plan_delete", args=[plan.pk]), {"reason": "信息管理员删除"})
-        assert response.status_code == 302
-        assert not ProcurementPlan.objects.filter(pk=plan.pk).exists()
+        assert response.status_code == 403
+        assert ProcurementPlan.objects.filter(pk=plan.pk).exists()
 
     def test_keeper_cannot_delete_draft(
         self, client, keeper_user, project, planner_user, submitted_demand_plan, material
@@ -429,6 +437,9 @@ class TestExportExcel:
     def test_keeper_can_export_reported(
         self, client, keeper_user, project, planner_user, submitted_demand_plan, material
     ):
+        from apps.core.models import PlannerKeeperLink
+
+        PlannerKeeperLink.objects.create(planner=planner_user, keeper=keeper_user)
         _set_project(client, project)
         client.force_login(keeper_user)
         plan = _create_plan_with_item(project, planner_user, material, submitted_demand_plan)
@@ -440,6 +451,9 @@ class TestExportExcel:
     def test_keeper_cannot_export_draft(
         self, client, keeper_user, project, planner_user, submitted_demand_plan, material
     ):
+        from apps.core.models import PlannerKeeperLink
+
+        PlannerKeeperLink.objects.create(planner=planner_user, keeper=keeper_user)
         _set_project(client, project)
         client.force_login(keeper_user)
         plan = _create_plan_with_item(project, planner_user, material, submitted_demand_plan)

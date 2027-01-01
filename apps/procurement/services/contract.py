@@ -108,14 +108,19 @@ def _validate_contract_no(contract_no, project, exclude_pk=None):
     qs = ProcurementContract.objects.filter(
         project=project,
         status=ContractStatus.ACTIVE,
-    )
+    ).select_related("responsible_planner")
     if exclude_pk is not None:
         qs = qs.exclude(pk=exclude_pk)
     normalized = cleaned.upper()
     for existing in qs:
         existing_no = (existing.contract_no or "").strip().upper()
         if existing_no == normalized:
-            raise ContractError(f"合同号 {cleaned} 已被合同 {existing.system_no} 使用，请更换")
+            from apps.core.services.staff import user_display
+
+            raise ContractError(
+                f"合同号 {cleaned} 已被合同 {existing.system_no}"
+                f"（责任计划员：{user_display(existing.responsible_planner)}）使用，请更换"
+            )
     return cleaned
 
 
@@ -181,9 +186,13 @@ def create_contract(
     group_system_purchase_no=None,
     remark="",
     confirmed=False,
+    responsible_planner=None,
 ) -> ProcurementContract:
     if not items_data:
         raise ContractError("合同至少需要一条明细")
+
+    if responsible_planner is None:
+        responsible_planner = user
 
     if pricing_method == PricingMethod.FIXED_TOTAL and contract_amount is None:
         raise ContractError("固定总价合同的合同金额必填")
@@ -197,6 +206,11 @@ def create_contract(
                 raise ContractError(
                     f"采购计划 {plan_item.procurement_plan.plan_no} 状态为「{plan_item.procurement_plan.get_status_display()}」，"
                     f"只有已上报或已完成的采购计划才能被采购"
+                )
+            if plan_item.procurement_plan.responsible_planner_id != responsible_planner.pk:
+                raise ContractError(
+                    f"采购计划 {plan_item.procurement_plan.plan_no} 的责任计划员与本合同的责任计划员不一致，"
+                    f"只能选择同一责任计划员的采购计划"
                 )
 
     for item_data in items_data:
@@ -239,6 +253,7 @@ def create_contract(
     contract = ProcurementContract(
         project=project,
         created_by=user,
+        responsible_planner=responsible_planner,
         contract_type=contract_type,
         supplier=supplier,
         contract_no=contract_no,
@@ -296,6 +311,10 @@ def create_contract(
             remark=item_data.get("remark", ""),
         )
 
+    from apps.core.services.staff import record_operation
+
+    record_operation(contract, user, "create")
+
     return contract
 
 
@@ -319,6 +338,7 @@ def update_contract(
     remark=None,
     confirmed=False,
     expected_updated_at=None,
+    user: User | None = None,
 ) -> ProcurementContract:
     if contract.is_voided:
         raise ContractError("已作废的合同不能修改")
@@ -359,6 +379,14 @@ def update_contract(
             validate_tax_rate(tax_rate_val, allow_inactive=True)
         except ValueError as e:
             raise ContractError(str(e)) from e
+
+    for item_data in items_data:
+        plan_item = item_data.get("procurement_plan_item")
+        if plan_item and plan_item.procurement_plan.responsible_planner_id != contract.responsible_planner_id:
+            raise ContractError(
+                f"采购计划 {plan_item.procurement_plan.plan_no} 的责任计划员与本合同的责任计划员不一致，"
+                f"只能选择同一责任计划员的采购计划"
+            )
 
     plan_item_ids = []
     for item in items_data:
@@ -497,6 +525,11 @@ def update_contract(
         item.delete()
 
     contract.save()
+
+    if user:
+        from apps.core.services.staff import record_operation
+
+        record_operation(contract, user, "edit")
     return contract
 
 
@@ -515,6 +548,10 @@ def void_contract(contract: ProcurementContract, reason: str, user: User) -> Pro
     contract.voided_by = user
     contract.voided_at = timezone.now()
     contract.save()
+
+    from apps.core.services.staff import record_operation
+
+    record_operation(contract, user, "void")
     return contract
 
 

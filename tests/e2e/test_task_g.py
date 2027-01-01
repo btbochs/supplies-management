@@ -93,6 +93,10 @@ def test_keeper_cannot_upload_attachment(
     page.wait_for_url("**/demand-plan/*/", timeout=15000)
     plan_url = page.url
 
+    from apps.core.models import PlannerKeeperLink
+
+    PlannerKeeperLink.objects.create(planner=e2e_planner, keeper=e2e_keeper)
+
     page.context.clear_cookies()
     login(page, live_server, "e2e_keeper", next_url=plan_url.replace(live_server.url, ""))
     page.wait_for_load_state("networkidle", timeout=15000)

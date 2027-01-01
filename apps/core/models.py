@@ -605,3 +605,338 @@ class DeletionLog(models.Model):
 
     def delete(self, using=None, keep_parents=False):
         raise PermissionError("删除日志不可删除")
+
+
+class AppendOnlyQuerySet(models.QuerySet):
+    """只增不改不删的 QuerySet（移交记录、单据操作记录用）。"""
+
+    def delete(self):
+        raise PermissionError(f"{self.model._meta.verbose_name}不可删除")
+
+    def update(self, **kwargs):
+        raise PermissionError(f"{self.model._meta.verbose_name}不可修改")
+
+
+class AppendOnlyManager(models.Manager):
+    def get_queryset(self):
+        return AppendOnlyQuerySet(self.model, using=self._db)
+
+
+class DelegationRole(models.TextChoices):
+    PLANNER = "planner", "计划员"
+    KEEPER = "keeper", "仓库管理员"
+    INFO_ADMIN = "info_admin", "信息管理员"
+
+
+class PlannerKeeperLink(models.Model):
+    """T5e: 计划员与仓库管理员的直属关系（多对多，超级用户维护）。"""
+
+    planner = models.ForeignKey(
+        "auth.User",
+        on_delete=models.CASCADE,
+        verbose_name="计划员",
+        related_name="subordinate_keeper_links",
+    )
+    keeper = models.ForeignKey(
+        "auth.User",
+        on_delete=models.CASCADE,
+        verbose_name="仓库管理员",
+        related_name="supervisor_planner_links",
+    )
+    created_by = models.ForeignKey(
+        "auth.User",
+        on_delete=models.PROTECT,
+        verbose_name="创建人",
+        related_name="+",
+        null=True,
+        blank=True,
+    )
+    created_at = models.DateTimeField("创建时间", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "计划员-仓库管理员直属关系"
+        verbose_name_plural = "计划员-仓库管理员直属关系"
+        constraints = [
+            models.UniqueConstraint(fields=["planner", "keeper"], name="unique_planner_keeper_link"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.planner.get_username()} → {self.keeper.get_username()}"
+
+    def save(self, *args, **kwargs):
+        from django.core.exceptions import ValidationError
+
+        from apps.core.services.staff import validate_keeper, validate_planner
+
+        if self.planner_id is not None and self.keeper_id is not None and self.planner_id == self.keeper_id:
+            raise ValidationError("计划员和仓库管理员不能是同一人")
+        if self.planner_id is not None:
+            validate_planner(self.planner)
+        if self.keeper_id is not None:
+            validate_keeper(self.keeper)
+        super().save(*args, **kwargs)
+
+
+class KeeperWarehouseAssignment(models.Model):
+    """T5e: 仓库管理员分管的库别（同一项目内一个库别只归一人，超级用户维护）。"""
+
+    keeper = models.ForeignKey(
+        "auth.User",
+        on_delete=models.CASCADE,
+        verbose_name="仓库管理员",
+        related_name="warehouse_assignments",
+    )
+    warehouse = models.ForeignKey(
+        DictWarehouse,
+        on_delete=models.CASCADE,
+        verbose_name="仓库/库别",
+        related_name="keeper_assignments",
+    )
+    created_by = models.ForeignKey(
+        "auth.User",
+        on_delete=models.PROTECT,
+        verbose_name="创建人",
+        related_name="+",
+        null=True,
+        blank=True,
+    )
+    created_at = models.DateTimeField("创建时间", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "仓库管理员分管库别"
+        verbose_name_plural = "仓库管理员分管库别"
+        constraints = [
+            models.UniqueConstraint(fields=["warehouse"], name="unique_keeper_per_warehouse"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.keeper.get_username()} 分管 {self.warehouse.warehouse_name}"
+
+    def save(self, *args, **kwargs):
+        from apps.core.services.staff import validate_keeper
+
+        if self.keeper_id is not None:
+            validate_keeper(self.keeper)
+        super().save(*args, **kwargs)
+
+
+class CategoryWarehouseMap(models.Model):
+    """T5e: 物资分类 → 库别映射（按项目，超级用户维护）。
+
+    物资经 variety.category 沿分类树向上就近解析到库别；未映射的物资视为"无库别"。
+    """
+
+    project = models.ForeignKey(
+        Project,
+        on_delete=models.CASCADE,
+        verbose_name="项目",
+        related_name="category_warehouse_maps",
+    )
+    category = models.ForeignKey(
+        DictCategory,
+        on_delete=models.CASCADE,
+        verbose_name="物资分类",
+        related_name="warehouse_maps",
+    )
+    warehouse = models.ForeignKey(
+        DictWarehouse,
+        on_delete=models.CASCADE,
+        verbose_name="仓库/库别",
+        related_name="category_maps",
+    )
+    created_by = models.ForeignKey(
+        "auth.User",
+        on_delete=models.PROTECT,
+        verbose_name="创建人",
+        related_name="+",
+        null=True,
+        blank=True,
+    )
+    created_at = models.DateTimeField("创建时间", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "分类-库别映射"
+        verbose_name_plural = "分类-库别映射"
+        constraints = [
+            models.UniqueConstraint(fields=["project", "category"], name="unique_category_warehouse_per_project"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.project.project_code} {self.category.category_name} → {self.warehouse.warehouse_name}"
+
+    def save(self, *args, **kwargs):
+        from django.core.exceptions import ValidationError
+
+        if (
+            self.warehouse_id is not None
+            and self.project_id is not None
+            and self.warehouse.project_id != self.project_id
+        ):
+            raise ValidationError("库别必须属于同一项目")
+        super().save(*args, **kwargs)
+
+
+class DelegationGrant(models.Model):
+    """T5e: 代办授权（超级用户维护）。
+
+    授权期间代办人拥有被代办人的可见和可改范围；可提前结束，到期自动失效。
+    有效性用 is_active_on(localdate()) 按日判断，不需要定时任务。
+    """
+
+    delegator = models.ForeignKey(
+        "auth.User",
+        on_delete=models.PROTECT,
+        verbose_name="被代办人",
+        related_name="delegations_granted",
+    )
+    delegate = models.ForeignKey(
+        "auth.User",
+        on_delete=models.PROTECT,
+        verbose_name="代办人",
+        related_name="delegations_received",
+    )
+    role = models.CharField("角色", max_length=20, choices=DelegationRole.choices)
+    start_date = models.DateField("开始日期")
+    end_date = models.DateField("结束日期")
+    actual_end_date = models.DateField(
+        "实际结束日期",
+        null=True,
+        blank=True,
+        help_text="提前结束时填写，填写后授权在该日之后失效",
+    )
+    remark = models.TextField("备注", blank=True, default="")
+    created_by = models.ForeignKey(
+        "auth.User",
+        on_delete=models.PROTECT,
+        verbose_name="创建人",
+        related_name="+",
+    )
+    created_at = models.DateTimeField("创建时间", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "代办授权"
+        verbose_name_plural = "代办授权"
+        ordering = ["-start_date", "-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.delegate.get_username()} 代办 {self.delegator.get_username()}（{self.get_role_display()}）"
+
+    @property
+    def effective_end_date(self):
+        return self.actual_end_date or self.end_date
+
+    def is_active_on(self, day) -> bool:
+        return self.start_date <= day <= self.effective_end_date
+
+    def end_early(self, day) -> None:
+        from django.core.exceptions import ValidationError
+
+        if day < self.start_date:
+            raise ValidationError("实际结束日期不能早于开始日期")
+        if day > self.end_date:
+            raise ValidationError("实际结束日期不能晚于结束日期")
+        self.actual_end_date = day
+        self.save(update_fields=["actual_end_date"])
+
+    def save(self, *args, **kwargs):
+        from django.core.exceptions import ValidationError
+
+        from apps.core.services.staff import validate_role_group
+
+        if self.delegator_id is not None and self.delegate_id is not None and self.delegator_id == self.delegate_id:
+            raise ValidationError("代办人不能是被代办人本人")
+        if self.start_date and self.end_date and self.start_date > self.end_date:
+            raise ValidationError("开始日期不能晚于结束日期")
+        if self.actual_end_date:
+            if self.start_date and self.actual_end_date < self.start_date:
+                raise ValidationError("实际结束日期不能早于开始日期")
+            if self.end_date and self.actual_end_date > self.end_date:
+                raise ValidationError("实际结束日期不能晚于结束日期")
+        if self.role:
+            if self.delegator_id is not None:
+                validate_role_group(self.delegator, self.role, label="被代办人")
+            if self.delegate_id is not None:
+                validate_role_group(self.delegate, self.role, label="代办人")
+        super().save(*args, **kwargs)
+
+
+class ResponsibilityTransferLog(models.Model):
+    """T5e: 移交责任记录（离职交接），只增不改不删。"""
+
+    from_user = models.ForeignKey(
+        "auth.User",
+        on_delete=models.PROTECT,
+        verbose_name="原责任人",
+        related_name="responsibility_transfers_out",
+    )
+    to_user = models.ForeignKey(
+        "auth.User",
+        on_delete=models.PROTECT,
+        verbose_name="新责任人",
+        related_name="responsibility_transfers_in",
+    )
+    model_name = models.CharField("单据类型", max_length=100)
+    object_id = models.PositiveBigIntegerField("单据编号")
+    object_repr = models.CharField("单据描述", max_length=500)
+    reason = models.TextField("移交原因", blank=True, default="")
+    transferred_by = models.ForeignKey(
+        "auth.User",
+        on_delete=models.PROTECT,
+        verbose_name="操作人",
+        related_name="+",
+    )
+    created_at = models.DateTimeField("移交时间", auto_now_add=True)
+
+    objects = AppendOnlyManager()
+
+    class Meta:
+        verbose_name = "移交责任记录"
+        verbose_name_plural = "移交责任记录"
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.from_user.get_username()} → {self.to_user.get_username()}：{self.object_repr}"
+
+    def save(self, *args, **kwargs):
+        if self.pk is not None:
+            raise PermissionError("移交责任记录不可修改")
+        super().save(*args, **kwargs)
+
+    def delete(self, using=None, keep_parents=False):
+        raise PermissionError("移交责任记录不可删除")
+
+
+class DocumentOperationRecord(models.Model):
+    """T5e 调整 B: 单据操作记录，"经手过"的依据。只增不改不删。"""
+
+    model_name = models.CharField("单据类型", max_length=100, help_text="如 planning.DemandPlan")
+    object_id = models.PositiveBigIntegerField("单据编号")
+    user = models.ForeignKey(
+        "auth.User",
+        on_delete=models.CASCADE,
+        verbose_name="操作人",
+        related_name="document_operations",
+    )
+    action = models.CharField("操作", max_length=30)
+    created_at = models.DateTimeField("操作时间", auto_now_add=True)
+
+    objects = AppendOnlyManager()
+
+    class Meta:
+        verbose_name = "单据操作记录"
+        verbose_name_plural = "单据操作记录"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["model_name", "object_id"], name="doc_op_model_object_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.model_name} #{self.object_id} {self.action} by {self.user.get_username()}"
+
+    def save(self, *args, **kwargs):
+        if self.pk is not None:
+            raise PermissionError("单据操作记录不可修改")
+        super().save(*args, **kwargs)
+
+    def delete(self, using=None, keep_parents=False):
+        raise PermissionError("单据操作记录不可删除")

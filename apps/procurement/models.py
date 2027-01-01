@@ -36,8 +36,14 @@ class ProcurementPlan(models.Model):
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
-        verbose_name="创建人",
+        verbose_name="实际操作人",
         related_name="created_procurement_plans",
+    )
+    responsible_planner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        verbose_name="责任计划员",
+        related_name="responsible_procurement_plans",
     )
     create_date = models.DateField("创建日期", auto_now_add=True)
     status = models.CharField(
@@ -97,6 +103,8 @@ class ProcurementPlan(models.Model):
                 self._check_locked_fields(old)
         if self.pk is None and not self.plan_no:
             self.plan_no = _next_plan_no()
+        if self.pk is None and self.responsible_planner_id is None and self.created_by_id is not None:
+            self.responsible_planner_id = self.created_by_id
         super().save(*args, **kwargs)
 
     def _check_locked_fields(self, old: ProcurementPlan) -> None:
@@ -299,8 +307,14 @@ class ProcurementContract(models.Model):
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
-        verbose_name="录入人",
+        verbose_name="实际操作人",
         related_name="created_procurement_contracts",
+    )
+    responsible_planner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        verbose_name="责任计划员",
+        related_name="responsible_contracts",
     )
     created_at = models.DateTimeField("录入日期", auto_now_add=True)
     void_reason = models.TextField("作废原因", blank=True, default="")
@@ -337,6 +351,8 @@ class ProcurementContract(models.Model):
             old = ProcurementContract.objects.get(pk=self.pk)
             if old.system_no != self.system_no:
                 self.system_no = old.system_no
+        if self.pk is None and self.responsible_planner_id is None and self.created_by_id is not None:
+            self.responsible_planner_id = self.created_by_id
         super().save(*args, **kwargs)
 
     @property

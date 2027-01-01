@@ -1,5 +1,5 @@
 {% extends "core/base.html" %}
-{% load static static_tags %}
+{% load static static_tags drawing_tags %}
 {% load material_tags %}
 
 {% block title %}{% if is_add_mode %}追加来源{% else %}选择需求明细{% endif %} - 采购计划{% endblock %}
@@ -86,6 +86,21 @@
 <div class="error-banner">{{ error }}</div>
 {% endif %}
 
+{% if not is_add_mode %}
+<div style="margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
+    <label for="responsible-select" style="font-weight: 600;">责任计划员：</label>
+    <form method="get" id="responsible-form" style="display: flex; align-items: center; gap: 8px;">
+        <select name="responsible_id" id="responsible-select" onchange="this.form.submit()">
+            <option value="">我自己（{{ user.username }}）</option>
+            {% for g in responsible_choices %}
+            <option value="{{ g.delegator.pk }}" {% if current_responsible and current_responsible.pk == g.delegator.pk %}selected{% endif %}>代 {{ g.delegator.username }} 办理（至 {{ g.effective_end_date|date:"Y-m-d" }}）</option>
+            {% endfor %}
+        </select>
+    </form>
+    <small style="color: var(--color-text-muted);">只列出该责任计划员的需求明细；代办时单据仍归被代办人</small>
+</div>
+{% endif %}
+
 {% if is_truncated %}
 <div class="truncation-warning">待汇总明细超过 2000 条，仅显示前 2000 条，请联系管理员</div>
 {% endif %}
@@ -99,6 +114,9 @@
 
 <form method="post" id="select-form">
     {% csrf_token %}
+    {% if not is_add_mode and current_responsible %}
+    <input type="hidden" name="responsible_planner_id" value="{{ current_responsible.pk }}">
+    {% endif %}
 
     <table>
         <thead>
@@ -265,7 +283,7 @@
                 data-team="{{ row.team.team_name }}"
                 data-submitted_by="{{ row.plan.submitted_by }}"
                 data-discipline="{{ row.discipline|default:'' }}"
-                data-drawing="{% if row.drawing %}{{ row.drawing.drawing_no }}{% endif %}"
+                data-drawing="{{ row.drawing|drawing_display:row.plan.usage_location }}"
                 data-purpose="{% if row.drawing %}{{ row.drawing.purpose|default:'' }}{% endif %}"
                 data-material="{{ row.demand_item.material.id }}"
                 data-material_text="{{ row.demand_item.material|material_display }}"
@@ -281,7 +299,7 @@
                 <td>{{ row.team.team_name }}</td>
                 <td>{{ row.plan.submitted_by }}</td>
                 <td>{{ row.team.get_discipline_display|default:"—" }}</td>
-                <td>{% if row.drawing %}{{ row.drawing.drawing_no }}{% else %}—{% endif %}</td>
+                <td>{{ row.drawing|drawing_display:row.plan.usage_location }}</td>
                 <td>{% if row.drawing and row.drawing.purpose %}{{ row.drawing.purpose }}{% else %}—{% endif %}</td>
                 <td>
                     {{ row.demand_item.material|material_display }}

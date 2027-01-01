@@ -139,6 +139,17 @@ def group_no_options(items_qs) -> list[dict]:
     return options
 
 
+def responsible_options(items_qs) -> list[dict]:
+    """责任计划员筛选选项（合同明细 QuerySet → [{value,label}]，取自可见范围）。"""
+    from django.contrib.auth.models import User
+
+    ids = items_qs.values_list("contract__responsible_planner_id", flat=True).distinct()
+    return [
+        {"value": str(u.pk), "label": u.username}
+        for u in User.objects.filter(pk__in=[i for i in ids if i]).order_by("username")
+    ]
+
+
 def build_summary(
     project,
     procurement_sources=None,
@@ -153,6 +164,8 @@ def build_summary(
     plan_nos=None,
     group_nos=None,
     contract_nos=None,
+    responsibles=None,
+    user=None,
 ) -> dict:
     qs = (
         ProcurementContractItem.objects.filter(
@@ -172,6 +185,13 @@ def build_summary(
         .order_by("contract__system_no", "line_no")
     )
 
+    if user is not None:
+        from apps.core.services.access import visible_queryset
+
+        visible_ids = list(visible_queryset(user, ProcurementContract).values_list("pk", flat=True))
+        qs = qs.filter(contract_id__in=visible_ids)
+    if responsibles:
+        qs = qs.filter(contract__responsible_planner_id__in=responsibles)
     if procurement_sources:
         qs = qs.filter(contract__procurement_source__in=procurement_sources)
     if suppliers:
@@ -207,7 +227,10 @@ def build_summary(
     items = list(qs)
     contract_ids = {item.contract_id for item in items}
     all_contracts = {
-        c.id: c for c in ProcurementContract.objects.filter(id__in=contract_ids).select_related("supplier")
+        c.id: c
+        for c in ProcurementContract.objects.filter(id__in=contract_ids).select_related(
+            "supplier", "responsible_planner"
+        )
     }
 
     contract_items_map: dict[int, list] = {}
@@ -224,16 +247,13 @@ def build_summary(
             .select_related("demand_plan_item__demand_plan__drawing")
             .order_by("procurement_plan_item_id", "id")
         )
+        from apps.core.utils import format_drawing_display
+
         for link in links:
             pi_id = link.procurement_plan_item_id
             if pi_id not in usage_location_map:
                 dp = link.demand_plan_item.demand_plan
-                if dp.drawing:
-                    usage_location_map[pi_id] = dp.drawing.drawing_no
-                elif dp.usage_location:
-                    usage_location_map[pi_id] = f"无图号({dp.usage_location})"
-                else:
-                    usage_location_map[pi_id] = ""
+                usage_location_map[pi_id] = format_drawing_display(dp.drawing, dp.usage_location)
 
     table_rows = []
     totals = {"amount_excl_tax": Decimal("0"), "tax_amount": Decimal("0"), "amount_incl_tax": Decimal("0")}
@@ -309,6 +329,7 @@ def _build_row(
     entry_date = contract.created_at.date() if contract.created_at else None
     return {
         "contract_no": contract.contract_no or contract.system_no,
+        "responsible_planner": contract.responsible_planner.username if contract.responsible_planner_id else "",
         "sign_date": contract.sign_date,
         "entry_date": entry_date,
         "procurement_source": contract.procurement_source,

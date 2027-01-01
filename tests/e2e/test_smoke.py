@@ -225,6 +225,10 @@ def test_keeper_no_upload_or_delete(
     create_and_submit_plan(page, live_server, e2e_team, e2e_drawing, qty=8)
     plan_detail_url = page.url
 
+    from apps.core.models import PlannerKeeperLink
+
+    PlannerKeeperLink.objects.create(planner=e2e_planner, keeper=e2e_keeper)
+
     page.context.clear_cookies()
 
     login(page, live_server, "e2e_keeper")

@@ -6,6 +6,8 @@ import pytest
 from django.test import Client
 from django.urls import reverse
 
+from apps.core.models import PlannerKeeperLink
+
 pytestmark = pytest.mark.django_db
 
 
@@ -32,8 +34,9 @@ class TestDemandPlanDetailView:
         response = client.get(reverse("planning:demand_plan_detail", args=[submitted_plan.pk]))
         assert response.status_code == 200
 
-    def test_detail_page_accessible_by_keeper(self, keeper_user, project, submitted_plan):
-        """仓库管理员可以访问查看页（只读）。"""
+    def test_detail_page_accessible_by_keeper(self, keeper_user, planner_user, project, submitted_plan):
+        """直属仓库管理员可以访问查看页（只读）。"""
+        PlannerKeeperLink.objects.create(planner=planner_user, keeper=keeper_user)
         client = Client()
         client.force_login(keeper_user)
         session = client.session
@@ -64,7 +67,8 @@ class TestDemandPlanDetailView:
         assert "申报班组" in content
         assert "图号" in content
         assert "申报人" in content
-        assert "录入人" in content
+        assert "实际操作人" in content
+        assert "责任计划员" in content
         assert "状态" in content
         assert "已提交" in content
 
@@ -91,8 +95,9 @@ class TestDemandPlanDetailView:
         assert "作废" in content
         assert "重报" in content
 
-    def test_detail_page_no_cancel_resubmit_for_keeper(self, keeper_user, project, submitted_plan):
+    def test_detail_page_no_cancel_resubmit_for_keeper(self, keeper_user, planner_user, project, submitted_plan):
         """仓库管理员看不到作废和重报按钮。"""
+        PlannerKeeperLink.objects.create(planner=planner_user, keeper=keeper_user)
         client = Client()
         client.force_login(keeper_user)
         session = client.session

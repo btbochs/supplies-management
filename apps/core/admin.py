@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from django.contrib import admin, messages
+from django.http import HttpResponseForbidden
 
 from apps.core.admin_mixins import (
     DeactivateMixin,
@@ -10,6 +11,8 @@ from apps.core.admin_mixins import (
     ReadonlyDeletionLogMixin,
 )
 from apps.core.models import (
+    CategoryWarehouseMap,
+    DelegationGrant,
     DeletionLog,
     DictCategory,
     DictMaterialTexture,
@@ -17,18 +20,38 @@ from apps.core.models import (
     DictPressurePipeGrade,
     DictTaxRate,
     DictWarehouse,
+    DocumentOperationRecord,
     DrawingInfo,
+    KeeperWarehouseAssignment,
     MaterialAlias,
     MaterialMaster,
     MaterialVariety,
     MaterialVarietyAlias,
+    PlannerKeeperLink,
     Project,
+    ResponsibilityTransferLog,
     StandardReference,
     Supplier,
     SystemSetting,
     Team,
     UnitConversion,
 )
+
+
+class SuperuserOnlyAdminMixin:
+    """T5e: 人员关系类数据只允许超级用户维护。"""
+
+    def has_module_permission(self, request):
+        return request.user.is_superuser
+
+    def has_add_permission(self, request):
+        return request.user.is_superuser
+
+    def has_change_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_superuser
 
 
 @admin.register(Project)
@@ -153,11 +176,12 @@ class MaterialVarietyAdmin(DeleteWithReasonMixin, DeactivateMixin, admin.ModelAd
 
 
 def _material_changelist_context(request):
-    groups = request.user.groups.values_list("name", flat=True)
-    is_superuser = request.user.is_superuser
+    from apps.core.services.access import has_any_role
+    from apps.core.services.roles import INFO_ADMIN, PLANNER
+
     return {
-        "show_import_button": is_superuser or "计划员" in groups,
-        "show_export_button": is_superuser or "计划员" in groups or "信息管理员" in groups,
+        "show_import_button": has_any_role(request.user, PLANNER),
+        "show_export_button": has_any_role(request.user, PLANNER, INFO_ADMIN),
     }
 
 
@@ -292,13 +316,12 @@ class SupplierAdmin(DeleteWithReasonMixin, admin.ModelAdmin):
 
 
 def _supplier_changelist_context(request):
-    groups = request.user.groups.values_list("name", flat=True)
-    is_superuser = request.user.is_superuser
-    can_import = is_superuser or "计划员" in groups or "信息管理员" in groups
-    can_export = is_superuser or "计划员" in groups or "信息管理员" in groups or "部门主管" in groups
+    from apps.core.services.access import has_any_role
+    from apps.core.services.roles import DEPARTMENT_MANAGER, INFO_ADMIN, PLANNER
+
     return {
-        "show_supplier_import_button": can_import,
-        "show_supplier_export_button": can_export,
+        "show_supplier_import_button": has_any_role(request.user, PLANNER, INFO_ADMIN),
+        "show_supplier_export_button": has_any_role(request.user, PLANNER, INFO_ADMIN, DEPARTMENT_MANAGER),
     }
 
 
@@ -371,3 +394,197 @@ class DeletionLogAdmin(ReadonlyDeletionLogMixin, admin.ModelAdmin):
     list_filter = ("object_type",)
     search_fields = ("object_name", "reason")
     ordering = ("-deleted_at",)
+
+
+@admin.register(PlannerKeeperLink)
+class PlannerKeeperLinkAdmin(SuperuserOnlyAdminMixin, admin.ModelAdmin):
+    list_display = ("planner", "keeper", "created_at")
+    search_fields = ("planner__username", "keeper__username")
+    list_select_related = ("planner", "keeper")
+
+    def save_model(self, request, obj, form, change):
+        if not change:
+            obj.created_by = request.user
+        super().save_model(request, obj, form, change)
+
+
+@admin.register(KeeperWarehouseAssignment)
+class KeeperWarehouseAssignmentAdmin(SuperuserOnlyAdminMixin, admin.ModelAdmin):
+    list_display = ("keeper", "warehouse", "warehouse_project", "created_at")
+    list_filter = ("warehouse__project",)
+    search_fields = ("keeper__username", "warehouse__warehouse_name")
+    list_select_related = ("keeper", "warehouse", "warehouse__project")
+
+    @admin.display(description="项目")
+    def warehouse_project(self, obj):
+        return obj.warehouse.project
+
+    def save_model(self, request, obj, form, change):
+        if not change:
+            obj.created_by = request.user
+        super().save_model(request, obj, form, change)
+
+
+@admin.register(CategoryWarehouseMap)
+class CategoryWarehouseMapAdmin(SuperuserOnlyAdminMixin, admin.ModelAdmin):
+    list_display = ("project", "category_path", "warehouse", "created_at")
+    list_filter = ("project",)
+    search_fields = ("category__category_code", "category__category_name", "warehouse__warehouse_name")
+    list_select_related = ("project", "category", "warehouse")
+    change_list_template = "admin/core/categorywarehousmap/change_list.html"
+
+    @admin.display(description="分类")
+    def category_path(self, obj):
+        parts = [obj.category.category_name]
+        node = obj.category.parent
+        while node is not None:
+            parts.append(node.category_name)
+            node = node.parent
+        return " / ".join(reversed(parts))
+
+    def save_model(self, request, obj, form, change):
+        if not change:
+            obj.created_by = request.user
+        super().save_model(request, obj, form, change)
+
+    def changelist_view(self, request, extra_context=None):
+        from apps.core.services.staff import unmapped_category_report
+
+        extra_context = extra_context or {}
+        report = unmapped_category_report()
+        extra_context["unmapped_report"] = [report[pk] for pk in sorted(report)]
+        return super().changelist_view(request, extra_context=extra_context)
+
+
+@admin.register(DelegationGrant)
+class DelegationGrantAdmin(SuperuserOnlyAdminMixin, admin.ModelAdmin):
+    list_display = ("delegator", "delegate", "role", "start_date", "end_date", "actual_end_date", "is_active_today")
+    list_filter = ("role",)
+    search_fields = ("delegator__username", "delegate__username")
+    list_select_related = ("delegator", "delegate")
+    readonly_fields = ("created_by", "created_at")
+
+    @admin.display(description="今日生效", boolean=True)
+    def is_active_today(self, obj):
+        from django.utils import timezone
+
+        return obj.is_active_on(timezone.localdate())
+
+    def save_model(self, request, obj, form, change):
+        if not change:
+            obj.created_by = request.user
+        super().save_model(request, obj, form, change)
+
+
+@admin.register(ResponsibilityTransferLog)
+class ResponsibilityTransferLogAdmin(SuperuserOnlyAdminMixin, admin.ModelAdmin):
+    list_display = ("created_at", "from_user", "to_user", "model_name", "object_repr", "reason", "transferred_by")
+    list_filter = ("model_name",)
+    search_fields = ("object_repr", "from_user__username", "to_user__username")
+    change_list_template = "admin/core/responsibilitytransferlog/change_list.html"
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def get_actions(self, request):
+        actions = super().get_actions(request)
+        actions.pop("delete_selected", None)
+        return actions
+
+    def get_urls(self):
+        from django.urls import path
+
+        urls = super().get_urls()
+        custom = [
+            path(
+                "transfer/",
+                self.admin_site.admin_view(self.transfer_view),
+                name="core_responsibilitytransferlog_transfer",
+            ),
+        ]
+        return custom + urls
+
+    def transfer_view(self, request):
+        """T5e 调整 C：移交责任（离职交接）。先预览受影响单据，确认后执行。"""
+        from django.contrib.auth.models import User
+        from django.shortcuts import render as dj_render
+
+        from apps.core.services.roles import PLANNER
+        from apps.core.services.transfer import TransferError, compute_transfer, execute_transfer
+
+        if not request.user.is_superuser:
+            return HttpResponseForbidden("仅超级用户可以移交责任")
+
+        planners = list(User.objects.filter(groups__name=PLANNER, is_active=True).distinct().order_by("username"))
+        context = {
+            **self.admin_site.each_context(request),
+            "title": "移交责任",
+            "planners": planners,
+            "opts": self.model._meta,
+        }
+
+        if request.method != "POST":
+            return dj_render(request, "admin/core/responsibilitytransferlog/transfer.html", context)
+
+        from_id = request.POST.get("from_user")
+        to_id = request.POST.get("to_user")
+        reason = request.POST.get("reason", "").strip()
+        confirm = request.POST.get("confirm") == "1"
+
+        from_user = User.objects.filter(pk=from_id).first()
+        to_user = User.objects.filter(pk=to_id).first()
+        if from_user is None or to_user is None:
+            context["error"] = "请选择移交对象和接收人"
+            return dj_render(request, "admin/core/responsibilitytransferlog/transfer.html", context)
+
+        try:
+            if confirm:
+                count = execute_transfer(from_user, to_user, request.user, reason=reason)
+                self.message_user(
+                    request, f"已移交 {count} 份单据的责任计划员（{from_user} → {to_user}）", messages.SUCCESS
+                )
+                from django.shortcuts import redirect as dj_redirect
+
+                return dj_redirect("admin:core_responsibilitytransferlog_changelist")
+            result = compute_transfer(from_user, to_user)
+        except TransferError as e:
+            context["error"] = str(e)
+            return dj_render(request, "admin/core/responsibilitytransferlog/transfer.html", context)
+
+        context.update(
+            {
+                "preview": True,
+                "from_user": from_user,
+                "to_user": to_user,
+                "reason": reason,
+                "documents": [label for _key, _obj, label in result["documents"]],
+            }
+        )
+        return dj_render(request, "admin/core/responsibilitytransferlog/transfer.html", context)
+
+
+@admin.register(DocumentOperationRecord)
+class DocumentOperationRecordAdmin(SuperuserOnlyAdminMixin, admin.ModelAdmin):
+    list_display = ("created_at", "model_name", "object_id", "action", "user")
+    list_filter = ("model_name", "action")
+    search_fields = ("user__username",)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def get_actions(self, request):
+        actions = super().get_actions(request)
+        actions.pop("delete_selected", None)
+        return actions
