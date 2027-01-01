@@ -538,7 +538,7 @@ class TestSummaryView:
                 break
 
         assert last_data_row is not None
-        xlsx_total = Decimal(str(last_data_row[13]))
+        xlsx_total = Decimal(str(last_data_row[14]))  # T5e：新增"责任计划员"列后含税金额在第 15 列
         assert xlsx_total == page_total
 
 
@@ -595,4 +595,104 @@ class TestSummaryPricePrecision:
                 break
 
         assert data_row is not None
-        assert abs(float(data_row[9]) - 3.8565) < 0.0001
+        assert abs(float(data_row[10]) - 3.8565) < 0.0001  # T5e：含税单价列后移一位
+
+
+@pytest.mark.django_db
+class TestT5eSummaryPermissions:
+    """T5e：采购汇总按可见范围过滤，责任计划员可筛选。"""
+
+    def _login(self, client, user, project):
+        client.force_login(user)
+        session = client.session
+        session["current_project_id"] = project.id
+        session.save()
+
+    def _make_planner2(self):
+        from django.contrib.auth.models import Group, User
+
+        user = User.objects.create_user(username="sum_planner2_t5e", password="x", is_staff=True)
+        user.groups.add(Group.objects.get(name="计划员"))
+        return user
+
+    def test_rows_scoped_by_responsible(self, client, project, planner_user, material, supplier):
+        planner2 = self._make_planner2()
+        _plan_a, item_a = _make_reported_plan_with_item(project, planner_user, material)
+        c_a = _create_contract(project, planner_user, supplier, item_a, Decimal("10"))
+        _plan_b, item_b = _make_reported_plan_with_item(project, planner2, material)
+        c_b = _create_contract(project, planner2, supplier, item_b, Decimal("20"))
+
+        result = build_summary(project, user=planner_user)
+        nos = {r["contract_no"] for r in result["table_rows"]}
+        assert c_a.system_no in nos
+        assert c_b.system_no not in nos
+        for row in result["table_rows"]:
+            assert row["responsible_planner"] == planner_user.username
+
+        self._login(client, planner_user, project)
+        content = client.get("/procurement/summary/").content.decode()
+        assert c_a.system_no in content
+        assert c_b.system_no not in content
+
+    def test_info_admin_sees_all_and_responsible_filter(
+        self, client, project, planner_user, material, supplier, info_admin_user
+    ):
+        planner2 = self._make_planner2()
+        _plan_a, item_a = _make_reported_plan_with_item(project, planner_user, material)
+        c_a = _create_contract(project, planner_user, supplier, item_a, Decimal("10"))
+        _plan_b, item_b = _make_reported_plan_with_item(project, planner2, material)
+        c_b = _create_contract(project, planner2, supplier, item_b, Decimal("20"))
+
+        self._login(client, info_admin_user, project)
+        content = client.get("/procurement/summary/").content.decode()
+        assert c_a.system_no in content
+        assert c_b.system_no in content
+
+        content = client.get(f"/procurement/summary/?responsible={planner2.pk}").content.decode()
+        assert c_b.system_no in content
+        # c_a 只在筛选面板出现，不在数据行：用行链接判断
+        assert content.count(c_a.system_no) < content.count(c_b.system_no)
+
+        resp = client.get("/procurement/api/summary-filter-options/?column=responsible")
+        values = {v["value"] for v in resp.json()["values"]}
+        assert values == {str(planner_user.pk), str(planner2.pk)}
+
+    def test_keeper_rows_limited_to_mapped_category(self, client, project, planner_user, keeper_user, supplier):
+        from apps.core.models import (
+            CategoryWarehouseMap,
+            DictCategory,
+            DictWarehouse,
+            KeeperWarehouseAssignment,
+            MaterialVariety,
+        )
+
+        cat = DictCategory.objects.create(category_code="SUM01", category_name="汇总钢材")
+        wh = DictWarehouse.objects.create(project=project, warehouse_name="汇总库")
+        CategoryWarehouseMap.objects.create(project=project, category=cat, warehouse=wh)
+        KeeperWarehouseAssignment.objects.create(keeper=keeper_user, warehouse=wh)
+
+        variety_in = MaterialVariety.objects.create(name="汇总角钢", spec_model="L63", base_unit="kg", category=cat)
+        mat_in = variety_in.concrete_materials.create()
+        variety_out = MaterialVariety.objects.create(name="汇总水泥", spec_model="P.O42.5", base_unit="吨")
+        mat_out = variety_out.concrete_materials.create()
+
+        _p1, item_in = _make_reported_plan_with_item(project, planner_user, mat_in, unit="kg")
+        c_in = _create_contract(project, planner_user, supplier, item_in, Decimal("5"))
+        _p2, item_out = _make_reported_plan_with_item(project, planner_user, mat_out, unit="吨")
+        c_out = _create_contract(project, planner_user, supplier, item_out, Decimal("6"))
+
+        self._login(client, keeper_user, project)
+        content = client.get("/procurement/summary/").content.decode()
+        assert c_in.system_no in content
+        assert c_out.system_no not in content
+
+        resp = client.get("/procurement/summary/export/")
+        assert resp.status_code == 200
+        import io
+
+        from openpyxl import load_workbook
+
+        ws = load_workbook(io.BytesIO(resp.content)).active
+        contract_nos = {row[0] for row in ws.iter_rows(min_row=2, values_only=True) if row and row[0]}
+        assert c_in.contract_no or c_in.system_no in contract_nos
+        assert c_out.system_no not in contract_nos

@@ -129,6 +129,9 @@ th {
     {% for gn in active_filters.group_nos %}
     <span class="active-filter-tag">集团编号: {{ gn.label }} <span class="remove" onclick="removeFilter('group_system_no', '{{ gn.value }}')">×</span></span>
     {% endfor %}
+    {% for r in active_filters.responsibles %}
+    <span class="active-filter-tag">责任计划员: {% for opt in options.responsibles %}{% if opt.value == r %}{{ opt.label }}{% endif %}{% endfor %} <span class="remove" onclick="removeFilter('responsible', '{{ r }}')">×</span></span>
+    {% endfor %}
     <button class="clear-all-filters" onclick="clearAllFilters()">清除所有筛选</button>
 </div>
 {% endif %}
@@ -190,6 +193,28 @@ th {
                     <input type="date" name="created_date_from" value="{{ filters.created_date_from|default:'' }}">
                     <label class="filter-date-label">截止日期</label>
                     <input type="date" name="created_date_to" value="{{ filters.created_date_to|default:'' }}">
+                    <div class="filter-panel-buttons">
+                        <button class="filter-clear" type="button">清除</button>
+                        <button class="filter-apply" type="button">应用</button>
+                    </div>
+                </div>
+            </th>
+            <th>
+                责任计划员
+                <span class="filter-icon" data-field="responsible">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+                </span>
+                <div class="filter-panel" data-filter-panel="responsible">
+                    <h4>筛选责任计划员</h4>
+                    <input type="text" class="filter-search" placeholder="搜索..." oninput="ColumnFilter.filterCheckboxOptions(this)">
+                    <div class="filter-checkbox-list">
+                        {% for r in options.responsibles %}
+                        <div class="filter-option">
+                            <input type="checkbox" name="responsible" value="{{ r.value }}" id="fp_resp_{{ forloop.counter }}" {% if r.value in filters.responsibles %}checked{% endif %}>
+                            <label for="fp_resp_{{ forloop.counter }}">{{ r.label }}</label>
+                        </div>
+                        {% endfor %}
+                    </div>
                     <div class="filter-panel-buttons">
                         <button class="filter-clear" type="button">清除</button>
                         <button class="filter-apply" type="button">应用</button>
@@ -358,6 +383,7 @@ th {
             <td>{{ row.contract_no }}</td>
             <td>{{ row.sign_date|date:"Y-m-d"|default:"—" }}</td>
             <td>{{ row.entry_date|date:"Y-m-d"|default:"—" }}</td>
+            <td>{{ row.responsible_planner|default:"—" }}</td>
             <td>{{ row.procurement_source_label }}</td>
             <td>{{ row.supplier_name }}</td>
             <td>{{ row.material_display }}</td>
@@ -375,7 +401,7 @@ th {
         </tr>
         {% empty %}
         <tr>
-            <td colspan="16" style="text-align: center; color: var(--color-text-muted); padding: 40px;">
+            <td colspan="18" style="text-align: center; color: var(--color-text-muted); padding: 40px;">
                 暂无数据
             </td>
         </tr>

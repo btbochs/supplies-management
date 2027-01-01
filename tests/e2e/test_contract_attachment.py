@@ -120,9 +120,7 @@ def test_keeper_no_upload_or_delete(page, live_server, contract_test_data, pdf_f
     from apps.core.models import PlannerKeeperLink
 
     contract = _create_contract(contract_test_data)
-    PlannerKeeperLink.objects.get_or_create(
-        planner=contract_test_data["planner"], keeper=contract_test_data["keeper"]
-    )
+    PlannerKeeperLink.objects.get_or_create(planner=contract_test_data["planner"], keeper=contract_test_data["keeper"])
     _login(page, live_server, "ct_planner")
     page.goto(f"{live_server.url}/procurement/contract/{contract.pk}/")
     page.wait_for_selector("text=合同详情", timeout=10000)

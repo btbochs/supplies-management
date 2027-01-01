@@ -25,25 +25,24 @@ from apps.procurement.services.summary import (
     group_no_options,
     plan_no_filter_q,
     plan_no_options,
+    responsible_options,
 )
 
 
-def _user_can_view(user) -> bool:
-    from apps.core.services.roles import DEPARTMENT_MANAGER, INFO_ADMIN, KEEPER, PLANNER
+def _can_view_module(user) -> bool:
+    from apps.core.services.access import user_roles
+    from apps.core.services.roles import ROLE_NAMES
 
-    return user.groups.filter(name__in=[PLANNER, INFO_ADMIN, KEEPER, DEPARTMENT_MANAGER]).exists() or user.is_superuser
+    if user.is_superuser:
+        return True
+    return bool(user_roles(user) & set(ROLE_NAMES))
 
 
 def _is_keeper(user) -> bool:
+    from apps.core.services.access import has_role
     from apps.core.services.roles import KEEPER
 
-    return user.groups.filter(name=KEEPER).exists()
-
-
-def _is_manager(user) -> bool:
-    from apps.core.services.roles import DEPARTMENT_MANAGER
-
-    return user.groups.filter(name=DEPARTMENT_MANAGER).exists()
+    return has_role(user, KEEPER)
 
 
 def _parse_date(s: str | None):
@@ -72,10 +71,11 @@ def _parse_filters(request: HttpRequest) -> dict:
         "plan_nos": [v for v in request.GET.getlist("plan_no") if v],
         "group_nos": [v for v in request.GET.getlist("group_system_no") if v],
         "contract_nos": [v for v in request.GET.getlist("contract_no") if v],
+        "responsibles": [v for v in request.GET.getlist("responsible") if v],
     }
 
 
-def _compute_initial_options(project):
+def _compute_initial_options(project, user=None):
     if not project:
         return {
             "contract_nos": [],
@@ -83,13 +83,21 @@ def _compute_initial_options(project):
             "materials": [],
             "plan_nos": [],
             "group_nos": [],
+            "responsibles": [],
         }
     from apps.core.models import Supplier
 
     base_qs = ProcurementContractItem.objects.filter(
         contract__status=ContractStatus.ACTIVE,
         contract__project=project,
-    ).select_related(
+    )
+    if user is not None:
+        from apps.core.services.access import visible_queryset
+        from apps.procurement.models import ProcurementContract
+
+        visible_ids = list(visible_queryset(user, ProcurementContract).values_list("pk", flat=True))
+        base_qs = base_qs.filter(contract_id__in=visible_ids)
+    base_qs = base_qs.select_related(
         "contract",
         "contract__supplier",
         "material",
@@ -121,12 +129,13 @@ def _compute_initial_options(project):
         "materials": materials,
         "plan_nos": plan_no_options(base_qs),
         "group_nos": group_no_options(base_qs),
+        "responsibles": responsible_options(base_qs),
     }
 
 
 @login_required
 def procurement_summary_view(request: HttpRequest) -> HttpResponse:
-    if not _user_can_view(request.user):
+    if not _can_view_module(request.user):
         return HttpResponseForbidden("无权访问采购汇总")
 
     project = get_current_project(request)
@@ -160,13 +169,15 @@ def procurement_summary_view(request: HttpRequest) -> HttpResponse:
             plan_nos=filters["plan_nos"] or None,
             group_nos=filters["group_nos"] or None,
             contract_nos=filters["contract_nos"] or None,
+            responsibles=filters["responsibles"] or None,
+            user=request.user,
         )
         rows = result["table_rows"]
         totals = result["totals"]
         source_totals = result["source_totals"]
         unsplit_contracts = result["unsplit_contracts"]
 
-    options = _compute_initial_options(project)
+    options = _compute_initial_options(project, user=request.user)
 
     active_filters = {
         "contract_nos": filters["contract_nos"],
@@ -176,6 +187,7 @@ def procurement_summary_view(request: HttpRequest) -> HttpResponse:
         "disciplines": filters["disciplines"],
         "plan_nos": [option_label(v, NO_PLAN_FILTER_LABEL) for v in filters["plan_nos"]],
         "group_nos": [option_label(v, NO_GROUP_FILTER_LABEL) for v in filters["group_nos"]],
+        "responsibles": filters["responsibles"],
         "sign_date_from": str(filters["sign_date_from"]) if filters["sign_date_from"] else "",
         "sign_date_to": str(filters["sign_date_to"]) if filters["sign_date_to"] else "",
         "created_date_from": str(filters["created_date_from"]) if filters["created_date_from"] else "",
@@ -191,6 +203,7 @@ def procurement_summary_view(request: HttpRequest) -> HttpResponse:
             active_filters["disciplines"],
             active_filters["plan_nos"],
             active_filters["group_nos"],
+            active_filters["responsibles"],
             active_filters["sign_date_from"],
             active_filters["sign_date_to"],
             active_filters["created_date_from"],
@@ -211,6 +224,7 @@ def procurement_summary_view(request: HttpRequest) -> HttpResponse:
             "materials": options["materials"],
             "plan_nos": options["plan_nos"],
             "group_nos": options["group_nos"],
+            "responsibles": options["responsibles"],
         },
         "source_choices": ProcurementSource.choices,
         "discipline_choices": TeamDiscipline.choices,
@@ -222,7 +236,7 @@ def procurement_summary_view(request: HttpRequest) -> HttpResponse:
 
 @login_required
 def procurement_summary_export(request: HttpRequest) -> HttpResponse:
-    if not _user_can_view(request.user):
+    if not _can_view_module(request.user):
         return HttpResponseForbidden("无权导出采购汇总")
 
     project = get_current_project(request)
@@ -244,6 +258,8 @@ def procurement_summary_export(request: HttpRequest) -> HttpResponse:
         plan_nos=filters["plan_nos"] or None,
         group_nos=filters["group_nos"] or None,
         contract_nos=filters["contract_nos"] or None,
+        responsibles=filters["responsibles"] or None,
+        user=request.user,
     )
 
     from openpyxl import Workbook
@@ -258,6 +274,7 @@ def procurement_summary_export(request: HttpRequest) -> HttpResponse:
         "合同号",
         "签订日期",
         "录入日期",
+        "责任计划员",
         "采购来源",
         "供方",
         "物资",
@@ -289,6 +306,7 @@ def procurement_summary_export(request: HttpRequest) -> HttpResponse:
                 safe(row["contract_no"]),
                 str(row["sign_date"]) if row["sign_date"] else "",
                 str(row["entry_date"]) if row["entry_date"] else "",
+                safe(row["responsible_planner"]),
                 safe(row["procurement_source_label"]),
                 safe(row["supplier_name"]),
                 safe(row["material_display"]),
@@ -310,6 +328,7 @@ def procurement_summary_export(request: HttpRequest) -> HttpResponse:
     ws.append(
         [
             "合计",
+            "",
             "",
             "",
             "",
@@ -386,9 +405,14 @@ def summary_filter_options_api(request: HttpRequest) -> HttpResponse:
         return JsonResponse({"values": []})
 
     column = request.GET.get("column", "")
+    from apps.core.services.access import visible_queryset
+    from apps.procurement.models import ProcurementContract
+
+    visible_ids = list(visible_queryset(request.user, ProcurementContract).values_list("pk", flat=True))
     base_qs = ProcurementContractItem.objects.filter(
         contract__status=ContractStatus.ACTIVE,
         contract__project=project,
+        contract_id__in=visible_ids,
     ).select_related(
         "contract",
         "contract__supplier",
@@ -405,6 +429,7 @@ def summary_filter_options_api(request: HttpRequest) -> HttpResponse:
     filter_disciplines = [v for v in request.GET.getlist("discipline") if v]
     filter_plan_nos = [v for v in request.GET.getlist("plan_no") if v]
     filter_group_nos = [v for v in request.GET.getlist("group_system_no") if v]
+    filter_responsibles = [v for v in request.GET.getlist("responsible") if v]
 
     qs = base_qs
     if filter_contract_nos and column != "contract_no":
@@ -423,6 +448,8 @@ def summary_filter_options_api(request: HttpRequest) -> HttpResponse:
         qs = qs.filter(plan_no_filter_q(filter_plan_nos))
     if filter_group_nos and column != "group_system_no":
         qs = qs.filter(group_no_filter_q(filter_group_nos))
+    if filter_responsibles and column != "responsible":
+        qs = qs.filter(contract__responsible_planner_id__in=filter_responsibles)
 
     from apps.core.utils import format_material_display
 
@@ -461,5 +488,7 @@ def summary_filter_options_api(request: HttpRequest) -> HttpResponse:
         values = plan_no_options(qs)
     elif column == "group_system_no":
         values = group_no_options(qs)
+    elif column == "responsible":
+        values = responsible_options(qs)
 
     return JsonResponse({"values": values})

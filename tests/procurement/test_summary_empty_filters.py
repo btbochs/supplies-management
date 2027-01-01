@@ -274,7 +274,7 @@ class TestSummaryPage:
         assert resp.status_code == 200
 
         ws = load_workbook(io.BytesIO(resp.content)).active
-        materials = [row[5] for row in ws.iter_rows(min_row=2, values_only=True) if row and row[5]]
+        materials = [row[6] for row in ws.iter_rows(min_row=2, values_only=True) if row and row[6]]
         assert len(materials) == 2
         assert any("弯头" in str(m) for m in materials)
         assert any("钢板" in str(m) for m in materials)
