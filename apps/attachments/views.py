@@ -37,24 +37,72 @@ def _user_groups(user):
     return set(user.groups.values_list("name", flat=True))
 
 
-def _check_view_perm(user, config):
+def _parent_visible(user, obj) -> bool:
+    """T5e：附件的可见性跟随父单据的可见范围（共用函数在 apps/core/services/access.py）。"""
+    from apps.core.services.access import can_view, is_registered
+
     if user.is_superuser:
         return True
-    return bool(_user_groups(user) & set(config["view_groups"]))
+    if obj is None:
+        return False
+    if is_registered(type(obj)):
+        return can_view(user, obj)
+    # 导入批次：跟随其生成的需求计划
+    plan = getattr(obj, "demand_plan", None)
+    if plan is not None:
+        return can_view(user, plan)
+    if getattr(obj, "imported_by_id", None) == user.pk:
+        return True
+    # 其他注册对象（全局基础数据、将来的收料单等）：按注册表声明的角色组回退
+    config = get_config(obj)
+    if config is not None:
+        return bool(_user_groups(user) & set(config.get("view_groups", [])))
+    return False
 
 
-def _check_upload_perm(user, config):
+def _parent_uploadable(user, obj) -> bool:
+    """T5e：附件上传跟随父单据的可改权限；非单据对象按注册表 upload_groups 回退。"""
+    from apps.core.services.access import can_edit, is_registered
+
     if user.is_superuser:
         return True
-    return bool(_user_groups(user) & set(config["upload_groups"]))
+    if obj is None:
+        return False
+    if is_registered(type(obj)):
+        return can_edit(user, obj)
+    if getattr(obj, "demand_plan", None) is not None or hasattr(obj, "imported_by_id"):
+        # 导入批次只有系统写入，不允许网页手工上传/删除
+        return False
+    config = get_config(obj)
+    if config is not None:
+        return bool(_user_groups(user) & set(config.get("upload_groups", [])))
+    return False
 
 
-def _check_delete_perm(user, attachment, config):
+def _parent_deletable(user, obj) -> bool:
+    """T5e：附件删除（非本人上传时）跟随父单据可改权限；非单据对象按 delete_groups 回退。"""
+    from apps.core.services.access import can_edit, is_registered
+
+    if user.is_superuser:
+        return True
+    if obj is None:
+        return False
+    if is_registered(type(obj)):
+        return can_edit(user, obj)
+    if getattr(obj, "demand_plan", None) is not None or hasattr(obj, "imported_by_id"):
+        return False
+    config = get_config(obj)
+    if config is not None:
+        return bool(_user_groups(user) & set(config.get("delete_groups", [])))
+    return False
+
+
+def _check_delete_perm(user, attachment):
     if user.is_superuser:
         return True
     if attachment.uploaded_by_id == user.pk:
         return True
-    return bool(_user_groups(user) & set(config["delete_groups"]))
+    return _parent_deletable(user, attachment.content_object)
 
 
 def _check_project_match(obj, current_project_id):
@@ -130,7 +178,7 @@ def attachment_upload(request):
     if config is None:
         return JsonResponse({"error": "该对象未注册附件功能"}, status=404)
 
-    if not _check_upload_perm(request.user, config):
+    if not _parent_uploadable(request.user, obj):
         return JsonResponse({"error": "无上传权限"}, status=403)
 
     current_project_id = _get_current_project_id(request)
@@ -187,8 +235,7 @@ def _serve_attachment(request, pk, inline=False):
     if not _check_project_match_for_attachment(att, current_project_id):
         return HttpResponse("附件不存在", status=404, content_type="text/plain; charset=utf-8")
 
-    config = get_config_by_content_type(att.content_type)
-    if config is not None and not _check_view_perm(request.user, config):
+    if not _parent_visible(request.user, att.content_object):
         return JsonResponse({"error": "无查看权限"}, status=403)
 
     content = read_file(att.stored_path)
@@ -255,8 +302,7 @@ def attachment_delete(request, pk):
     except ValidationError as e:
         return JsonResponse({"error": e.message if hasattr(e, "message") else str(e)}, status=403)
 
-    config = get_config_by_content_type(att.content_type)
-    if config is not None and not _check_delete_perm(request.user, att, config):
+    if not _check_delete_perm(request.user, att):
         return JsonResponse({"error": "无删除权限"}, status=403)
 
     reason = request.POST.get("reason", "").strip()
@@ -288,12 +334,12 @@ def attachment_list(request):
     if not _check_project_match(obj, current_project_id):
         return JsonResponse({"error": "对象不属于当前项目"}, status=404)
 
-    if not _check_view_perm(request.user, config):
+    if not _parent_visible(request.user, obj):
         return JsonResponse({"error": "无查看权限"}, status=403)
 
     attachments = get_attachments_for_object(obj, include_deleted=False)
-    can_upload = _check_upload_perm(request.user, config)
-    can_delete = bool(_user_groups(request.user) & set(config["delete_groups"])) or request.user.is_superuser
+    can_upload = _parent_uploadable(request.user, obj)
+    can_delete = _parent_deletable(request.user, obj)
 
     # 批量查询受保护的分组编号（避免 N+1）
     protected_group_ids = get_protected_group_ids(attachments)

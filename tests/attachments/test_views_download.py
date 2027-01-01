@@ -61,6 +61,11 @@ class TestDownloadPermission:
         assert response.status_code == 200
 
     def test_keeper_download(self, t10_planner, t10_keeper, t10_demand_plan, attachment_root, pdf_content):
+        from apps.core.models import PlannerKeeperLink
+        from apps.planning.services.demand_plan import submit_plan
+
+        PlannerKeeperLink.objects.get_or_create(planner=t10_planner, keeper=t10_keeper)
+        submit_plan(t10_demand_plan, t10_planner)  # T5e：仓库管理员看不到草稿的附件
         att = _create_attachment(t10_demand_plan, t10_planner, pdf_content)
         client = Client()
         _login_and_set_project(client, t10_keeper, t10_demand_plan.project)

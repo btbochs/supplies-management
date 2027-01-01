@@ -51,6 +51,11 @@ class TestListPermission:
         assert len(body["attachments"]) == 1
 
     def test_keeper_can_list(self, t10_planner, t10_keeper, t10_demand_plan, attachment_root, pdf_content):
+        from apps.core.models import PlannerKeeperLink
+        from apps.planning.services.demand_plan import submit_plan
+
+        PlannerKeeperLink.objects.get_or_create(planner=t10_planner, keeper=t10_keeper)
+        submit_plan(t10_demand_plan, t10_planner)  # T5e：仓库管理员看不到草稿的附件
         upload_attachment(
             obj=t10_demand_plan,
             user=t10_planner,

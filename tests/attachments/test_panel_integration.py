@@ -82,10 +82,10 @@ class TestAttachmentPanelIntegration:
         # 仓库管理员可以看到附件按钮
         assert "附件" in content
 
-    def test_info_admin_can_delete_any_attachment(
+    def test_info_admin_cannot_delete_others_attachment(
         self, t10_demand_plan, t10_info_admin, t10_planner, attachment_root, pdf_content
     ):
-        """信息管理员可以删除任何人上传的附件"""
+        """T5e：信息管理员不能删除他人上传的附件"""
         # 计划员上传一个附件
         att = upload_attachment(
             obj=t10_demand_plan,
@@ -104,9 +104,9 @@ class TestAttachmentPanelIntegration:
             {"reason": "测试删除"},
         )
 
-        assert response.status_code == 200
+        assert response.status_code == 403
         att.refresh_from_db()
-        assert att.is_deleted
+        assert not att.is_deleted
 
     def test_cancel_page_shows_evidence_upload(self, t10_demand_plan, t10_planner):
         """作废页面应显示依据附件上传区域"""
