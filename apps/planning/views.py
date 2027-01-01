@@ -116,7 +116,9 @@ def demand_plan_list(request):
 
     drawing_id_filters = [v for v in request.GET.getlist("drawing_id") if v]
     if drawing_id_filters:
-        plans = plans.filter(drawing_id__in=drawing_id_filters)
+        from apps.core.utils import drawing_filter_q
+
+        plans = plans.filter(drawing_filter_q("drawing", "usage_location", drawing_id_filters))
 
     submitted_by_filters = [v for v in request.GET.getlist("submitted_by") if v]
     if submitted_by_filters:
@@ -171,14 +173,15 @@ def demand_plan_list(request):
     is_manager = _user_is_manager(request.user)
 
     # 获取筛选选项（取值范围与可见范围一致）
+    from apps.core.utils import drawing_options_from_plans
+
     if _sees_all_projects(request.user):
         all_plans = visible_queryset(request.user, DemandPlan)
         teams = Team.objects.all().order_by("team_name")
-        drawings = DrawingInfo.objects.all().order_by("drawing_no")
     else:
         all_plans = visible_queryset(request.user, DemandPlan).filter(project=project)
         teams = Team.objects.filter(project=project).order_by("team_name")
-        drawings = DrawingInfo.objects.filter(project=project).order_by("drawing_no")
+    drawing_options = drawing_options_from_plans(all_plans)
 
     # 获取所有申报人、录入人、责任计划员（去重，取自可见范围）
     submitted_by_list = all_plans.values_list("submitted_by", flat=True).distinct().order_by("submitted_by")
@@ -215,7 +218,7 @@ def demand_plan_list(request):
             "plans": page_obj,
             "statuses": DemandPlanStatus.choices,
             "teams": teams,
-            "drawings": drawings,
+            "drawings": drawing_options,
             "submitted_by_list": submitted_by_list,
             "entered_by_list": entered_by_list,
             "materials": materials_in_project,
@@ -1416,7 +1419,9 @@ def demand_filter_options_api(request):
     if team_id_filters and column != "team_id":
         qs = qs.filter(team_id__in=team_id_filters)
     if drawing_id_filters and column != "drawing_id":
-        qs = qs.filter(drawing_id__in=drawing_id_filters)
+        from apps.core.utils import drawing_filter_q
+
+        qs = qs.filter(drawing_filter_q("drawing", "usage_location", drawing_id_filters))
     if submitted_by_filters and column != "submitted_by":
         qs = qs.filter(submitted_by__in=submitted_by_filters)
     if entered_by_filters and column != "entered_by":
@@ -1448,9 +1453,9 @@ def _extract_demand_filter_values(qs, column, project):
         return [{"value": str(t.id), "label": t.team_name} for t in teams]
 
     if column == "drawing_id":
-        drawing_ids = qs.values_list("drawing_id", flat=True).distinct()
-        drawings = DrawingInfo.objects.filter(id__in=drawing_ids).order_by("drawing_no")
-        return [{"value": str(d.id), "label": f"{d.drawing_no} - {d.purpose}"} for d in drawings]
+        from apps.core.utils import drawing_options_from_plans
+
+        return drawing_options_from_plans(qs)
 
     if column == "submitted_by":
         names = qs.values_list("submitted_by", flat=True).distinct().order_by("submitted_by")

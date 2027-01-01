@@ -1,6 +1,7 @@
 {% extends "core/base.html" %}
 {% load static static_tags %}
 {% load material_tags %}
+{% load drawing_tags %}
 
 {% block title %}需求计划{% endblock %}
 
@@ -68,7 +69,7 @@
     {% endfor %}
     {% for df in drawing_id_filters %}
     <span class="active-filter-tag">
-        图号: {% for drawing in drawings %}{% if drawing.id|stringformat:"s" == df %}{{ drawing.drawing_no }}{% endif %}{% endfor %}
+        图号: {% for drawing in drawings %}{% if drawing.value == df %}{{ drawing.label }}{% endif %}{% endfor %}
         <span class="remove" onclick="removeFilter('drawing_id')">×</span>
     </span>
     {% endfor %}
@@ -194,8 +195,8 @@
                     <div class="filter-checkbox-list">
                         {% for drawing in drawings %}
                         <div class="filter-option">
-                            <input type="checkbox" name="drawing_id" value="{{ drawing.id }}" id="fp_drawing_{{ forloop.counter }}" {% if drawing.id|stringformat:"s" in drawing_id_filters %}checked{% endif %}>
-                            <label for="fp_drawing_{{ forloop.counter }}">{{ drawing.drawing_no }}</label>
+                            <input type="checkbox" name="drawing_id" value="{{ drawing.value }}" id="fp_drawing_{{ forloop.counter }}" {% if drawing.value in drawing_id_filters %}checked{% endif %}>
+                            <label for="fp_drawing_{{ forloop.counter }}">{{ drawing.label }}</label>
                         </div>
                         {% endfor %}
                     </div>
@@ -397,7 +398,7 @@
                 {% endif %}
             </td>
             <td>{{ plan.team.team_name }}</td>
-            <td>{{ plan.drawing.drawing_no }} - {{ plan.drawing.purpose }}</td>
+            <td>{{ plan|plan_drawing_display }}</td>
             <td>{{ plan.submitted_by }}</td>
             <td>{{ plan.entered_by.username }}</td>
             <td>{{ plan.responsible_planner.username }}</td>

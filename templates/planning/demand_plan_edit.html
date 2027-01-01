@@ -1,5 +1,5 @@
 {% extends "core/base.html" %}
-{% load static static_tags %}
+{% load static static_tags drawing_tags %}
 {% load attachment_tags %}
 {% load material_tags %}
 
@@ -273,7 +273,7 @@
             <select name="drawing_id" class="form-control">
                 <option value="">请选择（不选则为无图号）</option>
                 {% for d in drawings %}
-                <option value="{{ d.pk }}" {% if post_data.drawing_id == d.pk|stringformat:"s" %}selected{% elif not is_new and plan.drawing_id == d.pk %}selected{% endif %}>{{ d.drawing_no }} - {{ d.purpose }}</option>
+                <option value="{{ d.pk }}" {% if post_data.drawing_id == d.pk|stringformat:"s" %}selected{% elif not is_new and plan.drawing_id == d.pk %}selected{% endif %}>{{ d|drawing_display }}</option>
                 {% endfor %}
             </select>
         </div>

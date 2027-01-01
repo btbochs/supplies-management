@@ -1,5 +1,5 @@
 {% extends "core/base.html" %}
-{% load static static_tags %}
+{% load static static_tags drawing_tags %}
 {% load material_tags %}
 
 {% block title %}{% if is_add_mode %}追加来源{% else %}选择需求明细{% endif %} - 采购计划{% endblock %}
@@ -283,7 +283,7 @@
                 data-team="{{ row.team.team_name }}"
                 data-submitted_by="{{ row.plan.submitted_by }}"
                 data-discipline="{{ row.discipline|default:'' }}"
-                data-drawing="{% if row.drawing %}{{ row.drawing.drawing_no }}{% endif %}"
+                data-drawing="{{ row.drawing|drawing_display:row.plan.usage_location }}"
                 data-purpose="{% if row.drawing %}{{ row.drawing.purpose|default:'' }}{% endif %}"
                 data-material="{{ row.demand_item.material.id }}"
                 data-material_text="{{ row.demand_item.material|material_display }}"
@@ -299,7 +299,7 @@
                 <td>{{ row.team.team_name }}</td>
                 <td>{{ row.plan.submitted_by }}</td>
                 <td>{{ row.team.get_discipline_display|default:"—" }}</td>
-                <td>{% if row.drawing %}{{ row.drawing.drawing_no }}{% else %}—{% endif %}</td>
+                <td>{{ row.drawing|drawing_display:row.plan.usage_location }}</td>
                 <td>{% if row.drawing and row.drawing.purpose %}{{ row.drawing.purpose }}{% else %}—{% endif %}</td>
                 <td>
                     {{ row.demand_item.material|material_display }}

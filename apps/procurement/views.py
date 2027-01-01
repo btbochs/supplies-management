@@ -96,10 +96,12 @@ def _filter_pending_items(pending_items: list[dict], request: HttpRequest) -> li
 
     drawing_filter = request.GET.get("drawing", "").strip()
     if drawing_filter:
+        from apps.core.utils import format_drawing_display
+
         pending_items = [
             item
             for item in pending_items
-            if item["drawing"] and item["drawing"].drawing_no and drawing_filter in item["drawing"].drawing_no
+            if drawing_filter in format_drawing_display(item["drawing"], item["plan"].usage_location)
         ]
 
     material_filter = request.GET.get("material", "").strip()
@@ -318,7 +320,13 @@ def procurement_plan_list(request: HttpRequest) -> HttpResponse:
     if filter_teams:
         demand_q |= Q(demand_plan_item__demand_plan__team_id__in=[int(t) for t in filter_teams])
     if filter_drawings:
-        demand_q |= Q(demand_plan_item__demand_plan__drawing_id__in=[int(d) for d in filter_drawings])
+        from apps.core.utils import drawing_filter_q
+
+        demand_q |= drawing_filter_q(
+            "demand_plan_item__demand_plan__drawing",
+            "demand_plan_item__demand_plan__usage_location",
+            filter_drawings,
+        )
     if demand_q:
         match_ids = set(
             ProcurementPlanItemDemandLink.objects.filter(
@@ -439,10 +447,14 @@ def procurement_plan_list(request: HttpRequest) -> HttpResponse:
         {dp.team for dp in dp_map.values() if dp.team},
         key=lambda t: t.team_name,
     )
-    drawing_options = sorted(
-        {dp.drawing for dp in dp_map.values() if dp.drawing},
-        key=lambda d: d.drawing_no,
+    from apps.core.utils import drawing_options_from_plans
+
+    linked_dp_ids = set(
+        ProcurementPlanItemDemandLink.objects.filter(procurement_plan_item__procurement_plan__in=base_qs).values_list(
+            "demand_plan_item__demand_plan_id", flat=True
+        )
     )
+    drawing_options = drawing_options_from_plans(DemandPlan.objects.filter(id__in=linked_dp_ids))
 
     from apps.core.models import MaterialMaster
 
@@ -606,10 +618,9 @@ def _build_plan_summary(plan_ids: list[int], all_sp=None, plan_items_map=None) -
             s["submitters"].append(dp.submitted_by)
         if dp.team:
             s["teams"].append(dp.team.team_name)
-        if dp.drawing:
-            s["drawings"].append(dp.drawing.drawing_no)
-        elif dp.usage_location:
-            s["drawings"].append(f"无图号({dp.usage_location})")
+        from apps.core.utils import format_drawing_display
+
+        s["drawings"].append(format_drawing_display(dp.drawing, dp.usage_location))
 
     return result
 
@@ -1521,7 +1532,13 @@ def procurement_plan_filter_options_api(request):
     if filter_teams and column != "team":
         demand_q |= Q(demand_plan_item__demand_plan__team_id__in=[int(t) for t in filter_teams])
     if filter_drawings and column != "drawing":
-        demand_q |= Q(demand_plan_item__demand_plan__drawing_id__in=[int(d) for d in filter_drawings])
+        from apps.core.utils import drawing_filter_q
+
+        demand_q |= drawing_filter_q(
+            "demand_plan_item__demand_plan__drawing",
+            "demand_plan_item__demand_plan__usage_location",
+            filter_drawings,
+        )
     if demand_q:
         from apps.procurement.models import ProcurementPlanItemDemandLink
 
@@ -1599,8 +1616,9 @@ def _extract_procurement_filter_values(qs, column, base_qs):
             return [{"value": str(t.id), "label": t.team_name} for t in teams]
 
         if column == "drawing":
-            drawings = sorted({dp.drawing for dp in dps if dp.drawing}, key=lambda d: d.drawing_no)
-            return [{"value": str(d.id), "label": d.drawing_no} for d in drawings]
+            from apps.core.utils import drawing_options_from_plans
+
+            return drawing_options_from_plans(dps)
 
     if column == "material":
         from apps.core.utils import format_material_display

@@ -295,7 +295,7 @@ class DemandPlanAdmin(admin.ModelAdmin):
         "plan_no",
         "project",
         "team",
-        "drawing",
+        "drawing_display",
         "status",
         "submit_date",
         "entered_by",
@@ -327,6 +327,12 @@ class DemandPlanAdmin(admin.ModelAdmin):
         css = {"all": ("css/admin_planning.css",)}
 
     actions = ["action_submit", "action_cancel"]
+
+    @admin.display(description="图号")
+    def drawing_display(self, obj):
+        from apps.core.utils import format_drawing_display
+
+        return format_drawing_display(obj.drawing, obj.usage_location)
 
     @admin.action(description="提交选中的草稿")
     def action_submit(self, request, queryset):

@@ -247,16 +247,13 @@ def build_summary(
             .select_related("demand_plan_item__demand_plan__drawing")
             .order_by("procurement_plan_item_id", "id")
         )
+        from apps.core.utils import format_drawing_display
+
         for link in links:
             pi_id = link.procurement_plan_item_id
             if pi_id not in usage_location_map:
                 dp = link.demand_plan_item.demand_plan
-                if dp.drawing:
-                    usage_location_map[pi_id] = dp.drawing.drawing_no
-                elif dp.usage_location:
-                    usage_location_map[pi_id] = f"无图号({dp.usage_location})"
-                else:
-                    usage_location_map[pi_id] = ""
+                usage_location_map[pi_id] = format_drawing_display(dp.drawing, dp.usage_location)
 
     table_rows = []
     totals = {"amount_excl_tax": Decimal("0"), "tax_amount": Decimal("0"), "amount_incl_tax": Decimal("0")}

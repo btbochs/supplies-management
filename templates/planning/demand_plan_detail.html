@@ -1,5 +1,5 @@
 {% extends "core/base.html" %}
-{% load static static_tags %}
+{% load static static_tags drawing_tags %}
 {% load attachment_tags %}
 {% load material_tags %}
 
@@ -181,7 +181,7 @@
         </div>
         <div class="form-group">
             <label>图号</label>
-            <div class="form-control-plaintext">{{ plan.drawing.drawing_no }} ({{ plan.drawing.purpose }})</div>
+            <div class="form-control-plaintext">{{ plan|plan_drawing_display }}</div>
         </div>
 
         <!-- 行2 -->

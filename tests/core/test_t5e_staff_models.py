@@ -537,3 +537,97 @@ class TestStaffAdmin:
         assert resp.status_code == 200
         resp = client.get("/admin/core/responsibilitytransferlog/add/")
         assert resp.status_code in (302, 403)
+
+
+class TestMultiAssignmentAndUnion:
+    """T5e 关系确认：一名仓库管理员可分管多个库别；计划员与仓库管理员多对多；
+    后台可正常录入；可见范围取并集。"""
+
+    def test_admin_can_create_links(self, client, superuser, planner, keeper):
+        client.force_login(superuser)
+        resp = client.post("/admin/core/plannerkeeperlink/add/", {"planner": planner.pk, "keeper": keeper.pk})
+        assert resp.status_code == 302
+        assert PlannerKeeperLink.objects.filter(planner=planner, keeper=keeper).exists()
+
+    def test_admin_can_assign_multiple_warehouses_to_one_keeper(self, client, superuser, keeper, warehouse, warehouse2):
+        client.force_login(superuser)
+        resp = client.post(
+            "/admin/core/keeperwarehouseassignment/add/", {"keeper": keeper.pk, "warehouse": warehouse.pk}
+        )
+        assert resp.status_code == 302
+        resp = client.post(
+            "/admin/core/keeperwarehouseassignment/add/", {"keeper": keeper.pk, "warehouse": warehouse2.pk}
+        )
+        assert resp.status_code == 302
+        assert KeeperWarehouseAssignment.objects.filter(keeper=keeper).count() == 2
+
+    def test_admin_can_link_one_keeper_to_multiple_planners(self, client, superuser, planner, planner2, keeper):
+        client.force_login(superuser)
+        for p in (planner, planner2):
+            resp = client.post("/admin/core/plannerkeeperlink/add/", {"planner": p.pk, "keeper": keeper.pk})
+            assert resp.status_code == 302
+        assert PlannerKeeperLink.objects.filter(keeper=keeper).count() == 2
+
+    def test_visibility_union_of_two_planners(self, project, planner, planner2, keeper):
+        """仓库管理员可见范围 = 所有直属计划员单据的并集。"""
+        from datetime import date as _date
+        from decimal import Decimal as _D
+
+        from apps.core.models import MaterialVariety, Team
+        from apps.core.services.access import visible_queryset
+        from apps.planning.models import DemandPlan, DemandPlanItem
+        from apps.planning.services.demand_plan import submit_plan
+
+        team = Team.objects.create(project=project, team_name="并集班组", leader="张三")
+        variety = MaterialVariety.objects.create(name="并集钢管", spec_model="Φ1", base_unit="米")
+        mat = variety.concrete_materials.create()
+        PlannerKeeperLink.objects.create(planner=planner, keeper=keeper)
+        PlannerKeeperLink.objects.create(planner=planner2, keeper=keeper)
+
+        plans = []
+        for owner in (planner, planner2):
+            p = DemandPlan.objects.create(
+                project=project, team=team, submitted_by="张三", usage_location="主体", entered_by=owner
+            )
+            DemandPlanItem.objects.create(
+                demand_plan=p, line_no=1, material=mat, qty=_D(1), unit="米", need_date=_date(2026, 12, 1)
+            )
+            submit_plan(p, owner)
+            plans.append(p)
+
+        visible = set(visible_queryset(keeper, DemandPlan).values_list("pk", flat=True))
+        assert {p.pk for p in plans} <= visible
+
+    def test_visibility_union_of_two_warehouses(self, project, planner, keeper, warehouse, warehouse2):
+        """分管多个库别时，可见范围 = 各库别映射分类物资单据的并集。"""
+        from datetime import date as _date
+        from decimal import Decimal as _D
+
+        from apps.core.models import MaterialVariety, Team
+        from apps.core.services.access import visible_queryset
+        from apps.planning.models import DemandPlan, DemandPlanItem
+        from apps.planning.services.demand_plan import submit_plan
+
+        cat_a = DictCategory.objects.create(category_code="UA", category_name="钢材A")
+        cat_b = DictCategory.objects.create(category_code="UB", category_name="水泥B")
+        CategoryWarehouseMap.objects.create(project=project, category=cat_a, warehouse=warehouse)
+        CategoryWarehouseMap.objects.create(project=project, category=cat_b, warehouse=warehouse2)
+        KeeperWarehouseAssignment.objects.create(keeper=keeper, warehouse=warehouse)
+        KeeperWarehouseAssignment.objects.create(keeper=keeper, warehouse=warehouse2)
+
+        team = Team.objects.create(project=project, team_name="并集班组2", leader="李四")
+        plans = []
+        for name, cat in (("并集A", cat_a), ("并集B", cat_b)):
+            variety = MaterialVariety.objects.create(name=name, spec_model="S1", base_unit="个", category=cat)
+            mat = variety.concrete_materials.create()
+            p = DemandPlan.objects.create(
+                project=project, team=team, submitted_by="李四", usage_location="主体", entered_by=planner
+            )
+            DemandPlanItem.objects.create(
+                demand_plan=p, line_no=1, material=mat, qty=_D(1), unit="个", need_date=_date(2026, 12, 1)
+            )
+            submit_plan(p, planner)
+            plans.append(p)
+
+        visible = set(visible_queryset(keeper, DemandPlan).values_list("pk", flat=True))
+        assert {p.pk for p in plans} <= visible

@@ -1,5 +1,5 @@
 {% extends "core/base.html" %}
-{% load static static_tags %}
+{% load static static_tags drawing_tags %}
 {% load attachment_tags %}
 
 {% block title %}{% if is_unsaved %}新建采购计划（未保存）{% else %}编辑采购计划 - {{ plan.plan_no }}{% endif %}{% endblock %}
@@ -328,8 +328,8 @@
                                 <td style="text-align: center;">&#x2514;</td>
                                 <td>{{ link.demand_plan_item.demand_plan.plan_no }}</td>
                                 <td>{{ link.demand_plan_item.demand_plan.team.team_name }}</td>
-                                <td>{{ link.demand_plan_item.demand_plan.drawing.drawing_no|default:"—" }}</td>
-                                <td>{{ link.demand_plan_item.demand_plan.drawing.purpose|default:"—" }}</td>
+                                <td>{{ link.demand_plan_item.demand_plan|plan_drawing_display }}</td>
+                                <td>{% if link.demand_plan_item.demand_plan.drawing %}{{ link.demand_plan_item.demand_plan.drawing.purpose|default:"—" }}{% else %}{{ link.demand_plan_item.demand_plan.usage_location|default:"—" }}{% endif %}</td>
                                 <td class="text-right">{{ link.demand_plan_item.qty }}</td>
                                 <td class="text-right">
                                     <input type="hidden" name="alloc_demand_item_{{ item.id }}" value="{{ link.demand_plan_item.id }}">
