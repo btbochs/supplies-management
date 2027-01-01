@@ -148,8 +148,14 @@
         <tr>
             <td style="font-weight: 600; padding: 4px 8px;">集团系统编号</td>
             <td style="padding: 4px 8px;">{{ plan.group_system_no|default:"—" }}</td>
-            <td style="font-weight: 600; padding: 4px 8px;">创建人</td>
+            <td style="font-weight: 600; padding: 4px 8px;">责任计划员</td>
+            <td style="padding: 4px 8px;">{{ plan.responsible_planner.username }}</td>
+        </tr>
+        <tr>
+            <td style="font-weight: 600; padding: 4px 8px;">实际操作人</td>
             <td style="padding: 4px 8px;">{{ plan.created_by.username }}</td>
+            <td style="font-weight: 600; padding: 4px 8px;"></td>
+            <td style="padding: 4px 8px;"></td>
         </tr>
         <tr>
             <td style="font-weight: 600; padding: 4px 8px;">创建日期</td>

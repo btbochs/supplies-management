@@ -30,7 +30,8 @@ DELETE_PERMISSIONS: dict[str, list[str]] = {
     "StandardReference": [PLANNER],
     "DictPressurePipeGrade": [PLANNER],
     "DemandPlan": [PLANNER, INFO_ADMIN],
-    "ProcurementPlan": [PLANNER, INFO_ADMIN],
+    # T5e：信息管理员对采购计划完全只读，删除角色表里不再出现
+    "ProcurementPlan": [PLANNER],
 }
 
 UNDELETABLE_MODELS = {

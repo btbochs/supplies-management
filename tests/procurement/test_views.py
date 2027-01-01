@@ -63,11 +63,11 @@ class TestProcurementPlanListView:
         session.save()
 
         plan1 = ProcurementPlan.objects.create(
-            project=project, created_by=user, status=ProcurementPlanStatus.REPORTED, group_system_no="JT-001"
+            project=project, created_by=planner_user, status=ProcurementPlanStatus.REPORTED, group_system_no="JT-001"
         )
 
         plan2 = ProcurementPlan.objects.create(
-            project=project2, created_by=user, status=ProcurementPlanStatus.REPORTED, group_system_no="JT-002"
+            project=project2, created_by=planner_user, status=ProcurementPlanStatus.REPORTED, group_system_no="JT-002"
         )
 
         response = client.get(reverse("procurement:plan_list"))
@@ -83,10 +83,10 @@ class TestProcurementPlanListView:
         session["current_project_id"] = project.id
         session.save()
 
-        ProcurementPlan.objects.create(project=project, created_by=user, status=ProcurementPlanStatus.DRAFT)
-        ProcurementPlan.objects.create(project=project, created_by=user, status=ProcurementPlanStatus.REPORTED)
-        ProcurementPlan.objects.create(project=project, created_by=user, status=ProcurementPlanStatus.COMPLETED)
-        ProcurementPlan.objects.create(project=project, created_by=user, status=ProcurementPlanStatus.VOIDED)
+        ProcurementPlan.objects.create(project=project, created_by=planner_user, status=ProcurementPlanStatus.DRAFT)
+        ProcurementPlan.objects.create(project=project, created_by=planner_user, status=ProcurementPlanStatus.REPORTED)
+        ProcurementPlan.objects.create(project=project, created_by=planner_user, status=ProcurementPlanStatus.COMPLETED)
+        ProcurementPlan.objects.create(project=project, created_by=planner_user, status=ProcurementPlanStatus.VOIDED)
 
         response = client.get(reverse("procurement:plan_list"))
         content = response.content.decode("utf-8")
@@ -103,9 +103,11 @@ class TestProcurementPlanListView:
         session["current_project_id"] = project.id
         session.save()
 
-        draft = ProcurementPlan.objects.create(project=project, created_by=user, status=ProcurementPlanStatus.DRAFT)
+        draft = ProcurementPlan.objects.create(
+            project=project, created_by=planner_user, status=ProcurementPlanStatus.DRAFT
+        )
         reported = ProcurementPlan.objects.create(
-            project=project, created_by=user, status=ProcurementPlanStatus.REPORTED
+            project=project, created_by=planner_user, status=ProcurementPlanStatus.REPORTED
         )
 
         response = client.get(reverse("procurement:plan_list") + "?status=reported")
@@ -121,8 +123,18 @@ class TestProcurementPlanListView:
         session["current_project_id"] = project.id
         session.save()
 
-        plan1 = ProcurementPlan.objects.create(project=project, created_by=user, status=ProcurementPlanStatus.REPORTED)
-        plan2 = ProcurementPlan.objects.create(project=project, created_by=user2, status=ProcurementPlanStatus.REPORTED)
+        plan1 = ProcurementPlan.objects.create(
+            project=project,
+            created_by=user,
+            responsible_planner=planner_user,
+            status=ProcurementPlanStatus.REPORTED,
+        )
+        plan2 = ProcurementPlan.objects.create(
+            project=project,
+            created_by=user2,
+            responsible_planner=planner_user,
+            status=ProcurementPlanStatus.REPORTED,
+        )
 
         response = client.get(reverse("procurement:plan_list") + f"?created_by={user.id}")
         body = _tbody(response.content.decode("utf-8"))
@@ -137,8 +149,12 @@ class TestProcurementPlanListView:
         session["current_project_id"] = project.id
         session.save()
 
-        plan1 = ProcurementPlan.objects.create(project=project, created_by=user, status=ProcurementPlanStatus.REPORTED)
-        plan2 = ProcurementPlan.objects.create(project=project, created_by=user, status=ProcurementPlanStatus.REPORTED)
+        plan1 = ProcurementPlan.objects.create(
+            project=project, created_by=planner_user, status=ProcurementPlanStatus.REPORTED
+        )
+        plan2 = ProcurementPlan.objects.create(
+            project=project, created_by=planner_user, status=ProcurementPlanStatus.REPORTED
+        )
 
         response = client.get(reverse("procurement:plan_list") + f"?plan_no={plan1.plan_no}")
         body = _tbody(response.content.decode("utf-8"))
@@ -154,10 +170,10 @@ class TestProcurementPlanListView:
         session.save()
 
         plan1 = ProcurementPlan.objects.create(
-            project=project, created_by=user, status=ProcurementPlanStatus.REPORTED, group_system_no="JT-001"
+            project=project, created_by=planner_user, status=ProcurementPlanStatus.REPORTED, group_system_no="JT-001"
         )
         plan2 = ProcurementPlan.objects.create(
-            project=project, created_by=user, status=ProcurementPlanStatus.REPORTED, group_system_no="JT-002"
+            project=project, created_by=planner_user, status=ProcurementPlanStatus.REPORTED, group_system_no="JT-002"
         )
 
         response = client.get(reverse("procurement:plan_list") + "?group_system_no=JT-001")
@@ -179,11 +195,15 @@ class TestProcurementPlanListView:
         yesterday = today - timedelta(days=1)
         two_days_ago = today - timedelta(days=2)
 
-        plan1 = ProcurementPlan.objects.create(project=project, created_by=user, status=ProcurementPlanStatus.REPORTED)
+        plan1 = ProcurementPlan.objects.create(
+            project=project, created_by=planner_user, status=ProcurementPlanStatus.REPORTED
+        )
         plan1.create_date = today
         plan1.save()
 
-        plan2 = ProcurementPlan.objects.create(project=project, created_by=user, status=ProcurementPlanStatus.REPORTED)
+        plan2 = ProcurementPlan.objects.create(
+            project=project, created_by=planner_user, status=ProcurementPlanStatus.REPORTED
+        )
         plan2.create_date = two_days_ago
         plan2.save()
 
@@ -202,7 +222,9 @@ class TestProcurementPlanListView:
 
         # 创建 60 个计划
         for _i in range(60):
-            ProcurementPlan.objects.create(project=project, created_by=user, status=ProcurementPlanStatus.REPORTED)
+            ProcurementPlan.objects.create(
+                project=project, created_by=planner_user, status=ProcurementPlanStatus.REPORTED
+            )
 
         # 第一页应该有 50 条
         response = client.get(reverse("procurement:plan_list"))
@@ -227,31 +249,40 @@ class TestProcurementPlanDetailView:
         session["current_project_id"] = project.id
         session.save()
 
-        plan = ProcurementPlan.objects.create(project=project, created_by=user, status=ProcurementPlanStatus.REPORTED)
+        plan = ProcurementPlan.objects.create(
+            project=project, created_by=planner_user, status=ProcurementPlanStatus.REPORTED
+        )
 
         response = client.get(reverse("procurement:plan_detail", args=[plan.id]))
         assert response.status_code == 200
 
-    def test_info_admin_can_access_detail_page(self, client, info_admin_user, project, user):
+    def test_info_admin_can_access_detail_page(self, client, info_admin_user, planner_user, project, user):
         """信息管理员可以访问详情页"""
         client.force_login(info_admin_user)
         session = client.session
         session["current_project_id"] = project.id
         session.save()
 
-        plan = ProcurementPlan.objects.create(project=project, created_by=user, status=ProcurementPlanStatus.REPORTED)
+        plan = ProcurementPlan.objects.create(
+            project=project, created_by=planner_user, status=ProcurementPlanStatus.REPORTED
+        )
 
         response = client.get(reverse("procurement:plan_detail", args=[plan.id]))
         assert response.status_code == 200
 
-    def test_keeper_can_access_detail_page(self, client, keeper_user, project, user):
-        """仓库管理员可以访问详情页"""
+    def test_keeper_can_access_detail_page(self, client, keeper_user, planner_user, project, user):
+        """直属仓库管理员可以访问详情页"""
+        from apps.core.models import PlannerKeeperLink
+
+        PlannerKeeperLink.objects.create(planner=planner_user, keeper=keeper_user)
         client.force_login(keeper_user)
         session = client.session
         session["current_project_id"] = project.id
         session.save()
 
-        plan = ProcurementPlan.objects.create(project=project, created_by=user, status=ProcurementPlanStatus.REPORTED)
+        plan = ProcurementPlan.objects.create(
+            project=project, created_by=planner_user, status=ProcurementPlanStatus.REPORTED
+        )
 
         response = client.get(reverse("procurement:plan_detail", args=[plan.id]))
         assert response.status_code == 200
@@ -265,7 +296,7 @@ class TestProcurementPlanDetailView:
 
         plan = ProcurementPlan.objects.create(
             project=project,
-            created_by=user,
+            created_by=planner_user,
             status=ProcurementPlanStatus.REPORTED,
             group_system_no="JT-001",
             remark="测试备注",
@@ -288,7 +319,9 @@ class TestProcurementPlanDetailView:
         session["current_project_id"] = project.id
         session.save()
 
-        plan = ProcurementPlan.objects.create(project=project, created_by=user, status=ProcurementPlanStatus.REPORTED)
+        plan = ProcurementPlan.objects.create(
+            project=project, created_by=planner_user, status=ProcurementPlanStatus.REPORTED
+        )
 
         ProcurementPlanItem.objects.create(
             procurement_plan=plan,
@@ -319,7 +352,9 @@ class TestProcurementPlanDetailView:
         session["current_project_id"] = project.id
         session.save()
 
-        plan = ProcurementPlan.objects.create(project=project, created_by=user, status=ProcurementPlanStatus.REPORTED)
+        plan = ProcurementPlan.objects.create(
+            project=project, created_by=planner_user, status=ProcurementPlanStatus.REPORTED
+        )
 
         item = ProcurementPlanItem.objects.create(
             procurement_plan=plan,
@@ -351,7 +386,9 @@ class TestProcurementPlanDetailView:
         session.save()
 
         # 在其他项目创建计划
-        plan = ProcurementPlan.objects.create(project=project2, created_by=user, status=ProcurementPlanStatus.REPORTED)
+        plan = ProcurementPlan.objects.create(
+            project=project2, created_by=planner_user, status=ProcurementPlanStatus.REPORTED
+        )
 
         response = client.get(reverse("procurement:plan_detail", args=[plan.id]))
         assert response.status_code == 404

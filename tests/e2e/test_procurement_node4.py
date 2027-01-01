@@ -405,6 +405,10 @@ def test_keeper_sees_both_sections_no_upload(
     page.wait_for_load_state("networkidle", timeout=15000)
     detail_url = page.url
 
+    from apps.core.models import PlannerKeeperLink
+
+    PlannerKeeperLink.objects.get_or_create(planner=n4_planner, keeper=n4_keeper)
+
     page.context.clear_cookies()
     _login_keeper(page, live_server)
 

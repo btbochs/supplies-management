@@ -56,13 +56,18 @@ PLANNING_MODEL_NAMES = [
     "DemandPlanCancellation",
 ]
 
-PROCUREMENT_MODEL_NAMES = [
+PROCUREMENT_PLAN_MODEL_NAMES = [
     "ProcurementPlan",
     "ProcurementPlanItem",
     "ProcurementPlanItemDemandLink",
+]
+
+PROCUREMENT_CONTRACT_MODEL_NAMES = [
     "ProcurementContract",
     "ProcurementContractItem",
 ]
+
+PROCUREMENT_MODEL_NAMES = PROCUREMENT_PLAN_MODEL_NAMES + PROCUREMENT_CONTRACT_MODEL_NAMES
 
 
 def _get_models(model_names: list[str], app_label: str = "core") -> list:
@@ -93,7 +98,8 @@ def ensure_roles(sender=None, **kwargs) -> None:
     material_models = _get_models(MATERIAL_MODEL_NAMES)
     unit_conversion_models = _get_models(UNIT_CONVERSION_MODEL_NAMES)
     planning_models = _get_models(PLANNING_MODEL_NAMES, "planning")
-    procurement_models = _get_models(PROCUREMENT_MODEL_NAMES, "procurement")
+    procurement_plan_models = _get_models(PROCUREMENT_PLAN_MODEL_NAMES, "procurement")
+    procurement_contract_models = _get_models(PROCUREMENT_CONTRACT_MODEL_NAMES, "procurement")
 
     basic_add_change_view = _get_perms(basic_models, ["add", "change", "view"])
     material_add_change_view = _get_perms(material_models, ["add", "change", "view"])
@@ -103,8 +109,9 @@ def ensure_roles(sender=None, **kwargs) -> None:
     unit_conversion_view_only = _get_perms(unit_conversion_models, ["view"])
     planning_add_change_view = _get_perms(planning_models, ["add", "change", "view"])
     planning_view_only = _get_perms(planning_models, ["view"])
-    procurement_add_change_view = _get_perms(procurement_models, ["add", "change", "view"])
-    procurement_view_only = _get_perms(procurement_models, ["view"])
+    procurement_plan_add_change_view = _get_perms(procurement_plan_models, ["add", "change", "view"])
+    procurement_contract_add_change_view = _get_perms(procurement_contract_models, ["add", "change", "view"])
+    procurement_view_only = _get_perms(procurement_plan_models + procurement_contract_models, ["view"])
 
     basic_delete = _get_perms(basic_models, ["delete"])
     material_delete = _get_perms(material_models, ["delete"])
@@ -119,7 +126,8 @@ def ensure_roles(sender=None, **kwargs) -> None:
         + material_add_change_view
         + unit_conversion_change_view
         + planning_add_change_view
-        + procurement_add_change_view
+        + procurement_plan_add_change_view
+        + procurement_contract_add_change_view
         + basic_delete
         + material_delete
         + demand_plan_delete
@@ -127,14 +135,15 @@ def ensure_roles(sender=None, **kwargs) -> None:
     )
 
     info_admin, _ = Group.objects.get_or_create(name=INFO_ADMIN)
+    # T5e：信息管理员对采购计划只读、不建、不删；合同可以录入（代录），删除仅限自己录入的（服务层校验）
     info_admin.permissions.set(
         basic_add_change_view
         + material_view_only
         + unit_conversion_view_only
         + planning_add_change_view
-        + procurement_add_change_view
+        + _get_perms(procurement_plan_models, ["view"])
+        + procurement_contract_add_change_view
         + demand_plan_delete
-        + procurement_plan_delete
     )
 
     keeper, _ = Group.objects.get_or_create(name=KEEPER)

@@ -181,8 +181,11 @@ class TestAttachmentCountInitialRender:
         assert match is not None
         assert match.group(1) == "1"
 
-    def test_detail_page_keeper_sees_correct_count(self, client, ac_keeper, ac_project, ac_data):
+    def test_detail_page_keeper_sees_correct_count(self, client, ac_keeper, ac_planner, ac_project, ac_data):
         """仓库管理员看到的数字也正确（本采购计划的有效附件数）。"""
+        from apps.core.models import PlannerKeeperLink
+
+        PlannerKeeperLink.objects.create(planner=ac_planner, keeper=ac_keeper)
         client.force_login(ac_keeper)
         session = client.session
         session["current_project_id"] = ac_project.id

@@ -319,6 +319,9 @@ class TestProcurementListFilterH:
         assert pp3.plan_no not in body
 
     def test_keeper_cannot_see_drafts_in_list(self, client, keeper, planner, project, team_a, drawing1, material1):
+        from apps.core.models import PlannerKeeperLink
+
+        PlannerKeeperLink.objects.create(planner=planner, keeper=keeper)
         dp1 = _create_demand_plan(project, team_a, drawing1, "张三", planner, material1)
         pp_draft = _create_procurement_plan_with_link(
             project, planner, material1, dp1, status=ProcurementPlanStatus.DRAFT
@@ -337,6 +340,9 @@ class TestProcurementListFilterH:
     def test_keeper_cannot_see_draft_in_value_lists(
         self, client, keeper, planner, project, team_a, drawing1, material1
     ):
+        from apps.core.models import PlannerKeeperLink
+
+        PlannerKeeperLink.objects.create(planner=planner, keeper=keeper)
         dp1 = _create_demand_plan(project, team_a, drawing1, "张三", planner, material1)
         pp_draft = _create_procurement_plan_with_link(
             project, planner, material1, dp1, status=ProcurementPlanStatus.DRAFT

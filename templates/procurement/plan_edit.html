@@ -229,10 +229,16 @@
             <td>{{ plan.project.project_name }}</td>
         </tr>
         <tr>
-            <td class="label-cell">创建人</td>
-            <td>{{ plan.created_by.username }}</td>
+            <td class="label-cell">责任计划员</td>
+            <td>{{ plan.responsible_planner.username }}</td>
             <td class="label-cell">创建日期</td>
             <td>{{ plan.create_date|date:"Y-m-d" }}</td>
+        </tr>
+        <tr>
+            <td class="label-cell">实际操作人</td>
+            <td>{{ plan.created_by.username }}</td>
+            <td class="label-cell"></td>
+            <td></td>
         </tr>
         <tr>
             <td class="label-cell">集团系统采购计划编号</td>

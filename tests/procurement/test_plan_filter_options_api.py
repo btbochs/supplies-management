@@ -196,6 +196,9 @@ class TestProcurementPlanFilterOptionsAPI:
     def test_keeper_cannot_see_draft_values(
         self, client, keeper_pj, planner_pj, project_pj, team_pj1, drawing_pj1, material_pj1
     ):
+        from apps.core.models import PlannerKeeperLink
+
+        PlannerKeeperLink.objects.create(planner=planner_pj, keeper=keeper_pj)
         dp1 = _create_demand_plan(project_pj, team_pj1, drawing_pj1, "张三", planner_pj, material_pj1)
         _create_procurement_plan_with_link(
             project_pj, planner_pj, material_pj1, dp1, status=ProcurementPlanStatus.DRAFT

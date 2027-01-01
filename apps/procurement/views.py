@@ -12,6 +12,17 @@ from django.http import Http404, HttpRequest, HttpResponse, HttpResponseForbidde
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET
 
+from apps.core.services.access import (
+    can_create,
+    can_edit,
+    can_view,
+    delegation_choices,
+    has_role,
+    is_department_manager,
+    resolve_responsible_planner,
+    user_roles,
+    visible_queryset,
+)
 from apps.core.services.roles import KEEPER
 from apps.core.utils.project import get_current_project
 from apps.procurement.models import (
@@ -23,26 +34,44 @@ from apps.procurement.models import (
 )
 
 
-def _user_can_edit(user) -> bool:
-    from apps.core.services.roles import INFO_ADMIN, PLANNER
+def _can_view_module(user) -> bool:
+    """页面入口：四类业务角色和超级用户可以进入；具体可见范围由 visible_queryset 过滤。"""
+    from apps.core.services.roles import ROLE_NAMES
 
-    return user.groups.filter(name__in=[PLANNER, INFO_ADMIN]).exists() or user.is_superuser
-
-
-def _user_can_view(user) -> bool:
-    from apps.core.services.roles import DEPARTMENT_MANAGER, INFO_ADMIN, KEEPER, PLANNER
-
-    return user.groups.filter(name__in=[PLANNER, INFO_ADMIN, KEEPER, DEPARTMENT_MANAGER]).exists() or user.is_superuser
+    if user.is_superuser:
+        return True
+    return bool(user_roles(user) & set(ROLE_NAMES))
 
 
 def _is_keeper(user) -> bool:
-    return user.groups.filter(name=KEEPER).exists()
+    return has_role(user, KEEPER)
 
 
 def _is_manager(user) -> bool:
-    from apps.core.services.roles import DEPARTMENT_MANAGER
+    return is_department_manager(user)
 
-    return user.groups.filter(name=DEPARTMENT_MANAGER).exists()
+
+def _sees_all_projects(user) -> bool:
+    return user.is_superuser or is_department_manager(user)
+
+
+def _plan_write_gate(user):
+    """采购计划写操作仅计划员和超级用户（T5e：信息管理员对采购计划完全只读）。
+
+    在查找单据之前先按角色拒绝，避免向无权者泄露单据是否存在。
+    """
+    from apps.core.services.roles import PLANNER
+
+    if user.is_superuser or has_role(user, PLANNER):
+        return None
+    return HttpResponseForbidden("无权操作采购计划（仅计划员）")
+
+
+def _get_plan_for_request(request: HttpRequest, pk: int) -> ProcurementPlan:
+    """按当前项目取采购计划；部门主管和超级用户不限项目（写权限随后由 can_edit 拒绝）。"""
+    if _sees_all_projects(request.user):
+        return get_object_or_404(ProcurementPlan, id=pk)
+    return get_object_or_404(ProcurementPlan, id=pk, project=get_current_project(request))
 
 
 def _parse_date(value: str):
@@ -108,6 +137,7 @@ def _get_select_demands_context(
     request: HttpRequest,
     project,
     error: str = "",
+    responsible=None,
 ) -> dict:
     """构建选择需求页/追加来源页的上下文。"""
     total_count = len(pending_items)
@@ -124,6 +154,8 @@ def _get_select_demands_context(
         "is_truncated": is_truncated,
         "not_discipline_items": not_discipline_count,
         "error": error,
+        "responsible_choices": [] if is_add_mode else delegation_choices(request.user),
+        "current_responsible": responsible,
     }
 
 
@@ -222,7 +254,7 @@ def procurement_plan_list(request: HttpRequest) -> HttpResponse:
 
     from apps.planning.models import DemandPlan
 
-    if not _user_can_view(request.user):
+    if not _can_view_module(request.user):
         return HttpResponseForbidden("无权访问采购计划")
 
     is_manager = _is_manager(request.user)
@@ -235,24 +267,23 @@ def procurement_plan_list(request: HttpRequest) -> HttpResponse:
                 "plans": [],
                 "page_obj": None,
                 "statuses": ProcurementPlanStatus.choices,
-                "can_edit": _user_can_edit(request.user),
+                "can_create": False,
                 "is_keeper": _is_keeper(request.user),
                 "is_manager": is_manager,
             },
         )
 
     is_keeper = _is_keeper(request.user)
-    if is_manager:
-        base_qs = ProcurementPlan.objects.all().select_related("created_by", "project").order_by("-plan_no")
-    else:
-        base_qs = ProcurementPlan.objects.filter(project=project).select_related("created_by").order_by("-plan_no")
-        if is_keeper:
-            base_qs = base_qs.exclude(status=ProcurementPlanStatus.DRAFT)
+    base_qs = visible_queryset(request.user, ProcurementPlan).select_related("created_by", "responsible_planner")
+    base_qs = (
+        base_qs.select_related("project") if _sees_all_projects(request.user) else base_qs.filter(project=project)
+    ).order_by("-plan_no")
 
     filter_plan_nos = [v for v in request.GET.getlist("plan_no") if v]
     filter_statuses = [v for v in request.GET.getlist("status") if v]
     filter_group_nos = [v for v in request.GET.getlist("group_system_no") if v]
     filter_creators = [v for v in request.GET.getlist("created_by") if v]
+    filter_responsibles = [v for v in request.GET.getlist("responsible") if v]
     filter_date_from = _parse_date(request.GET.get("date_from", "").strip())
     filter_date_to = _parse_date(request.GET.get("date_to", "").strip())
     filter_demand_plan_nos = [v for v in request.GET.getlist("demand_plan_no") if v]
@@ -272,6 +303,8 @@ def procurement_plan_list(request: HttpRequest) -> HttpResponse:
         plans = plans.filter(group_system_no__in=filter_group_nos)
     if filter_creators:
         plans = plans.filter(created_by_id__in=filter_creators)
+    if filter_responsibles:
+        plans = plans.filter(responsible_planner_id__in=filter_responsibles)
     if filter_date_from:
         plans = plans.filter(create_date__gte=filter_date_from)
     if filter_date_to:
@@ -382,6 +415,11 @@ def procurement_plan_list(request: HttpRequest) -> HttpResponse:
         .order_by("group_system_no")
     )
     creator_options = list(User.objects.filter(created_procurement_plans__in=base_qs).distinct().order_by("username"))
+    responsible_options = list(
+        User.objects.filter(pk__in=base_qs.values_list("responsible_planner_id", flat=True).distinct()).order_by(
+            "username"
+        )
+    )
 
     all_links = ProcurementPlanItemDemandLink.objects.filter(
         procurement_plan_item__procurement_plan_id__in=plan_ids
@@ -420,7 +458,7 @@ def procurement_plan_list(request: HttpRequest) -> HttpResponse:
         "page_obj": page_obj,
         "statuses": ProcurementPlanStatus.choices,
         "is_manager": is_manager,
-        "can_edit": _user_can_edit(request.user),
+        "can_create": can_create(request.user, ProcurementPlan),
         "is_keeper": is_keeper,
         "summary": summary,
         "filters": {
@@ -428,6 +466,7 @@ def procurement_plan_list(request: HttpRequest) -> HttpResponse:
             "statuses": filter_statuses,
             "group_nos": filter_group_nos,
             "creators": filter_creators,
+            "responsibles": filter_responsibles,
             "date_from": request.GET.get("date_from", ""),
             "date_to": request.GET.get("date_to", ""),
             "demand_plan_nos": filter_demand_plan_nos,
@@ -442,6 +481,7 @@ def procurement_plan_list(request: HttpRequest) -> HttpResponse:
             "plan_nos": plan_no_options,
             "group_nos": group_no_options,
             "creators": creator_options,
+            "responsibles": responsible_options,
             "demand_plan_nos": demand_plan_no_options,
             "submitters": submitter_options,
             "teams": team_options,
@@ -631,19 +671,20 @@ def _annotate_plans_with_summary(plan_list: list, summary: dict) -> None:
 @login_required
 def procurement_plan_detail(request: HttpRequest, pk: int) -> HttpResponse:
     """采购计划详情页（只读）。"""
-    if not _user_can_view(request.user):
+    if not _can_view_module(request.user):
         return HttpResponseForbidden("无权查看采购计划")
 
     is_manager = _is_manager(request.user)
     project = get_current_project(request)
-    if is_manager:
+    if _sees_all_projects(request.user):
         plan = get_object_or_404(ProcurementPlan, id=pk)
     else:
         plan = get_object_or_404(ProcurementPlan, id=pk, project=project)
 
+    if not can_view(request.user, plan):
+        raise Http404("无权查看该采购计划")
+
     keeper = _is_keeper(request.user)
-    if keeper and plan.status == ProcurementPlanStatus.DRAFT:
-        raise Http404("草稿状态的采购计划不可查看")
 
     items_with_allocations = _build_items_with_allocations(plan)
 
@@ -663,16 +704,16 @@ def procurement_plan_detail(request: HttpRequest, pk: int) -> HttpResponse:
 
     ct = ContentType.objects.get_for_model(ProcurementPlan)
 
-    can_upload = _user_can_edit(request.user)
+    can_edit_flag = can_edit(request.user, plan)
 
     context = {
         "plan": plan,
         "items_with_allocations": items_with_allocations,
-        "can_edit": _user_can_edit(request.user),
+        "can_edit": can_edit_flag,
         "is_keeper": keeper,
         "is_manager": is_manager,
         "content_type_id": ct.id,
-        "can_upload_attachment": can_upload,
+        "can_upload_attachment": can_edit_flag,
     }
     return render(request, "procurement/plan_detail.html", context)
 
@@ -682,8 +723,8 @@ def procurement_plan_new(request: HttpRequest) -> HttpResponse:
     """新建采购计划（选择需求页）。"""
     from apps.procurement.services.procurement_plan import get_pending_demand_items
 
-    if not _user_can_edit(request.user):
-        return HttpResponseForbidden("无权访问采购计划")
+    if not can_create(request.user, ProcurementPlan):
+        return HttpResponseForbidden("无权新建采购计划（仅计划员可以新建）")
 
     project = get_current_project(request)
     if not project:
@@ -691,20 +732,39 @@ def procurement_plan_new(request: HttpRequest) -> HttpResponse:
             request, "procurement/plan_select_demands.html", {"pending_items": [], "is_add_mode": False, "plan": None}
         )
 
-    pending_items = get_pending_demand_items(project)
+    from django.core.exceptions import ValidationError as DjangoValidationError
+
+    try:
+        responsible = resolve_responsible_planner(
+            request.user, request.POST.get("responsible_planner_id") or request.GET.get("responsible_id") or None
+        )
+    except DjangoValidationError as e:
+        responsible = None
+        resolve_error = e.messages[0] if hasattr(e, "messages") else str(e)
+    else:
+        resolve_error = ""
+
+    if responsible is None:
+        return render(
+            request,
+            "procurement/plan_select_demands.html",
+            _get_select_demands_context([], False, None, request, project, error=resolve_error),
+        )
+
+    pending_items = get_pending_demand_items(project, responsible_planner=responsible)
     pending_items = _filter_pending_items(pending_items, request)
 
     if request.method == "POST":
-        return _handle_new_post(request, project, pending_items)
+        return _handle_new_post(request, project, pending_items, responsible)
 
     return render(
         request,
         "procurement/plan_select_demands.html",
-        _get_select_demands_context(pending_items, False, None, request, project),
+        _get_select_demands_context(pending_items, False, None, request, project, responsible=responsible),
     )
 
 
-def _handle_new_post(request: HttpRequest, project, pending_items):
+def _handle_new_post(request: HttpRequest, project, pending_items, responsible):
     """处理选择需求页的 POST 请求（保存临时数据，不创建计划）。"""
     from apps.procurement.services.procurement_plan import save_procurement_staging
 
@@ -713,7 +773,9 @@ def _handle_new_post(request: HttpRequest, project, pending_items):
         return render(
             request,
             "procurement/plan_select_demands.html",
-            _get_select_demands_context(pending_items, False, None, request, project, error="请至少选择一条需求明细"),
+            _get_select_demands_context(
+                pending_items, False, None, request, project, error="请至少选择一条需求明细", responsible=responsible
+            ),
         )
 
     try:
@@ -722,6 +784,7 @@ def _handle_new_post(request: HttpRequest, project, pending_items):
             user=request.user,
             project=project,
             demand_item_ids=demand_item_ids,
+            responsible_planner_id=responsible.pk,
         )
         return redirect("procurement:plan_new_draft", staging_id=staging_id)
     except (ValueError, TypeError) as e:
@@ -729,7 +792,13 @@ def _handle_new_post(request: HttpRequest, project, pending_items):
             request,
             "procurement/plan_select_demands.html",
             _get_select_demands_context(
-                pending_items, False, None, request, project, error=f"选择的需求明细格式错误：{e}"
+                pending_items,
+                False,
+                None,
+                request,
+                project,
+                error=f"选择的需求明细格式错误：{e}",
+                responsible=responsible,
             ),
         )
 
@@ -738,11 +807,15 @@ def _handle_new_post(request: HttpRequest, project, pending_items):
 def procurement_plan_edit(request: HttpRequest, pk: int) -> HttpResponse:
     """编辑采购计划。"""
 
-    if not _user_can_edit(request.user):
-        return HttpResponseForbidden("无权访问采购计划")
+    denied = _plan_write_gate(request.user)
+    if denied is not None:
+        return denied
 
     project = get_current_project(request)
     plan = get_object_or_404(ProcurementPlan, id=pk, project=project)
+
+    if not can_edit(request.user, plan):
+        return HttpResponseForbidden("无权编辑该采购计划（只能编辑自己负责的）")
 
     if not plan.is_draft:
         return redirect("procurement:plan_detail", pk=pk)
@@ -831,16 +904,20 @@ def procurement_plan_add(request: HttpRequest, pk: int) -> HttpResponse:
         get_pending_demand_items,
     )
 
-    if not _user_can_edit(request.user):
-        return HttpResponseForbidden("无权访问采购计划")
+    denied = _plan_write_gate(request.user)
+    if denied is not None:
+        return denied
 
     project = get_current_project(request)
     plan = get_object_or_404(ProcurementPlan, id=pk, project=project)
 
+    if not can_edit(request.user, plan):
+        return HttpResponseForbidden("无权编辑该采购计划（只能编辑自己负责的）")
+
     if not plan.is_draft:
         return redirect("procurement:plan_detail", pk=pk)
 
-    pending_items = get_pending_demand_items(project)
+    pending_items = get_pending_demand_items(project, responsible_planner=plan.responsible_planner)
     pending_items = _filter_pending_items(pending_items, request)
 
     if request.method == "POST":
@@ -874,6 +951,9 @@ def _handle_add_post(request: HttpRequest, plan, pending_items, project):
         with transaction.atomic():
             for demand_item_id in selected_ids:
                 _append_single_demand(plan, int(demand_item_id))
+            from apps.core.services.staff import record_operation
+
+            record_operation(plan, request.user, "append")
         return redirect("procurement:plan_edit", pk=plan.id)
     except ProcurementPlanError as e:
         return render(
@@ -889,9 +969,13 @@ def _append_single_demand(plan, demand_item_id: int):
 
     from apps.planning.models import DemandPlanItem
     from apps.procurement.models import ProcurementPlanItem
-    from apps.procurement.services.procurement_plan import get_allocated_qty_for_demand_item
+    from apps.procurement.services.procurement_plan import ProcurementPlanError, get_allocated_qty_for_demand_item
 
-    demand_item = DemandPlanItem.objects.get(id=demand_item_id)
+    demand_item = DemandPlanItem.objects.select_related("demand_plan").get(id=demand_item_id)
+    if demand_item.demand_plan.responsible_planner_id != plan.responsible_planner_id:
+        raise ProcurementPlanError(
+            f"需求计划 {demand_item.demand_plan.plan_no} 的责任计划员与本草稿不一致，不能追加（只能选同一责任计划员的需求明细）"
+        )
     material = demand_item.material
     discipline = demand_item.demand_plan.team.discipline
     unit = demand_item.unit
@@ -954,14 +1038,17 @@ def _append_single_demand(plan, demand_item_id: int):
 @login_required
 def procurement_plan_update_group_no(request: HttpRequest, pk: int) -> HttpResponse:
     """修改集团系统采购计划编号（POST）。"""
-    if not _user_can_edit(request.user):
-        return HttpResponseForbidden("无权访问采购计划")
-
     if request.method != "POST":
         return HttpResponseForbidden("仅支持 POST 请求")
 
-    project = get_current_project(request)
-    plan = get_object_or_404(ProcurementPlan, id=pk, project=project)
+    denied = _plan_write_gate(request.user)
+    if denied is not None:
+        return denied
+
+    plan = _get_plan_for_request(request, pk)
+
+    if not can_edit(request.user, plan):
+        return HttpResponseForbidden("无权操作该采购计划（只能操作自己负责的）")
 
     from django.db import IntegrityError
 
@@ -980,7 +1067,7 @@ def procurement_plan_update_group_no(request: HttpRequest, pk: int) -> HttpRespo
             {
                 "plan": plan,
                 "items_with_allocations": _build_items_with_allocations(plan),
-                "can_edit": _user_can_edit(request.user),
+                "can_edit": can_edit(request.user, plan),
                 "is_keeper": _is_keeper(request.user),
                 "error": str(e),
             },
@@ -992,7 +1079,7 @@ def procurement_plan_update_group_no(request: HttpRequest, pk: int) -> HttpRespo
             {
                 "plan": plan,
                 "items_with_allocations": _build_items_with_allocations(plan),
-                "can_edit": _user_can_edit(request.user),
+                "can_edit": can_edit(request.user, plan),
                 "is_keeper": _is_keeper(request.user),
                 "error": "集团系统采购计划编号已被其他计划使用，请更换",
             },
@@ -1013,14 +1100,17 @@ def procurement_plan_report(request: HttpRequest, pk: int) -> HttpResponse:
         mark_reported,
     )
 
-    if not _user_can_edit(request.user):
-        return HttpResponseForbidden("无权操作采购计划")
-
     if request.method != "POST":
         return HttpResponseForbidden("仅支持 POST 请求")
 
-    project = get_current_project(request)
-    plan = get_object_or_404(ProcurementPlan, id=pk, project=project)
+    denied = _plan_write_gate(request.user)
+    if denied is not None:
+        return denied
+
+    plan = _get_plan_for_request(request, pk)
+
+    if not can_edit(request.user, plan):
+        return HttpResponseForbidden("无权操作该采购计划（只能操作自己负责的）")
 
     if plan.status != ProcurementPlanStatus.DRAFT:
         items_with_allocations = _build_items_with_allocations(plan, include_max=True)
@@ -1067,17 +1157,20 @@ def procurement_plan_complete(request: HttpRequest, pk: int) -> HttpResponse:
         mark_completed,
     )
 
-    if not _user_can_edit(request.user):
-        return HttpResponseForbidden("无权操作采购计划")
-
     if request.method != "POST":
         return HttpResponseForbidden("仅支持 POST 请求")
 
-    project = get_current_project(request)
-    plan = get_object_or_404(ProcurementPlan, id=pk, project=project)
+    denied = _plan_write_gate(request.user)
+    if denied is not None:
+        return denied
+
+    plan = _get_plan_for_request(request, pk)
+
+    if not can_edit(request.user, plan):
+        return HttpResponseForbidden("无权操作该采购计划（只能操作自己负责的）")
 
     try:
-        mark_completed(plan)
+        mark_completed(plan, user=request.user)
     except ProcurementPlanError as e:
         items_with_allocations = _build_items_with_allocations(plan)
         return render(
@@ -1086,7 +1179,7 @@ def procurement_plan_complete(request: HttpRequest, pk: int) -> HttpResponse:
             {
                 "plan": plan,
                 "items_with_allocations": items_with_allocations,
-                "can_edit": _user_can_edit(request.user),
+                "can_edit": can_edit(request.user, plan),
                 "is_keeper": _is_keeper(request.user),
                 "error": str(e),
             },
@@ -1103,14 +1196,17 @@ def procurement_plan_void(request: HttpRequest, pk: int) -> HttpResponse:
         void_plan,
     )
 
-    if not _user_can_edit(request.user):
-        return HttpResponseForbidden("无权操作采购计划")
-
     if request.method != "POST":
         return HttpResponseForbidden("仅支持 POST 请求")
 
-    project = get_current_project(request)
-    plan = get_object_or_404(ProcurementPlan, id=pk, project=project)
+    denied = _plan_write_gate(request.user)
+    if denied is not None:
+        return denied
+
+    plan = _get_plan_for_request(request, pk)
+
+    if not can_edit(request.user, plan):
+        return HttpResponseForbidden("无权操作该采购计划（只能操作自己负责的）")
 
     reason = request.POST.get("reason", "").strip()
     try:
@@ -1123,7 +1219,7 @@ def procurement_plan_void(request: HttpRequest, pk: int) -> HttpResponse:
             {
                 "plan": plan,
                 "items_with_allocations": items_with_allocations,
-                "can_edit": _user_can_edit(request.user),
+                "can_edit": can_edit(request.user, plan),
                 "is_keeper": _is_keeper(request.user),
                 "error": str(e),
             },
@@ -1137,14 +1233,17 @@ def procurement_plan_delete(request: HttpRequest, pk: int) -> HttpResponse:
     """删除草稿（POST，调用 T10b delete_with_reason）。"""
     from apps.core.services.deletion import delete_with_reason
 
-    if not _user_can_edit(request.user):
-        return HttpResponseForbidden("无权操作采购计划")
-
     if request.method != "POST":
         return HttpResponseForbidden("仅支持 POST 请求")
 
-    project = get_current_project(request)
-    plan = get_object_or_404(ProcurementPlan, id=pk, project=project)
+    denied = _plan_write_gate(request.user)
+    if denied is not None:
+        return denied
+
+    plan = _get_plan_for_request(request, pk)
+
+    if not can_edit(request.user, plan):
+        return HttpResponseForbidden("无权操作该采购计划（只能操作自己负责的）")
 
     if plan.status != ProcurementPlanStatus.DRAFT:
         return HttpResponseForbidden("已上报、已完成或已作废的采购计划不可删除")
@@ -1166,18 +1265,17 @@ def procurement_plan_delete(request: HttpRequest, pk: int) -> HttpResponse:
 @login_required
 def procurement_plan_export(request: HttpRequest, pk: int) -> HttpResponse:
     """导出采购计划 Excel。"""
-    if not _user_can_view(request.user):
+    if not _can_view_module(request.user):
         return HttpResponseForbidden("无权查看采购计划")
 
-    is_manager = _is_manager(request.user)
     project = get_current_project(request)
-    if is_manager:
+    if _sees_all_projects(request.user):
         plan = get_object_or_404(ProcurementPlan, id=pk)
     else:
         plan = get_object_or_404(ProcurementPlan, id=pk, project=project)
 
-    if _is_keeper(request.user) and plan.status == ProcurementPlanStatus.DRAFT:
-        raise Http404("草稿状态的采购计划不可导出")
+    if not can_view(request.user, plan):
+        raise Http404("无权导出该采购计划")
 
     from apps.procurement.services.excel_export import export_procurement_plan
 
@@ -1208,8 +1306,8 @@ def procurement_plan_new_draft(request: HttpRequest, staging_id: str) -> HttpRes
         prepare_unsaved_plan_context,
     )
 
-    if not _user_can_edit(request.user):
-        return HttpResponseForbidden("无权访问采购计划")
+    if not can_create(request.user, ProcurementPlan):
+        return HttpResponseForbidden("无权新建采购计划（仅计划员可以新建）")
 
     project = get_current_project(request)
     if not project:
@@ -1256,6 +1354,13 @@ def _handle_draft_save_post(request: HttpRequest, staging_id: str, staging_data:
     demand_item_ids = staging_data["demand_item_ids"]
     remark = request.POST.get("plan_remark", "").strip()
 
+    responsible = None
+    responsible_id = staging_data.get("responsible_planner_id")
+    if responsible_id:
+        from django.contrib.auth.models import User
+
+        responsible = User.objects.filter(pk=responsible_id).first()
+
     try:
         with transaction.atomic():
             plan = create_procurement_plan_from_demands(
@@ -1263,6 +1368,7 @@ def _handle_draft_save_post(request: HttpRequest, staging_id: str, staging_data:
                 user=request.user,
                 demand_item_ids=demand_item_ids,
                 remark=remark,
+                responsible_planner=responsible,
             )
 
             items_data = _parse_draft_form_to_items_data(request, plan)
@@ -1369,6 +1475,7 @@ def procurement_plan_filter_options_api(request):
         "drawing",
         "material",
         "created_by",
+        "responsible",
     }
     if not column or column not in valid_columns:
         return JsonResponse({"error": "invalid column"}, status=400)
@@ -1378,18 +1485,16 @@ def procurement_plan_filter_options_api(request):
     if not project and not is_manager:
         return JsonResponse({"values": []})
 
-    is_keeper = _is_keeper(request.user)
-    if is_manager:
-        base_qs = ProcurementPlan.objects.all()
+    if _sees_all_projects(request.user):
+        base_qs = visible_queryset(request.user, ProcurementPlan)
     else:
-        base_qs = ProcurementPlan.objects.filter(project=project)
-        if is_keeper:
-            base_qs = base_qs.exclude(status=ProcurementPlanStatus.DRAFT)
+        base_qs = visible_queryset(request.user, ProcurementPlan).filter(project=project)
 
     filter_plan_nos = [v for v in request.GET.getlist("plan_no") if v]
     filter_statuses = [v for v in request.GET.getlist("status") if v]
     filter_group_nos = [v for v in request.GET.getlist("group_system_no") if v]
     filter_creators = [v for v in request.GET.getlist("created_by") if v]
+    filter_responsibles = [v for v in request.GET.getlist("responsible") if v]
     filter_demand_plan_nos = [v for v in request.GET.getlist("demand_plan_no") if v]
     filter_submitters = [v for v in request.GET.getlist("submitted_by") if v]
     filter_teams = [v for v in request.GET.getlist("team") if v]
@@ -1405,6 +1510,8 @@ def procurement_plan_filter_options_api(request):
         qs = qs.filter(group_system_no__in=filter_group_nos)
     if filter_creators and column != "created_by":
         qs = qs.filter(created_by_id__in=filter_creators)
+    if filter_responsibles and column != "responsible":
+        qs = qs.filter(responsible_planner_id__in=filter_responsibles)
 
     demand_q = Q()
     if filter_demand_plan_nos and column != "demand_plan_no":
@@ -1467,6 +1574,11 @@ def _extract_procurement_filter_values(qs, column, base_qs):
         users = User.objects.filter(id__in=user_ids).order_by("username")
         return [{"value": str(u.id), "label": u.username} for u in users]
 
+    if column == "responsible":
+        user_ids = qs.values_list("responsible_planner_id", flat=True).distinct()
+        users = User.objects.filter(id__in=user_ids).order_by("username")
+        return [{"value": str(u.id), "label": u.username} for u in users]
+
     if column in ("demand_plan_no", "submitted_by", "team", "drawing"):
         link_dp_ids = (
             ProcurementPlanItemDemandLink.objects.filter(procurement_plan_item__procurement_plan__in=qs)
@@ -1520,7 +1632,7 @@ def procurement_plan_source_attachments(request, pk):
     except ProcurementPlan.DoesNotExist:
         raise Http404 from None
 
-    if _is_keeper(request.user) and plan.status == ProcurementPlanStatus.DRAFT:
+    if not can_view(request.user, plan):
         raise Http404
 
     from apps.attachments.models import Attachment

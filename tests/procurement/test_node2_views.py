@@ -31,15 +31,15 @@ class TestProcurementPlanNewPermissions:
         response = client.get(reverse("procurement:plan_new"))
         assert response.status_code == 200
 
-    def test_info_admin_can_access(self, client, info_admin_user, project):
-        """信息管理员可以访问选择需求页。"""
+    def test_info_admin_forbidden(self, client, info_admin_user, project):
+        """T5e：信息管理员不能新建采购计划。"""
         client.force_login(info_admin_user)
         session = client.session
         session["current_project_id"] = project.id
         session.save()
 
         response = client.get(reverse("procurement:plan_new"))
-        assert response.status_code == 200
+        assert response.status_code == 403
 
     def test_keeper_forbidden(self, client, keeper_user, project):
         """仓库管理员访问选择需求页返回403。"""
@@ -418,8 +418,8 @@ class TestProcurementPlanEditPermissions:
         response = client.get(reverse("procurement:plan_edit", args=[plan.pk]))
         assert response.status_code == 200
 
-    def test_info_admin_can_access(self, client, info_admin_user, project, planner_user, submitted_demand_plan):
-        """信息管理员可以访问编辑页。"""
+    def test_info_admin_forbidden(self, client, info_admin_user, project, planner_user, submitted_demand_plan):
+        """T5e：信息管理员对采购计划只读，不能访问编辑页。"""
         demand_item = submitted_demand_plan.items.first()
         plan = create_procurement_plan_from_demands(project, planner_user, [demand_item.pk])
 
@@ -429,7 +429,7 @@ class TestProcurementPlanEditPermissions:
         session.save()
 
         response = client.get(reverse("procurement:plan_edit", args=[plan.pk]))
-        assert response.status_code == 200
+        assert response.status_code == 403
 
     def test_keeper_forbidden(self, client, keeper_user, project, planner_user, submitted_demand_plan):
         """仓库管理员访问编辑页返回403。"""
@@ -802,8 +802,8 @@ class TestProcurementPlanAppendPermissions:
         response = client.get(reverse("procurement:plan_add", args=[plan.pk]))
         assert response.status_code == 200
 
-    def test_info_admin_can_access(self, client, info_admin_user, project, planner_user, submitted_demand_plan):
-        """信息管理员可以访问追加来源页。"""
+    def test_info_admin_forbidden(self, client, info_admin_user, project, planner_user, submitted_demand_plan):
+        """T5e：信息管理员对采购计划只读，不能访问追加来源页。"""
         demand_item = submitted_demand_plan.items.first()
         plan = create_procurement_plan_from_demands(project, planner_user, [demand_item.pk])
 
@@ -813,7 +813,7 @@ class TestProcurementPlanAppendPermissions:
         session.save()
 
         response = client.get(reverse("procurement:plan_add", args=[plan.pk]))
-        assert response.status_code == 200
+        assert response.status_code == 403
 
     def test_keeper_forbidden(self, client, keeper_user, project, planner_user, submitted_demand_plan):
         """仓库管理员访问追加来源页返回403。"""
