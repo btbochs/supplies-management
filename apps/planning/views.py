@@ -38,15 +38,13 @@ from apps.core.services.access import (
     can_create,
     can_edit,
     can_view,
-    delegation_choices,
     has_role,
     is_department_manager,
-    planner_choices,
     resolve_responsible_planner,
     user_roles,
     visible_queryset,
 )
-from apps.core.services.roles import INFO_ADMIN, KEEPER, PLANNER
+from apps.core.services.roles import INFO_ADMIN, KEEPER
 from apps.core.services.staff import record_operation
 from apps.core.utils.project import get_current_project, set_current_project
 from apps.planning.models import ApprovalStatus, DemandPlan, DemandPlanItem, DemandPlanStatus
@@ -71,19 +69,9 @@ def _sees_all_projects(user) -> bool:
 
 
 def _responsible_choices(user) -> dict:
-    """新建页"责任计划员"下拉数据。
+    from apps.core.services.access import responsible_choice_context
 
-    计划员：可不选（默认自己），有生效代办授权时可另选被代办人；
-    信息管理员：必须选择一名计划员。
-    """
-    if user.is_superuser:
-        return {"required": True, "planners": planner_choices(), "delegations": []}
-    roles = user_roles(user)
-    if PLANNER in roles:
-        return {"required": False, "planners": [], "delegations": delegation_choices(user)}
-    if INFO_ADMIN in roles:
-        return {"required": True, "planners": planner_choices(), "delegations": []}
-    return {"required": False, "planners": [], "delegations": []}
+    return responsible_choice_context(user)
 
 
 @require_http_methods(["GET", "POST"])
@@ -1252,10 +1240,7 @@ def import_confirm(request, staging_id):
 @login_required
 @require_http_methods(["GET"])
 def import_result(request, plan_id):
-    """显示导入结果。"""
-    if not _check_import_perm(request.user):
-        return HttpResponseForbidden("无导入权限")
-
+    """显示导入结果。T5e：可见性跟随生成的需求计划。"""
     from apps.planning.models import DemandPlan
 
     plan = get_object_or_404(DemandPlan, pk=plan_id)
@@ -1282,13 +1267,20 @@ def import_result(request, plan_id):
 @login_required
 @require_http_methods(["GET"])
 def import_download_excluded(request, batch_id):
-    """下载未导入的行。"""
-    if not _check_import_perm(request.user):
-        return HttpResponseForbidden("无导入权限")
-
+    """下载未导入的行。T5e：可见性跟随生成的需求计划。"""
     from apps.planning.models import DemandPlanImportBatch
 
     batch = get_object_or_404(DemandPlanImportBatch, pk=batch_id)
+
+    # T5e：批次附件/报告跟随其生成的需求计划的可见范围；未生成计划的批次只有导入人本人、信息管理员和超管可下载
+    if batch.demand_plan_id is not None:
+        if not can_view(request.user, batch.demand_plan):
+            raise Http404("无权下载该批次的未导入行")
+    elif not (
+        request.user.is_superuser or INFO_ADMIN in user_roles(request.user) or batch.imported_by_id == request.user.pk
+    ):
+        raise Http404("无权下载该批次的未导入行")
+
     report = batch.report or {}
     excluded = report.get("excluded", [])
 

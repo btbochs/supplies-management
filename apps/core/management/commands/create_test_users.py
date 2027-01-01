@@ -1,4 +1,4 @@
-"""T1: 创建四个测试账号。"""
+"""T1/T5e: 创建测试账号（含第二名计划员、第二名仓库管理员，用于验证人员隔离）。"""
 
 from __future__ import annotations
 
@@ -14,14 +14,16 @@ from apps.core.services.roles import ensure_roles_if_missing
 
 USERS = [
     ("test_planner", "计划员"),
+    ("test_planner2", "计划员"),
     ("test_info", "信息管理员"),
     ("test_keeper", "仓库管理员"),
+    ("test_keeper2", "仓库管理员"),
     ("test_manager", "部门主管"),
 ]
 
 
 class Command(BaseCommand):
-    help = "创建四个测试账号（计划员、信息管理员、仓库管理员、部门主管），密码从环境变量或交互输入获取"
+    help = "创建测试账号（计划员×2、信息管理员、仓库管理员×2、部门主管），密码从环境变量或交互输入获取"
 
     def handle(self, *args, **options):
         if not settings.DEBUG:

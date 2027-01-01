@@ -100,6 +100,29 @@ def has_role(user, role_name: str) -> bool:
     return user.groups.filter(name=role_name).exists()
 
 
+def has_any_role(user, *role_names: str) -> bool:
+    """超级用户或属于任一指定用户组。基础数据导入导出等非单据入口用它。"""
+    if user.is_superuser:
+        return True
+    return bool(user_roles(user) & set(role_names))
+
+
+def responsible_choice_context(user) -> dict:
+    """新建单据/导入页"责任计划员（代某人办理）"下拉数据，各页面共用。
+
+    - 计划员：可不选（默认自己），有生效代办授权时可另选被代办人；
+    - 信息管理员、超级用户：必须选择一名计划员。
+    """
+    if user.is_superuser:
+        return {"required": True, "planners": planner_choices(), "delegations": []}
+    roles = user_roles(user)
+    if PLANNER in roles:
+        return {"required": False, "planners": [], "delegations": delegation_choices(user)}
+    if INFO_ADMIN in roles:
+        return {"required": True, "planners": planner_choices(), "delegations": []}
+    return {"required": False, "planners": [], "delegations": []}
+
+
 def is_department_manager(user) -> bool:
     return has_role(user, DEPARTMENT_MANAGER)
 

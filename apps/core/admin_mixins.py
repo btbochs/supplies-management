@@ -112,4 +112,6 @@ class ReadonlyDeletionLogMixin(admin.ModelAdmin):
         return [f.name for f in self.model._meta.fields]
 
     def _is_planner(self, user):
-        return user.groups.filter(name="计划员").exists()
+        from apps.core.services.access import has_role
+
+        return has_role(user, "计划员")

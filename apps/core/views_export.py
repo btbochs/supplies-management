@@ -17,10 +17,10 @@ SEED_FILE = Path(__file__).resolve().parent.parent.parent / "docs" / "seed" / "�
 
 class ExportAllowedMixin(UserPassesTestMixin):
     def test_func(self):
-        return (
-            self.request.user.is_superuser
-            or self.request.user.groups.filter(name__in=["计划员", "信息管理员", "部门主管"]).exists()
-        )
+        from apps.core.services.access import has_any_role
+        from apps.core.services.roles import DEPARTMENT_MANAGER, INFO_ADMIN, PLANNER
+
+        return has_any_role(self.request.user, PLANNER, INFO_ADMIN, DEPARTMENT_MANAGER)
 
     def handle_no_permission(self):
         from django.shortcuts import render

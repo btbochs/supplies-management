@@ -281,10 +281,26 @@ def _user_can_operate(user) -> bool:
     return PLANNER in groups or INFO_ADMIN in groups
 
 
+def _can_operate_plan(user, plan) -> bool:
+    """T5e：后台操作也要过归属关（共用函数）。"""
+    from apps.core.services.access import can_edit
+
+    return _user_can_operate(user) and can_edit(user, plan)
+
+
 @admin.register(DemandPlan)
 class DemandPlanAdmin(admin.ModelAdmin):
     form = DemandPlanForm
-    list_display = ("plan_no", "project", "team", "drawing", "status", "submit_date", "entered_by")
+    list_display = (
+        "plan_no",
+        "project",
+        "team",
+        "drawing",
+        "status",
+        "submit_date",
+        "entered_by",
+        "responsible_planner",
+    )
     list_filter = ("status", "project")
     search_fields = ("plan_no", "submitted_by", "group_system_demand_no")
     readonly_fields = ("plan_no", "status", "submit_date", "created_at", "updated_at")
@@ -298,7 +314,7 @@ class DemandPlanAdmin(admin.ModelAdmin):
             {
                 "fields": (
                     ("plan_no", "project", "team", "drawing"),
-                    ("submitted_by", "entered_by", "status", "submit_date"),
+                    ("submitted_by", "entered_by", "responsible_planner", "status", "submit_date"),
                     ("group_system_demand_no", "origin_plan"),
                     "remark",
                 )
@@ -319,16 +335,22 @@ class DemandPlanAdmin(admin.ModelAdmin):
             return
         success_count = 0
         error_count = 0
+        skipped = 0
         for plan in queryset.filter(status=DemandPlanStatus.DRAFT):
+            if not _can_operate_plan(request.user, plan):
+                skipped += 1
+                continue
             try:
                 submit_plan(plan, request.user)
                 success_count += 1
             except DjangoValidationError as e:
                 error_count += 1
                 self.message_user(request, f"{plan.plan_no}: {e}", level="error")
+        if skipped:
+            self.message_user(request, f"{skipped} 份计划不属于你负责，已跳过", level="warning")
         if success_count:
             self.message_user(request, f"成功提交 {success_count} 份需求计划，状态已更新为'已提交'")
-        elif not error_count:
+        elif not error_count and not skipped:
             self.message_user(request, "未选中任何草稿，或选中的计划不是草稿状态", level="warning")
 
     @admin.action(description="作废选中的已提交计划")
@@ -336,9 +358,9 @@ class DemandPlanAdmin(admin.ModelAdmin):
         if not _user_can_operate(request.user):
             self.message_user(request, "权限不足：只有计划员和信息管理员可以作废需求计划", level="error")
             return
-        plans = list(queryset.filter(status=DemandPlanStatus.SUBMITTED))
+        plans = [p for p in queryset.filter(status=DemandPlanStatus.SUBMITTED) if _can_operate_plan(request.user, p)]
         if not plans:
-            self.message_user(request, "未选中任何已提交的计划", level="warning")
+            self.message_user(request, "未选中任何已提交且属于你负责的计划", level="warning")
             return
         if "apply_cancel" in request.POST:
             form = BatchCancelForm(request.POST)
@@ -373,7 +395,9 @@ class DemandPlanAdmin(admin.ModelAdmin):
         )
 
     def get_queryset(self, request):
-        qs = super().get_queryset(request)
+        from apps.core.services.access import visible_queryset
+
+        qs = visible_queryset(request.user, DemandPlan, super().get_queryset(request))
         project = get_current_project(request)
         if project is not None:
             qs = qs.filter(project=project)
@@ -389,6 +413,10 @@ class DemandPlanAdmin(admin.ModelAdmin):
             obj.delete()
 
     def save_model(self, request, obj, form, change):
+        from django.core.exceptions import PermissionDenied
+
+        if change and not _can_operate_plan(request.user, obj):
+            raise PermissionDenied("只能修改自己负责或自己录入的需求计划")
         if not change:
             project = get_current_project(request)
             if project is not None:
@@ -445,8 +473,8 @@ class DemandPlanAdmin(admin.ModelAdmin):
         if plan is None:
             return self._not_found(request)
 
-        if not _user_can_operate(request.user):
-            self.message_user(request, "权限不足：只有计划员和信息管理员可以提交需求计划", level="error")
+        if not _can_operate_plan(request.user, plan):
+            self.message_user(request, "权限不足：只能提交自己负责或自己录入的需求计划", level="error")
             return HttpResponseRedirect(reverse("admin:planning_demandplan_change", args=[object_id]))
 
         if request.method != "POST":
@@ -473,8 +501,8 @@ class DemandPlanAdmin(admin.ModelAdmin):
         if plan is None:
             return self._not_found(request)
 
-        if not _user_can_operate(request.user):
-            self.message_user(request, "权限不足", level="error")
+        if not _can_operate_plan(request.user, plan):
+            self.message_user(request, "权限不足：只能作废自己负责或自己录入的需求计划", level="error")
             return HttpResponseRedirect(reverse("admin:planning_demandplan_change", args=[object_id]))
 
         if request.method == "POST":
@@ -532,8 +560,8 @@ class DemandPlanAdmin(admin.ModelAdmin):
         if plan is None:
             return self._not_found(request)
 
-        if not _user_can_operate(request.user):
-            self.message_user(request, "权限不足", level="error")
+        if not _can_operate_plan(request.user, plan):
+            self.message_user(request, "权限不足：只能重报自己负责或自己录入的需求计划", level="error")
             return HttpResponseRedirect(reverse("admin:planning_demandplan_change", args=[object_id]))
 
         if plan.status != DemandPlanStatus.SUBMITTED:
@@ -557,8 +585,8 @@ class DemandPlanAdmin(admin.ModelAdmin):
         plan = item.demand_plan
         is_readonly = plan.status != DemandPlanStatus.DRAFT
 
-        if not _user_can_operate(request.user) and plan.status == DemandPlanStatus.DRAFT:
-            self.message_user(request, "权限不足", level="error")
+        if not _can_operate_plan(request.user, plan):
+            self.message_user(request, "权限不足：只能修改自己负责或自己录入的需求计划", level="error")
             return HttpResponseRedirect(reverse("admin:planning_demandplan_change", args=[plan.pk]))
 
         if request.method == "POST" and not is_readonly:

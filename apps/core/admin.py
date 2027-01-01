@@ -176,11 +176,12 @@ class MaterialVarietyAdmin(DeleteWithReasonMixin, DeactivateMixin, admin.ModelAd
 
 
 def _material_changelist_context(request):
-    groups = request.user.groups.values_list("name", flat=True)
-    is_superuser = request.user.is_superuser
+    from apps.core.services.access import has_any_role
+    from apps.core.services.roles import INFO_ADMIN, PLANNER
+
     return {
-        "show_import_button": is_superuser or "计划员" in groups,
-        "show_export_button": is_superuser or "计划员" in groups or "信息管理员" in groups,
+        "show_import_button": has_any_role(request.user, PLANNER),
+        "show_export_button": has_any_role(request.user, PLANNER, INFO_ADMIN),
     }
 
 
@@ -315,13 +316,12 @@ class SupplierAdmin(DeleteWithReasonMixin, admin.ModelAdmin):
 
 
 def _supplier_changelist_context(request):
-    groups = request.user.groups.values_list("name", flat=True)
-    is_superuser = request.user.is_superuser
-    can_import = is_superuser or "计划员" in groups or "信息管理员" in groups
-    can_export = is_superuser or "计划员" in groups or "信息管理员" in groups or "部门主管" in groups
+    from apps.core.services.access import has_any_role
+    from apps.core.services.roles import DEPARTMENT_MANAGER, INFO_ADMIN, PLANNER
+
     return {
-        "show_supplier_import_button": can_import,
-        "show_supplier_export_button": can_export,
+        "show_supplier_import_button": has_any_role(request.user, PLANNER, INFO_ADMIN),
+        "show_supplier_export_button": has_any_role(request.user, PLANNER, INFO_ADMIN, DEPARTMENT_MANAGER),
     }
 
 

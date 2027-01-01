@@ -114,7 +114,11 @@ class TestSubmitFlow:
         draft_plan_with_material.refresh_from_db()
         assert draft_plan_with_material.status == DemandPlanStatus.DRAFT
 
-    def test_submit_info_admin_success(self, draft_plan_with_material, info_admin_user):
+    def test_submit_info_admin_success(self, draft_plan_with_material, info_admin_user, planner_user):
+        """T5e：信息管理员可以在后台提交自己代录（责任计划员=计划员）的需求计划。"""
+        draft_plan_with_material.entered_by = info_admin_user
+        draft_plan_with_material.responsible_planner = planner_user
+        draft_plan_with_material.save()
         client = Client()
         client.force_login(info_admin_user)
         _set_project(client, draft_plan_with_material)
@@ -123,6 +127,18 @@ class TestSubmitFlow:
         assert response.status_code == 302
         draft_plan_with_material.refresh_from_db()
         assert draft_plan_with_material.status == DemandPlanStatus.SUBMITTED
+
+    def test_submit_info_admin_others_draft_skipped(self, draft_plan_with_material, info_admin_user):
+        """T5e：信息管理员不能提交他人录入的需求计划。"""
+        client = Client()
+        client.force_login(info_admin_user)
+        _set_project(client, draft_plan_with_material)
+        url = SUBMIT_URL_TPL.format(draft_plan_with_material.pk)
+        response = client.post(url)
+        # 后台 change 页本身仅超级用户可见，这里只验证提交被拒绝、状态未变
+        assert response.status_code in (302, 403)
+        draft_plan_with_material.refresh_from_db()
+        assert draft_plan_with_material.status == DemandPlanStatus.DRAFT
 
 
 class TestCancelFlow:
@@ -447,7 +463,7 @@ class TestBatchCancelAction:
         )
         assert response.status_code == 200
         content = response.content.decode()
-        assert "未选中任何已提交的计划" in content
+        assert "未选中任何已提交且属于你负责的计划" in content
 
     def test_action_cancel_keeper_denied(self, submitted_plan, keeper_user):
         """仓库管理员不能访问后台，因此无法执行作废 action"""

@@ -16,10 +16,8 @@ from apps.core.services.access import (
     can_create,
     can_edit,
     can_view,
-    delegation_choices,
     has_role,
     is_department_manager,
-    planner_choices,
     resolve_responsible_planner,
     user_roles,
     visible_queryset,
@@ -91,17 +89,9 @@ def _sees_all_projects(user) -> bool:
 
 
 def _responsible_choices(user) -> dict:
-    """新建合同页"责任计划员"下拉数据（与需求计划一致）。"""
-    from apps.core.services.roles import INFO_ADMIN, PLANNER
+    from apps.core.services.access import responsible_choice_context
 
-    if user.is_superuser:
-        return {"required": True, "planners": planner_choices(), "delegations": []}
-    roles = user_roles(user)
-    if PLANNER in roles:
-        return {"required": False, "planners": [], "delegations": delegation_choices(user)}
-    if INFO_ADMIN in roles:
-        return {"required": True, "planners": planner_choices(), "delegations": []}
-    return {"required": False, "planners": [], "delegations": []}
+    return responsible_choice_context(user)
 
 
 @login_required
