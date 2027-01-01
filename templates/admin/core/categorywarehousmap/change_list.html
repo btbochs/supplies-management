@@ -1,0 +1,37 @@
+{% extends "admin/change_list.html" %}
+{% load i18n %}
+
+{% block content %}
+{{ block.super }}
+<div style="margin-top: 24px;">
+  <h2>未映射库别的分类（有物资）</h2>
+  {% for entry in unmapped_report %}
+    <h3>项目：{{ entry.project.project_code }} {{ entry.project.project_name }}</h3>
+    {% if entry.rows %}
+      <table style="border-collapse: collapse; width: 100%; max-width: 720px;">
+        <thead>
+          <tr>
+            <th style="border: 1px solid #ccc; padding: 4px 8px; text-align: left;">分类</th>
+            <th style="border: 1px solid #ccc; padding: 4px 8px; text-align: right;">具体物资数</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in entry.rows %}
+          <tr>
+            <td style="border: 1px solid #ccc; padding: 4px 8px;">{{ row.category.category_code }} {{ row.category.category_name }}</td>
+            <td style="border: 1px solid #ccc; padding: 4px 8px; text-align: right;">{{ row.material_count }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p>所有有物资的分类都已映射库别。</p>
+    {% endif %}
+    {% if entry.no_category_count %}
+      <p style="color: #ba2121;">另有 {{ entry.no_category_count }} 个具体物资的品种未选择分类，无法映射库别。</p>
+    {% endif %}
+  {% empty %}
+    <p>没有进行中的项目。</p>
+  {% endfor %}
+</div>
+{% endblock %}
